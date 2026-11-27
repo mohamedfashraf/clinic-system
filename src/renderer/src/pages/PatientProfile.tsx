@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -138,7 +139,7 @@ export default function PatientProfile(): JSX.Element {
   }, [id, tick])
   useEffect(load, [load])
 
-  if (!p) return <Text>{t('common.loading')}</Text>
+  if (!p) return <PageLoader />
   const pt = p.patient
   const a = age(pt.birth_date)
 

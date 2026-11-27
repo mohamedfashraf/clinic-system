@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
@@ -33,12 +34,17 @@ export default function Appointments(): JSX.Element {
   const [day, setDay] = useState(today())
   const [view, setView] = useState<'day' | 'week'>('day')
   const [rows, setRows] = useState<Appointment[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [form, setForm] = useState<FormState | null>(null)
   const tick = useLiveTick()
 
   const load = useCallback(() => {
     const to = view === 'day' ? day : addDays(day, 6)
-    call<Appointment[]>('appointments:list', { from: day, to }).then(setRows).catch(showError)
+    call<Appointment[]>('appointments:list', { from: day, to }).then((r) => {
+        setRows(r)
+        setLoaded(true)
+      })
+      .catch(showError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, view, tick])
   useEffect(load, [load])
@@ -182,7 +188,8 @@ export default function Appointments(): JSX.Element {
             ))}
           </Table.Tbody>
         </Table>
-        {rows.length === 0 && (
+        {!loaded && <ListSkeleton rows={4} />}
+        {loaded && rows.length === 0 && (
           <Stack align="center" py="xl">
             <Text c="dimmed">{t('dashboard.noAppointments')}</Text>
             <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => setForm(blank())}>{t('appointments.add')}</Button>

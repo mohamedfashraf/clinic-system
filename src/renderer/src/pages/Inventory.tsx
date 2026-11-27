@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
@@ -393,8 +394,14 @@ function ServicesTab(): JSX.Element {
   const tick = useLiveTick()
   const [rows, setRows] = useState<Service[]>([])
   const [editing, setEditing] = useState<Partial<Service> | null>(null)
+  const [loaded, setLoaded] = useState(false)
   useEffect(() => {
-    call<Service[]>('services:list', { includeInactive: true }).then(setRows).catch(showError)
+    call<Service[]>('services:list', { includeInactive: true })
+      .then((r) => {
+        setRows(r)
+        setLoaded(true)
+      })
+      .catch(showError)
   }, [tick])
 
   const toggle = (s: Service): void => {
@@ -415,7 +422,9 @@ function ServicesTab(): JSX.Element {
           </Button>
         )}
       </Group>
-      {rows.length === 0 ? (
+      {!loaded ? (
+        <ListSkeleton rows={3} />
+      ) : rows.length === 0 ? (
         <Stack align="center" py="xl" gap="xs">
           <IconStethoscope size={34} strokeWidth={1.4} color="var(--mantine-color-dimmed)" />
           <Text c="dimmed" size="sm">{t('common.none')}</Text>
@@ -485,12 +494,18 @@ export default function Inventory(): JSX.Element {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
   const [receiving, setReceiving] = useState<ProductWithStock | null>(null)
+  const [loaded, setLoaded] = useState(false)
   const tick = useLiveTick()
   const selectedId = params.get('product') ? Number(params.get('product')) : null
   const selected = rows.find((r) => r.id === selectedId) ?? null
 
   const load = useCallback(() => {
-    call<ProductWithStock[]>('products:list', { includeInactive: isAdmin }).then(setRows).catch(showError)
+    call<ProductWithStock[]>('products:list', { includeInactive: isAdmin })
+      .then((r) => {
+        setRows(r)
+        setLoaded(true)
+      })
+      .catch(showError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, tick])
   useEffect(load, [load])
@@ -577,7 +592,8 @@ export default function Inventory(): JSX.Element {
                 })}
               </Table.Tbody>
             </Table>
-            {rows.length === 0 && (
+            {!loaded && <ListSkeleton />}
+            {loaded && rows.length === 0 && (
               <Stack align="center" py="xl">
                 <IconBox size={40} color="gray" />
                 <Text c="dimmed">{t('common.none')}</Text>

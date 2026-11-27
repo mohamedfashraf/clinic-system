@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from '../components/Loading'
 import { AUTHOR, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
@@ -605,7 +606,7 @@ export default function SettingsPage(): JSX.Element {
     if (!dirty) setS(settings)
   }, [settings, dirty])
 
-  if (!s) return <Text>{t('common.loading')}</Text>
+  if (!s) return <PageLoader />
   const patch: Patch = (p) => {
     setS((prev) => (prev ? { ...prev, ...p } : prev))
     setDirty(true)

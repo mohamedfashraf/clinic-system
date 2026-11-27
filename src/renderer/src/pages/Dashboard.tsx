@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { OkText } from '../components/OkText'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -61,7 +62,7 @@ export default function Dashboard(): JSX.Element {
     call<DashboardData>('reports:dashboard').then(setD).catch(showError)
   }, [tick])
 
-  if (!d) return <Text>{t('common.loading')}</Text>
+  if (!d) return <PageLoader />
   const good = <OkText>{t('dashboard.allGood')}</OkText>
 
   return (

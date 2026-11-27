@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -18,13 +19,17 @@ export default function Patients(): JSX.Element {
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<{ rows: PatientListRow[]; total: number }>({ rows: [], total: 0 })
+  const [loaded, setLoaded] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const tick = useLiveTick()
 
   useEffect(() => {
     const h = setTimeout(() => {
       call<{ rows: PatientListRow[]; total: number }>('patients:search', { q, limit: PAGE, offset: (page - 1) * PAGE })
-        .then(setData)
+        .then((r) => {
+          setData(r)
+          setLoaded(true)
+        })
         .catch(showError)
     }, 200)
     return () => clearTimeout(h)
@@ -79,7 +84,8 @@ export default function Patients(): JSX.Element {
             ))}
           </Table.Tbody>
         </Table>
-        {data.rows.length === 0 && (
+        {!loaded && <ListSkeleton />}
+        {loaded && data.rows.length === 0 && (
           <Text c="dimmed" ta="center" py="lg">
             {t('common.none')}
           </Text>

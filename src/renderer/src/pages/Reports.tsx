@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Card, Group, SegmentedControl, SimpleGrid, Stack, Table, Text } from '@mantine/core'
@@ -73,6 +74,7 @@ export default function Reports(): JSX.Element {
         )}
       </PageHeader>
 
+      {!d && <PageLoader />}
       {d && (
         <>
           <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
