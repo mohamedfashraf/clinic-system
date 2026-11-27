@@ -1,5 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { readFileSync } from 'fs'
+import nodeCrypto from 'crypto'
+import * as auth from '../src/main/services/auth'
+import { setDevPublicKey } from '../src/main/devkey'
 import { join } from 'path'
 
 const { dir } = vi.hoisted(() => {
@@ -273,5 +276,46 @@ describe('backup export / import', () => {
     const restored = openEncrypted(tmp, newKey)
     expect((restored.prepare('SELECT full_name FROM patients').get() as { full_name: string }).full_name).toBe('Patient One')
     restored.close()
+  })
+})
+
+describe('developer recovery', () => {
+  it('unlocks with the developer key when both password and recovery code are lost', async () => {
+    const { publicKey, privateKey } = nodeCrypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
+    })
+    setDevPublicKey(publicKey)
+    const decrypt = (req: string): string =>
+      nodeCrypto
+        .privateDecrypt(
+          { key: privateKey, padding: nodeCrypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+          Buffer.from(req.replace('CMR1-', ''), 'base64url')
+        )
+        .toString()
+
+    const { recoveryCode } = await auth.setup({ clinicName: 'C', username: 'doctor', displayName: 'Dr', password: 'secret123', language: 'en' })
+    auth.logout()
+
+    const req = auth.developerRequestCode()!
+    expect(req.startsWith('CMR1-')).toBe(true)
+    const devCode = decrypt(req)
+    expect(devCode).not.toBe(recoveryCode)
+
+    await auth.recover(devCode, 'doctor', 'newpass123')
+    auth.logout()
+    await auth.login('doctor', 'newpass123')
+    auth.logout()
+
+    // works once: the used code fails and a new request code exists
+    await expect(auth.recover(devCode, 'doctor', 'another123')).rejects.toThrow('invalid_recovery_code')
+    const req2 = auth.developerRequestCode()!
+    expect(req2).not.toBe(req)
+    expect(decrypt(req2)).not.toBe(devCode)
+
+    // the clinic's own recovery code still works
+    await auth.recover(recoveryCode, 'doctor', 'another123')
+    auth.logout()
   })
 })

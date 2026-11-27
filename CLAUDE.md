@@ -51,6 +51,7 @@ launches Electron (`env -u ELECTRON_RUN_AS_NODE ...`).
    - installed apps then show "Update available" (on the login screen footer, or after login)
 
 ## Things to know
+- **Developer recovery** (last resort when a clinic loses BOTH password and recovery code): the clinic clicks Forgot password → "Ask the developer" and sends the `CMR1-…` request code. Run `node scripts/dev-recover.mjs "CMR1-…"` → one-time code → clinic types it as the recovery code. The private key lives ONLY at `C:\Users\moham\ClinicManager-DeveloperKey\developer-private-key.pem` (never commit it; `*.pem` is gitignored). Public key is embedded in `src/main/devkey.ts`; never replace it, or existing installs can no longer be recovered.
 - Old releases v0.1.0, v0.1.1 (published) and v0.1.4 (2 drafts, never published) were split into two releases
   with the same tag by electron-builder's parallel upload. Fixed: the workflow now uploads with one `gh` command.
   Never reuse a tag that already has a (draft) release; use the next version.

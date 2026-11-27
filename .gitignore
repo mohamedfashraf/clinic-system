@@ -6,3 +6,5 @@ dist/
 .DS_Store
 .smoke-data/
 .smoke-shots/
+# never commit private keys
+*.pem
