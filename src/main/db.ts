@@ -157,6 +157,9 @@ export const MIGRATIONS: string[] = [
     at TEXT NOT NULL
   );
   CREATE INDEX idx_audit_at ON audit_log(at);
+  `,
+  /* 2: who performed the visit (assistant / doctor), printed on the receipt */ `
+  ALTER TABLE invoices ADD COLUMN performed_by TEXT;
   `
 ]
 

@@ -44,8 +44,8 @@ export function createInvoice(
       db
         .prepare(
           `INSERT INTO invoices(number, patient_id, date, subtotal, discount, total, area_treated, doctor_notes,
-            next_followup, notes, status, created_by, created_at)
-           VALUES (?,?,?,0,0,0,?,?,?,?,'active',?,?)`
+            next_followup, notes, performed_by, status, created_by, created_at)
+           VALUES (?,?,?,0,0,0,?,?,?,?,?,'active',?,?)`
         )
         .run(
           number,
@@ -55,6 +55,7 @@ export function createInvoice(
           trimOrNull(input.doctorNotes),
           trimOrNull(input.nextFollowup),
           trimOrNull(input.notes),
+          trimOrNull(input.performedBy) ?? user.displayName,
           user.id,
           nowLocal()
         ).lastInsertRowid

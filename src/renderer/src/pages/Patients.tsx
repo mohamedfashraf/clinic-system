@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Group, Pagination, Table, Text, TextInput } from '@mantine/core'
-import { IconPlus, IconSearch } from '@tabler/icons-react'
+import { Plus as IconPlus, Search as IconSearch } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'

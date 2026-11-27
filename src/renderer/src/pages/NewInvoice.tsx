@@ -1,3 +1,4 @@
+import { L } from '../components/FieldLabel'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -17,21 +18,13 @@ import {
   Stack,
   Text,
   Textarea,
+  Autocomplete,
   TextInput,
   ThemeIcon,
   Title
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
-import {
-  IconCheck,
-  IconCircleCheck,
-  IconInfoCircle,
-  IconPackage,
-  IconPlus,
-  IconStethoscope,
-  IconTrash,
-  IconUserPlus
-} from '@tabler/icons-react'
+import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type {
   CreateInvoiceResult,
@@ -61,7 +54,7 @@ export default function NewInvoice(): JSX.Element {
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
   const [params] = useSearchParams()
-  const { settings } = useSession()
+  const { settings, user } = useSession()
 
   const [patientId, setPatientId] = useState<number | null>(params.get('patient') ? Number(params.get('patient')) : null)
   const [patient, setPatient] = useState<PatientListRow | undefined>()
@@ -79,6 +72,9 @@ export default function NewInvoice(): JSX.Element {
   const [lang, setLang] = useState<Lang>(settings?.receiptDefaultLang ?? (i18n.language as Lang))
   const [emailDoctor, setEmailDoctor] = useState(!!settings?.email.enabled && !!settings.email.autoSend)
   const [busy, setBusy] = useState(false)
+  // Who did the procedure (doctor or assistant). Printed on the receipt.
+  const [performedBy, setPerformedBy] = useState(user?.displayName ?? '')
+  const [staffNames, setStaffNames] = useState<string[]>([])
   const [newPatient, setNewPatient] = useState(false)
   const [result, setResult] = useState<CreateInvoiceResult | null>(null)
 
@@ -93,6 +89,7 @@ export default function NewInvoice(): JSX.Element {
 
   useEffect(() => {
     call<Service[]>('services:list').then(setServices).catch(showError)
+    call<string[]>('users:names').then(setStaffNames).catch(() => {})
     call<ProductWithStock[]>('products:list').then(setProducts).catch(showError)
   }, [])
 
@@ -151,7 +148,8 @@ export default function NewInvoice(): JSX.Element {
         notes,
         nextFollowup: followup,
         receiptLang: lang,
-        emailDoctor
+        emailDoctor,
+        performedBy
       })
       setResult(r)
       showOk(t('invoice.created', { number: r.number }))
@@ -347,11 +345,11 @@ export default function NewInvoice(): JSX.Element {
             <Card withBorder>
               <Grid>
                 <Grid.Col span={6}>
-                  <TextInput label={t('invoice.areaTreated')} value={area} onChange={(e) => setArea(e.currentTarget.value)} />
+                  <TextInput label={<L k="invoice.areaTreated" />} value={area} onChange={(e) => setArea(e.currentTarget.value)} />
                 </Grid.Col>
                 <Grid.Col span={6}>
                   <DateInput
-                    label={t('invoice.nextFollowup')}
+                    label={<L k="invoice.nextFollowup" />}
                     value={parseYmd(followup)}
                     onChange={(d) => setFollowup(ymd(d as Date | null))}
                     valueFormat="YYYY-MM-DD"
@@ -360,10 +358,10 @@ export default function NewInvoice(): JSX.Element {
                   />
                 </Grid.Col>
                 <Grid.Col span={6}>
-                  <Textarea label={t('common.notes')} autosize minRows={2} value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
+                  <Textarea label={<L k="common.notes" />} autosize minRows={2} value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
                 </Grid.Col>
                 <Grid.Col span={6}>
-                  <Textarea label={t('invoice.doctorNotes')} autosize minRows={2} value={doctorNotes} onChange={(e) => setDoctorNotes(e.currentTarget.value)} />
+                  <Textarea label={<L k="invoice.doctorNotes" />} autosize minRows={2} value={doctorNotes} onChange={(e) => setDoctorNotes(e.currentTarget.value)} />
                 </Grid.Col>
               </Grid>
             </Card>
@@ -381,14 +379,14 @@ export default function NewInvoice(): JSX.Element {
                 <Text>{t('invoice.subtotal')}</Text>
                 <Text className="num">{money(subtotal)}</Text>
               </Group>
-              <NumberInput label={t('invoice.discount')} value={discount} onChange={setDiscount} min={0} max={subtotal} decimalScale={2} thousandSeparator="," />
+              <NumberInput label={<L k="invoice.discount" />} value={discount} onChange={setDiscount} min={0} max={subtotal} decimalScale={2} thousandSeparator="," />
               <Divider />
               <Group justify="space-between">
                 <Text fw={700} size="lg">{t('invoice.total')}</Text>
                 <Text fw={700} size="lg" className="num">{money(total)}</Text>
               </Group>
               <NumberInput
-                label={t('invoice.paidNow')}
+                label={<L k="invoice.paidNow" />}
                 value={paid}
                 onChange={(v) => {
                   setPaid(v)
@@ -407,7 +405,7 @@ export default function NewInvoice(): JSX.Element {
                 }
               />
               <Select
-                label={t('invoice.method')}
+                label={<L k="invoice.method" />}
                 data={METHODS.map((m) => ({ value: m, label: t(`invoice.methods.${m}`) }))}
                 value={method}
                 onChange={(v) => setMethod((v as PaymentMethod) ?? 'cash')}
@@ -420,6 +418,13 @@ export default function NewInvoice(): JSX.Element {
                 </Badge>
               </Group>
               <Divider />
+              <Autocomplete
+                label={<L k="invoice.performedBy" />}
+                data={staffNames}
+                value={performedBy}
+                onChange={setPerformedBy}
+                comboboxProps={{ withinPortal: true }}
+              />
               <div>
                 <Text size="sm" fw={500} mb={4}>
                   {t('invoice.receiptLang')}
@@ -427,7 +432,7 @@ export default function NewInvoice(): JSX.Element {
                 <SegmentedControl fullWidth value={lang} onChange={(v) => setLang(v as Lang)} data={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
               </div>
               {settings?.email.enabled && (
-                <Checkbox label={t('invoice.emailDoctor')} checked={emailDoctor} onChange={(e) => setEmailDoctor(e.currentTarget.checked)} />
+                <Checkbox label={<L k="invoice.emailDoctor" />} checked={emailDoctor} onChange={(e) => setEmailDoctor(e.currentTarget.checked)} />
               )}
               <Button type="submit" leftSection={<IconCheck size={20} />} loading={busy} disabled={!canSubmit}>
                 {t('invoice.submit')}

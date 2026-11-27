@@ -1,7 +1,8 @@
+import { L } from './FieldLabel'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Group, Modal, PasswordInput, Select, Stack, Text, Title, CopyButton } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { IconAlertTriangle, IconCopy, IconPrinter } from '@tabler/icons-react'
+import { TriangleAlert as IconAlertTriangle, Copy as IconCopy, Printer as IconPrinter } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -71,7 +72,7 @@ export function PatientPicker({
 }: {
   value: number | null
   onChange: (id: number | null, p?: PatientListRow) => void
-  label?: string
+  label?: ReactNode
   autoFocus?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
@@ -191,10 +192,10 @@ export function ChangePasswordModal({ opened, onClose }: { opened: boolean; onCl
         }}
       >
         <Stack>
-          <PasswordInput label={t('auth.oldPassword')} value={oldPw} onChange={(e) => setOld(e.currentTarget.value)} required />
-          <PasswordInput label={t('auth.newPassword')} description={t('auth.weakPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required />
+          <PasswordInput label={<L k="auth.oldPassword" />} value={oldPw} onChange={(e) => setOld(e.currentTarget.value)} required />
+          <PasswordInput label={<L k="auth.newPassword" />} description={t('auth.weakPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required />
           <PasswordInput
-            label={t('auth.confirmPassword')}
+            label={<L k="auth.confirmPassword" />}
             value={pw2}
             onChange={(e) => setPw2(e.currentTarget.value)}
             error={mismatch ? t('auth.passwordsDontMatch') : undefined}

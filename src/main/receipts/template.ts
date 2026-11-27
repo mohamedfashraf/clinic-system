@@ -28,7 +28,7 @@ const L = {
     area: 'Area Treated',
     followup: 'Next Follow-up',
     notes: 'Notes',
-    issuedBy: 'Issued by',
+    issuedBy: 'Done by',
     payments: 'Payment History',
     void: 'VOID',
     noPayment: 'No payment',
@@ -61,7 +61,7 @@ const L = {
     area: 'المنطقة المعالجة',
     followup: 'موعد المتابعة',
     notes: 'ملاحظات',
-    issuedBy: 'بواسطة',
+    issuedBy: 'تمت بواسطة',
     payments: 'سجل المدفوعات',
     void: 'ملغاة',
     noPayment: 'لا يوجد دفع',
@@ -227,7 +227,7 @@ ${table(t.products, products, true)}
 ${history}
 ${extra ? `<div class="extra">${extra}</div>` : ''}
 <footer>
-  <span>${t.issuedBy}: ${esc(d.issuedBy)}</span>
+  <span>${t.issuedBy}: <bdi>${esc(d.issuedBy)}</bdi></span>
   <span>${esc(s.receiptFooter)}</span>
 </footer>
 </div></body></html>`

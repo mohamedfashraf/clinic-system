@@ -243,6 +243,8 @@ function registerIpc(): void {
 
   // Users (admin)
   handle('users:list', 'admin', () => auth.listUsers())
+  // Names only, for the "Done by" picker on the sale screen (any logged-in user).
+  handle('users:names', 'user', () => auth.listUsers().filter((x) => x.active).map((x) => x.display_name))
   handle<auth.UserInput>('users:create', 'admin', (p) => auth.createUser(p))
   handle<{ id: number; displayName?: string; role?: 'admin' | 'staff'; active?: boolean }>('users:update', 'admin', (p) =>
     auth.updateUser(p.id, p)
@@ -355,7 +357,7 @@ function registerIpc(): void {
       settings: getSettings(db),
       lang: r.lang,
       payment,
-      issuedBy: detail.invoice.created_by_name ?? u.displayName,
+      issuedBy: detail.invoice.performed_by ?? detail.invoice.created_by_name ?? u.displayName,
       fontsCss: fontsCssForPrint()
     })
   })

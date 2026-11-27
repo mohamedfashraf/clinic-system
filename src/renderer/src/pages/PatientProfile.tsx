@@ -16,14 +16,7 @@ import {
   Text,
   Title
 } from '@mantine/core'
-import {
-  IconAlertTriangle,
-  IconBrandWhatsapp,
-  IconEdit,
-  IconPhoto,
-  IconPlus,
-  IconTrash
-} from '@tabler/icons-react'
+import { TriangleAlert as IconAlertTriangle, MessageCircle as IconBrandWhatsapp, Pencil as IconEdit, ImagePlus as IconPhoto, Plus as IconPlus, Trash2 as IconTrash } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Photo, PatientProfile as Profile } from '@shared/types'
 import { call, showError } from '../api'

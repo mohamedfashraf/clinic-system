@@ -1,3 +1,4 @@
+import { L } from './FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -23,18 +24,7 @@ import {
   Tooltip
 } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import {
-  IconBrandWhatsapp,
-  IconCash,
-  IconDots,
-  IconEye,
-  IconFileTypePdf,
-  IconFolder,
-  IconMail,
-  IconDeviceFloppy,
-  IconPlus,
-  IconBan
-} from '@tabler/icons-react'
+import { MessageCircle as IconBrandWhatsapp, Banknote as IconCash, Ellipsis as IconDots, Eye as IconEye, FileDown as IconFileTypePdf, Folder as IconFolder, Mail as IconMail, Save as IconDeviceFloppy, Plus as IconPlus, Ban as IconBan } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { InvoiceDetail, Lang, PaymentMethod, Receipt } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -145,9 +135,9 @@ function AddPayment({ d, onDone }: { d: InvoiceDetail; onDone: () => void }): JS
     <Card withBorder bg="var(--mantine-color-teal-light)">
       <Stack gap="xs">
         <Group grow>
-          <NumberInput label={t('invoice.paidNow')} value={amount} onChange={setAmount} min={0} max={d.invoice.remaining} decimalScale={2} />
+          <NumberInput label={<L k="invoice.paidNow" />} value={amount} onChange={setAmount} min={0} max={d.invoice.remaining} decimalScale={2} />
           <Select
-            label={t('invoice.method')}
+            label={<L k="invoice.method" />}
             data={METHODS.map((m) => ({ value: m, label: t(`invoice.methods.${m}`) }))}
             value={method}
             onChange={(v) => setMethod((v as PaymentMethod) ?? 'cash')}
@@ -156,7 +146,7 @@ function AddPayment({ d, onDone }: { d: InvoiceDetail; onDone: () => void }): JS
         </Group>
         <Group justify="space-between">
           <SegmentedControl size="xs" value={lang} onChange={(v) => setLang(v as Lang)} data={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
-          {settings?.email.enabled && <Checkbox size="xs" label={t('invoice.emailDoctor')} checked={email} onChange={(e) => setEmail(e.currentTarget.checked)} />}
+          {settings?.email.enabled && <Checkbox size="xs" label={<L k="invoice.emailDoctor" />} checked={email} onChange={(e) => setEmail(e.currentTarget.checked)} />}
           <Button
             size="xs"
             color="teal"
@@ -229,7 +219,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
       children: (
         <Stack>
           <Text size="sm">{t('invoice.voidConfirm')}</Text>
-          <Textarea label={t('invoice.voidReason')} onChange={(e) => (reason = e.currentTarget.value)} data-autofocus />
+          <Textarea label={<L k="invoice.voidReason" />} onChange={(e) => (reason = e.currentTarget.value)} data-autofocus />
         </Stack>
       ),
       labels: { confirm: t('invoice.voidInvoice'), cancel: t('common.cancel') },
@@ -263,7 +253,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
                 {d.patient.full_name}
               </Anchor>
               <Text size="sm" c="dimmed">
-                {inv.date} · {t('invoice.createdBy')}: {inv.created_by_name ?? '—'}
+                {inv.date} · {t('invoice.performedBy')}: {inv.performed_by ?? inv.created_by_name ?? '—'}
               </Text>
             </div>
             {inv.status === 'active' &&

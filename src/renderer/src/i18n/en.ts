@@ -81,7 +81,7 @@ const en = {
     stepAdmin: 'Admin account',
     stepRecovery: 'Recovery code',
     clinicName: 'Clinic name',
-    displayName: 'Your name (shown on receipts)',
+    displayName: 'Your name',
     createAccount: 'Create account',
     recoveryTitle: 'Save your recovery code',
     recoveryWarning:
@@ -169,6 +169,7 @@ const en = {
     doctorNotes: 'Doctor notes (internal)',
     nextFollowup: 'Next follow-up',
     receiptLang: 'Receipt language',
+    performedBy: 'Done by',
     emailDoctor: 'Email receipt to doctor',
     submit: 'Save & create receipt',
     payFull: 'Paid in full',
