@@ -357,6 +357,9 @@ export interface Settings {
   countryCode: string
   email: EmailSettings
   lastAutoBackup: string | null
+  /** Printer for receipts ('' = ask every time) and whether to print without the dialog. */
+  printer: string
+  printSilent: boolean
 }
 
 export interface BackupHeader {

@@ -59,11 +59,26 @@ export function htmlToPdf(html: string, pageSize: 'A4' | 'A5' = 'A5'): Promise<B
   )
 }
 
-/** Show the system print dialog for an HTML page (used for the recovery code, so it is never saved to disk as a file). */
-export function printHtml(html: string): Promise<void> {
+/**
+ * Print an HTML page. Shows the Windows print dialog, or prints straight to `deviceName`
+ * when `silent` is on (one-click receipt printing). Also used for the recovery code,
+ * so it is never saved to disk as a file.
+ */
+export function printHtml(html: string, opts: { silent?: boolean; deviceName?: string; pageSize?: 'A4' | 'A5' } = {}): Promise<void> {
   return withHiddenWindow(
     html,
-    (win) => new Promise<void>((resolve) => win.webContents.print({ printBackground: true }, () => resolve()))
+    (win) =>
+      new Promise<void>((resolve, reject) =>
+        win.webContents.print(
+          {
+            printBackground: true,
+            silent: !!opts.silent && !!opts.deviceName,
+            deviceName: opts.deviceName || undefined,
+            pageSize: opts.pageSize
+          },
+          (ok, reason) => (ok || reason === 'cancelled' ? resolve() : reject(new Error(reason)))
+        )
+      )
   )
 }
 

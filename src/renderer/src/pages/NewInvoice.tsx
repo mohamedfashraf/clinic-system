@@ -110,6 +110,8 @@ export default function NewInvoice(): JSX.Element {
   const [products, setProducts] = useState<ProductWithStock[]>([])
   const [lines, setLines] = useState<Line[]>([])
   const [discount, setDiscount] = useState<number | string>(0)
+  // Discount can be typed as money or as a percentage of the subtotal.
+  const [discountPct, setDiscountPct] = useState(false)
   const [paid, setPaid] = useState<number | string>(0)
   const [paidTouched, setPaidTouched] = useState(false)
   const [method, setMethod] = useState<PaymentMethod>('cash')
@@ -143,7 +145,8 @@ export default function NewInvoice(): JSX.Element {
   }, [tick])
 
   const subtotal = useMemo(() => lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0), [lines])
-  const disc = Math.min(Math.max(0, Number(discount) || 0), subtotal)
+  const discountValue = Math.max(0, Number(discount) || 0)
+  const disc = Math.round(Math.min(discountPct ? (subtotal * Math.min(discountValue, 100)) / 100 : discountValue, subtotal) * 100) / 100
   const total = Math.round((subtotal - disc) * 100) / 100
 
   // By default the patient pays in full; once the user types an amount we keep it.
@@ -471,7 +474,32 @@ export default function NewInvoice(): JSX.Element {
                 <Text>{t('invoice.subtotal')}</Text>
                 <Text className="num">{money(subtotal)}</Text>
               </Group>
-              <NumberInput label={<L k="invoice.discount" />} value={discount} onChange={setDiscount} min={0} max={subtotal} decimalScale={2} thousandSeparator="," />
+              <NumberInput
+                label={<L k="invoice.discount" />}
+                value={discount}
+                onChange={setDiscount}
+                min={0}
+                max={discountPct ? 100 : subtotal}
+                decimalScale={2}
+                thousandSeparator=","
+                hideControls
+                description={discountPct && disc > 0 ? `= ${money(disc)}` : undefined}
+                rightSectionWidth={92}
+                rightSection={
+                  <SegmentedControl
+                    size="xs"
+                    value={discountPct ? 'pct' : 'amt'}
+                    onChange={(v) => {
+                      setDiscountPct(v === 'pct')
+                      setDiscount(0)
+                    }}
+                    data={[
+                      { value: 'amt', label: t('invoice.discountAmount') },
+                      { value: 'pct', label: '%' }
+                    ]}
+                  />
+                }
+              />
               <Divider />
               <Group justify="space-between">
                 <Text fw={700} size="lg">{t('invoice.total')}</Text>

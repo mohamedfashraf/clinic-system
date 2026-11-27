@@ -3,7 +3,7 @@ import { useLiveTick } from '../live'
 import { OkText } from '../components/OkText'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Badge, Button, Card, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core'
+import { Badge, Button, Card, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, Alert } from '@mantine/core'
 import { TriangleAlert as IconAlertTriangle, MessageCircle as IconBrandWhatsapp, Calendar as IconCalendar, Banknote as IconCash, Clock as IconClock, Package as IconPackage, Plus as IconPlus, Receipt as IconReceipt, Users as IconUsers } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
@@ -77,7 +77,11 @@ export default function Dashboard(): JSX.Element {
       <SimpleGrid cols={{ base: 2, md: isAdmin ? 4 : 2 }} spacing="sm">
         {isAdmin && <Stat label={t('dashboard.todayRevenue')} value={money(d.todayRevenue)} icon={<IconCash />} color="teal" sub={`${t('dashboard.todayInvoices')}: ${d.todayInvoices}`} />}
         {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={money(d.monthRevenue)} icon={<IconReceipt />} color="dark" />}
-        {isAdmin && <Stat label={t('dashboard.outstanding')} value={money(d.outstanding)} icon={<IconClock />} color="orange" />}
+        {isAdmin && (
+          <div className="clickable-row" onClick={() => nav('/patients?owing=1')}>
+            <Stat label={t('dashboard.outstanding')} value={money(d.outstanding)} icon={<IconClock />} color="orange" sub={t('dashboard.seeWhoOwes')} />
+          </div>
+        )}
         {!isAdmin && <Stat label={t('dashboard.todayInvoices')} value={d.todayInvoices} icon={<IconReceipt />} color="dark" />}
         <Stat label={t('dashboard.patients')} value={d.patientsCount} icon={<IconUsers />} color="grape" sub={t('dashboard.newThisMonth', { count: d.newPatientsMonth })} />
       </SimpleGrid>

@@ -368,6 +368,31 @@ function registerIpc(): void {
     })
   })
   handle<number>('receipts:email', 'user', (id) => sendReceiptEmail(getDb(), id))
+  // Print a receipt: Windows print dialog, or straight to the chosen printer when "print without asking" is on.
+  handle<number>('receipts:print', 'user', async (id, u) => {
+    const db = getDb()
+    const r = receiptRow(id)
+    const s = getSettings(db)
+    const detail = invoices.getInvoiceDetail(db, r.invoice_id)
+    const payment = detail.payments.find((x) => x.id === r.payment_id) ?? null
+    const html = receiptHtml({
+      detail,
+      settings: s,
+      lang: r.lang,
+      payment,
+      issuedBy: detail.invoice.performed_by ?? detail.invoice.created_by_name ?? u.displayName,
+      fontsCss: fontsCssForPrint()
+    })
+    try {
+      await printHtml(html, { silent: s.printSilent, deviceName: s.printer, pageSize: s.receiptPaper })
+    } catch (e) {
+      throw new AppError('print_failed', { message: String((e as Error).message) })
+    }
+  })
+  handle('printers:list', 'admin', async () => {
+    const list = await mainWindow!.webContents.getPrintersAsync()
+    return list.map((p) => ({ name: p.name, displayName: p.displayName || p.name, isDefault: !!(p as { isDefault?: boolean }).isDefault }))
+  })
   handle<Parameters<typeof invoices.listReceipts>[1]>('receipts:list', 'user', (p) => invoices.listReceipts(getDb(), p ?? {}))
   handle('receipts:openFolder', 'user', async () => {
     const dir = getSettings(getDb()).receiptsDir

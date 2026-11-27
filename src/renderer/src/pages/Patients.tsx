@@ -1,9 +1,10 @@
+import { useSession } from '../session'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Badge, Button, Card, Group, Pagination, Table, Text, TextInput } from '@mantine/core'
-import { Plus as IconPlus, Search as IconSearch } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Badge, Button, Card, Group, Pagination, Table, Text, TextInput, SegmentedControl, ActionIcon, Tooltip } from '@mantine/core'
+import { Plus as IconPlus, Search as IconSearch, MessageCircle as IconWhatsapp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
@@ -14,18 +15,22 @@ import PatientForm from '../components/PatientForm'
 const PAGE = 30
 
 export default function Patients(): JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { settings } = useSession()
   const nav = useNavigate()
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
-  const [data, setData] = useState<{ rows: PatientListRow[]; total: number }>({ rows: [], total: 0 })
+  const [params] = useSearchParams()
+  // "Owes money" view: only patients with a remaining balance, biggest first.
+  const [owing, setOwing] = useState(params.get('owing') === '1')
+  const [data, setData] = useState<{ rows: PatientListRow[]; total: number; totalOwed?: number }>({ rows: [], total: 0 })
   const [loaded, setLoaded] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const tick = useLiveTick()
 
   useEffect(() => {
     const h = setTimeout(() => {
-      call<{ rows: PatientListRow[]; total: number }>('patients:search', { q, limit: PAGE, offset: (page - 1) * PAGE })
+      call<{ rows: PatientListRow[]; total: number; totalOwed: number }>('patients:search', { q, owingOnly: owing, limit: PAGE, offset: (page - 1) * PAGE })
         .then((r) => {
           setData(r)
           setLoaded(true)
@@ -33,7 +38,7 @@ export default function Patients(): JSX.Element {
         .catch(showError)
     }, 200)
     return () => clearTimeout(h)
-  }, [q, page, tick])
+  }, [q, page, owing, tick])
 
   return (
     <>
@@ -42,6 +47,24 @@ export default function Patients(): JSX.Element {
           {t('patients.add')}
         </Button>
       </PageHeader>
+      <Group mb="sm" justify="space-between">
+        <SegmentedControl
+          value={owing ? 'owing' : 'all'}
+          onChange={(v) => {
+            setOwing(v === 'owing')
+            setPage(1)
+          }}
+          data={[
+            { value: 'all', label: t('patients.allPatients') },
+            { value: 'owing', label: t('patients.owing') }
+          ]}
+        />
+        {owing && loaded && (
+          <Text fw={600} c="red.7">
+            {t('patients.totalOwed')}: <span className="num">{money(data.totalOwed ?? 0)}</span> · {data.total} {t('patients.title')}
+          </Text>
+        )}
+      </Group>
       <Card withBorder>
         <TextInput
           mb="md"
@@ -62,6 +85,7 @@ export default function Patients(): JSX.Element {
               <Table.Th>{t('patients.phone')}</Table.Th>
               <Table.Th>{t('patients.lastVisit')}</Table.Th>
               <Table.Th>{t('patients.balance')}</Table.Th>
+              {owing && <Table.Th w={60} />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -80,6 +104,30 @@ export default function Patients(): JSX.Element {
                     <Text size="sm" c="dimmed">—</Text>
                   )}
                 </Table.Td>
+                {owing && (
+                  <Table.Td onClick={(e) => e.stopPropagation()}>
+                    {p.phone && (
+                      <Tooltip label={t('patients.sendReminder')}>
+                        <ActionIcon
+                          variant="light"
+                          color="green"
+                          onClick={() =>
+                            call('app:whatsapp', {
+                              phone: p.phone,
+                              text: t('patients.balanceReminder', {
+                                name: p.full_name,
+                                amount: money(p.balance),
+                                clinic: (i18n.language === 'ar' && settings?.clinicNameAr) || settings?.clinicName || ''
+                              })
+                            }).catch(showError)
+                          }
+                        >
+                          <IconWhatsapp size={16} />
+                        </ActionIcon>
+                      </Tooltip>
+                    )}
+                  </Table.Td>
+                )}
               </Table.Tr>
             ))}
           </Table.Tbody>

@@ -108,6 +108,34 @@ function DirPicker({ label, value, onChange, hint }: { label: string; value: str
   )
 }
 
+/** Which printer receipts go to, and whether to skip the print dialog (one-click printing). */
+function PrinterSettings({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Element {
+  const { t } = useTranslation()
+  const [printers, setPrinters] = useState<{ name: string; displayName: string; isDefault: boolean }[]>([])
+  useEffect(() => {
+    call<{ name: string; displayName: string; isDefault: boolean }[]>('printers:list').then(setPrinters).catch(() => {})
+  }, [])
+  return (
+    <SimpleGrid cols={2}>
+      <Select
+        label={<L k="settings.printer" />}
+        placeholder={t('settings.printerAsk')}
+        data={printers.map((p) => ({ value: p.name, label: p.displayName + (p.isDefault ? ` (${t('settings.printerDefault')})` : '') }))}
+        value={s.printer || null}
+        onChange={(v) => patch({ printer: v ?? '', printSilent: v ? s.printSilent : false })}
+        clearable
+      />
+      <Switch
+        mt={30}
+        label={<L k="settings.printSilent" />}
+        checked={s.printSilent}
+        disabled={!s.printer}
+        onChange={(e) => patch({ printSilent: e.currentTarget.checked })}
+      />
+    </SimpleGrid>
+  )
+}
+
 function ReceiptsTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; saveFirst: () => Promise<void> }): JSX.Element {
   const { t } = useTranslation()
   const [pending, setPending] = useState(0)
@@ -130,6 +158,7 @@ function ReceiptsTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch;
       </SimpleGrid>
       <Textarea label={<L k="settings.footer" />} value={s.receiptFooter} onChange={(ev) => patch({ receiptFooter: ev.currentTarget.value })} autosize minRows={1} />
       <DirPicker label={t('settings.receiptsDir')} value={s.receiptsDir} onChange={(v) => patch({ receiptsDir: v })} hint={t('settings.receiptsDirHint')} />
+      <PrinterSettings s={s} patch={patch} />
       <TextInput label={<L k="settings.doctorWhatsapp" />} value={s.doctorWhatsapp} onChange={(ev) => patch({ doctorWhatsapp: ev.currentTarget.value })} classNames={{ input: 'ltr' }} placeholder="01xxxxxxxxx" />
 
       <Divider label={<Group gap={4}><IconMail size={14} />{t('settings.email')}</Group>} labelPosition="left" mt="sm" />
@@ -627,7 +656,7 @@ export default function SettingsPage(): JSX.Element {
   return (
     <>
       <Title order={2} mb="md">{t('settings.title')}</Title>
-      <Tabs defaultValue="clinic" orientation={narrow ? "horizontal" : "vertical"} variant="pills">
+      <Tabs defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'} orientation={narrow ? "horizontal" : "vertical"} variant="pills">
         <Tabs.List mx={narrow ? 0 : "md"} mb={narrow ? "sm" : 0} miw={narrow ? undefined : 190}>
           <Tabs.Tab value="clinic" leftSection={<IconBuildingHospital size={16} />}>{t('settings.clinic')}</Tabs.Tab>
           <Tabs.Tab value="receipts" leftSection={<IconReceipt size={16} />}>{t('settings.receipts')}</Tabs.Tab>

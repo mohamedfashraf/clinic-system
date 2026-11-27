@@ -93,6 +93,12 @@ try {
   await page.getByPlaceholder('ابحث وأضف منتجاً…').click()
   await page.getByRole('option', { name: /Juvederm Voluma/ }).click()
   await page.getByLabel('المنطقة المعالجة').fill('الخدود')
+  // 10% discount via the % switch, then back to amount
+  await page.getByText('%', { exact: true }).click()
+  await page.getByLabel('الخصم').fill('10')
+  await page.waitForTimeout(300)
+  await shot('07b-discount-pct')
+  await page.getByText('مبلغ', { exact: true }).click()
   const paid = page.getByLabel('المدفوع الآن')
   await paid.fill('5000')
   const doneBy = page.getByRole('textbox', { name: 'تمت بواسطة' })
@@ -119,6 +125,12 @@ try {
   await shot('09-patient-profile')
   await page.getByRole('tab', { name: /المنتجات المستخدمة/ }).click()
   await shot('10-products-used')
+
+  step('patients who owe money')
+  await page.getByRole('link', { name: 'المرضى' }).click()
+  await page.getByText('عليهم مبالغ').click()
+  await page.waitForSelector('text=إجمالي المستحق')
+  await shot('10c-owing')
 
   step('receipts page')
   await page.getByRole('link', { name: 'الإيصالات' }).click()
