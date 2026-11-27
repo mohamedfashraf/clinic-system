@@ -1,3 +1,4 @@
+import { AppCredit } from './AppFooter'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -241,9 +242,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
           ))}
         </AppShell.Section>
         <AppShell.Section>
-          <Text size="xs" c="dimmed" ta="center">
-            v{status?.version}
-          </Text>
+          <AppCredit compact={narrow} />
         </AppShell.Section>
       </AppShell.Navbar>
 
