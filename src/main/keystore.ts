@@ -1,0 +1,44 @@
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import { keystorePath } from './paths'
+import type { Wrapped } from './crypto'
+
+/**
+ * keystore.json holds no readable data: only copies of the database master key,
+ * each encrypted with one user's password, plus one encrypted with the recovery code.
+ * User roles and profiles live inside the encrypted database.
+ */
+export interface KeystoreUser {
+  id: number
+  username: string
+  wrapped: Wrapped
+}
+
+export interface Keystore {
+  version: 1
+  createdAt: string
+  users: KeystoreUser[]
+  recovery: Wrapped
+  failed: Record<string, { count: number; until: number }>
+}
+
+export function keystoreExists(file = keystorePath()): boolean {
+  return existsSync(file)
+}
+
+export function loadKeystore(file = keystorePath()): Keystore | null {
+  if (!existsSync(file)) return null
+  const ks = JSON.parse(readFileSync(file, 'utf8')) as Keystore
+  ks.failed ??= {}
+  return ks
+}
+
+export function saveKeystore(ks: Keystore, file = keystorePath()): void {
+  const tmp = file + '.tmp'
+  writeFileSync(tmp, JSON.stringify(ks, null, 2), 'utf8')
+  renameSync(tmp, file)
+}
+
+export function findKeystoreUser(ks: Keystore, username: string): KeystoreUser | undefined {
+  const u = username.trim().toLowerCase()
+  return ks.users.find((x) => x.username.toLowerCase() === u)
+}

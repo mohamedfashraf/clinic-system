@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react'
+import { Button, Group, Modal, Select, SimpleGrid, Stack, Textarea, TextInput } from '@mantine/core'
+import { DateInput } from '@mantine/dates'
+import { useTranslation } from 'react-i18next'
+import type { Patient, PatientInput } from '@shared/types'
+import { call, showError, showOk } from '../api'
+import { parseYmd, ymd } from '../format'
+
+const EMPTY: PatientInput = {
+  file_no: '',
+  full_name: '',
+  phone: '',
+  alt_phone: '',
+  gender: null,
+  birth_date: null,
+  national_id: '',
+  address: '',
+  how_heard: null,
+  allergies: '',
+  medical_notes: ''
+}
+
+const SOURCES = ['facebook', 'instagram', 'tiktok', 'google', 'friend', 'doctor', 'other']
+
+export default function PatientForm({
+  opened,
+  onClose,
+  patient,
+  onSaved
+}: {
+  opened: boolean
+  onClose: () => void
+  patient?: Patient | null
+  onSaved: (id: number) => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const [f, setF] = useState<PatientInput>(EMPTY)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (opened) setF(patient ? { ...EMPTY, ...patient } : EMPTY)
+  }, [opened, patient])
+
+  const set = <K extends keyof PatientInput>(k: K, v: PatientInput[K]): void => setF((p) => ({ ...p, [k]: v }))
+  const tx = (k: keyof PatientInput) => ({
+    value: (f[k] as string) ?? '',
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k, e.currentTarget.value)
+  })
+
+  const save = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      let id: number
+      if (patient) {
+        await call('patients:update', { id: patient.id, data: f })
+        id = patient.id
+      } else id = await call<number>('patients:create', f)
+      showOk(t('common.saved'))
+      onSaved(id)
+      onClose()
+    } catch (e) {
+      showError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal opened={opened} onClose={onClose} title={patient ? t('patients.edit') : t('patients.add')} size="xl">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <Stack>
+          <SimpleGrid cols={3}>
+            <TextInput label={t('patients.fullName')} required data-autofocus {...tx('full_name')} style={{ gridColumn: 'span 2' }} />
+            <TextInput label={t('patients.fileNo')} placeholder={t('patients.autoFileNo')} {...tx('file_no')} />
+            <TextInput label={t('patients.phone')} className="ltr" {...tx('phone')} />
+            <TextInput label={t('patients.altPhone')} className="ltr" {...tx('alt_phone')} />
+            <Select
+              label={t('patients.gender')}
+              data={[
+                { value: 'female', label: t('patients.female') },
+                { value: 'male', label: t('patients.male') }
+              ]}
+              value={f.gender}
+              onChange={(v) => set('gender', v)}
+              clearable
+            />
+            <DateInput
+              label={t('patients.birthDate')}
+              value={parseYmd(f.birth_date)}
+              onChange={(d) => set('birth_date', ymd(d as Date | null))}
+              valueFormat="YYYY-MM-DD"
+              clearable
+              maxDate={new Date()}
+            />
+            <TextInput label={t('patients.nationalId')} className="ltr" {...tx('national_id')} />
+            <Select
+              label={t('patients.howHeard')}
+              data={SOURCES.map((s) => ({ value: s, label: t(`patients.referral.${s}`) }))}
+              value={f.how_heard}
+              onChange={(v) => set('how_heard', v)}
+              clearable
+            />
+          </SimpleGrid>
+          <TextInput label={t('patients.address')} {...tx('address')} />
+          <SimpleGrid cols={2}>
+            <Textarea label={t('patients.allergies')} autosize minRows={2} {...tx('allergies')} />
+            <Textarea label={t('patients.medicalNotes')} autosize minRows={2} {...tx('medical_notes')} />
+          </SimpleGrid>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={busy}>
+              {t('common.save')}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}

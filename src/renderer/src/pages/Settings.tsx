@@ -1,0 +1,646 @@
+import { useEffect, useState } from 'react'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Divider,
+  Group,
+  Menu,
+  Modal,
+  NumberInput,
+  PasswordInput,
+  SegmentedControl,
+  Select,
+  SimpleGrid,
+  Stack,
+  Switch,
+  Table,
+  Tabs,
+  Text,
+  TextInput,
+  Textarea,
+  Title
+} from '@mantine/core'
+import {
+  IconBuildingHospital,
+  IconCloudDownload,
+  IconDatabaseExport,
+  IconDatabaseImport,
+  IconDots,
+  IconFileSpreadsheet,
+  IconFolder,
+  IconHistory,
+  IconInfoCircle,
+  IconMail,
+  IconReceipt,
+  IconRefresh,
+  IconShieldLock,
+  IconUserPlus,
+  IconUsers
+} from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+import type { AuditEntry, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
+import { call, showError, showOk } from '../api'
+import { useSession, type PublicSettings } from '../session'
+import { askPassword, confirmAction, RecoveryCodeBox } from '../components/common'
+
+type Patch = (p: Partial<Settings>) => void
+
+function SaveBar({ dirty, onSave }: { dirty: boolean; onSave: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <Group justify="flex-end" mt="md">
+      <Button onClick={onSave} disabled={!dirty}>{t('common.save')}</Button>
+    </Group>
+  )
+}
+
+function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <Stack>
+      <SimpleGrid cols={2}>
+        <TextInput label={t('settings.clinicName')} value={s.clinicName} onChange={(e) => patch({ clinicName: e.currentTarget.value })} />
+        <TextInput label={t('settings.clinicNameAr')} value={s.clinicNameAr} onChange={(e) => patch({ clinicNameAr: e.currentTarget.value })} dir="rtl" />
+        <TextInput label={t('settings.address')} value={s.clinicAddress} onChange={(e) => patch({ clinicAddress: e.currentTarget.value })} />
+        <TextInput label={t('settings.phone')} value={s.clinicPhone} onChange={(e) => patch({ clinicPhone: e.currentTarget.value })} className="ltr" />
+        <Select
+          label={t('settings.currency')}
+          data={['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'JOD', 'USD', 'EUR']}
+          value={s.currency}
+          onChange={(v) => patch({ currency: v ?? 'EGP' })}
+          allowDeselect={false}
+        />
+        <TextInput label={t('settings.countryCode')} value={s.countryCode} onChange={(e) => patch({ countryCode: e.currentTarget.value.replace(/\D/g, '') })} className="ltr" leftSection="+" />
+      </SimpleGrid>
+      <div>
+        <Text size="sm" fw={500} mb={4}>{t('settings.logo')}</Text>
+        <Group>
+          {s.clinicLogo && <img src={s.clinicLogo} style={{ height: 64, maxWidth: 200, objectFit: 'contain', border: '1px solid var(--mantine-color-gray-3)', borderRadius: 8, padding: 4 }} />}
+          <Button
+            variant="light"
+            onClick={async () => {
+              try {
+                const logo = await call<string | null>('settings:chooseLogo')
+                if (logo) patch({ clinicLogo: logo })
+              } catch (e) {
+                showError(e)
+              }
+            }}
+          >
+            {t('settings.chooseLogo')}
+          </Button>
+          {s.clinicLogo && <Button variant="subtle" color="red" onClick={() => patch({ clinicLogo: null })}>{t('settings.removeLogo')}</Button>}
+        </Group>
+      </div>
+    </Stack>
+  )
+}
+
+function DirPicker({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <Group align="flex-end" wrap="nowrap">
+      <TextInput label={label} description={hint} value={value} readOnly style={{ flex: 1 }} className="ltr" />
+      <Button
+        variant="default"
+        leftSection={<IconFolder size={16} />}
+        onClick={async () => {
+          const d = await call<string | null>('settings:chooseDir', { title: label }).catch(showError)
+          if (d) onChange(d)
+        }}
+      >
+        {t('settings.choose')}
+      </Button>
+    </Group>
+  )
+}
+
+function ReceiptsTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; saveFirst: () => Promise<void> }): JSX.Element {
+  const { t } = useTranslation()
+  const [pending, setPending] = useState(0)
+  useEffect(() => {
+    call<number>('email:pending').then(setPending).catch(() => {})
+  }, [])
+  const e = s.email
+  const pe = (p: Partial<Settings['email']>): void => patch({ email: { ...e, ...p } })
+  return (
+    <Stack>
+      <SimpleGrid cols={2}>
+        <div>
+          <Text size="sm" fw={500} mb={4}>{t('settings.receiptLang')}</Text>
+          <SegmentedControl fullWidth value={s.receiptDefaultLang} onChange={(v) => patch({ receiptDefaultLang: v as 'ar' | 'en' })} data={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
+        </div>
+        <div>
+          <Text size="sm" fw={500} mb={4}>{t('settings.paper')}</Text>
+          <SegmentedControl fullWidth value={s.receiptPaper} onChange={(v) => patch({ receiptPaper: v as 'A4' | 'A5' })} data={['A5', 'A4']} />
+        </div>
+      </SimpleGrid>
+      <Textarea label={t('settings.footer')} value={s.receiptFooter} onChange={(ev) => patch({ receiptFooter: ev.currentTarget.value })} autosize minRows={1} />
+      <DirPicker label={t('settings.receiptsDir')} value={s.receiptsDir} onChange={(v) => patch({ receiptsDir: v })} hint={t('settings.receiptsDirHint')} />
+      <TextInput label={t('settings.doctorWhatsapp')} value={s.doctorWhatsapp} onChange={(ev) => patch({ doctorWhatsapp: ev.currentTarget.value })} className="ltr" placeholder="01xxxxxxxxx" />
+
+      <Divider label={<Group gap={4}><IconMail size={14} />{t('settings.email')}</Group>} labelPosition="left" mt="sm" />
+      <Switch label={t('settings.emailEnabled')} checked={e.enabled} onChange={(ev) => pe({ enabled: ev.currentTarget.checked })} />
+      {e.enabled && (
+        <>
+          <Alert color="blue" variant="light" icon={<IconInfoCircle />}>{t('settings.gmailHelp')}</Alert>
+          <SimpleGrid cols={2}>
+            <TextInput label={t('settings.doctorEmail')} value={e.doctorEmail} onChange={(ev) => pe({ doctorEmail: ev.currentTarget.value })} className="ltr" />
+            <TextInput label={t('settings.smtpUser')} value={e.user} onChange={(ev) => pe({ user: ev.currentTarget.value })} className="ltr" />
+            <PasswordInput
+              label={t('settings.smtpPass')}
+              description={s.emailPassSet ? t('settings.smtpPassSet') : undefined}
+              value={e.pass}
+              onChange={(ev) => pe({ pass: ev.currentTarget.value })}
+            />
+            <TextInput label={t('settings.smtpFrom')} value={e.from} onChange={(ev) => pe({ from: ev.currentTarget.value })} className="ltr" />
+            <TextInput label={t('settings.smtpHost')} value={e.host} onChange={(ev) => pe({ host: ev.currentTarget.value })} className="ltr" />
+            <Group grow align="flex-end">
+              <NumberInput label={t('settings.smtpPort')} value={e.port} onChange={(v) => pe({ port: Number(v) || 465 })} />
+              <Switch label={t('settings.smtpSecure')} checked={e.secure} onChange={(ev) => pe({ secure: ev.currentTarget.checked })} mb={8} />
+            </Group>
+          </SimpleGrid>
+          <Switch label={t('settings.autoSend')} checked={e.autoSend} onChange={(ev) => pe({ autoSend: ev.currentTarget.checked })} />
+          <Group>
+            <Button
+              variant="light"
+              leftSection={<IconMail size={16} />}
+              onClick={async () => {
+                try {
+                  await saveFirst()
+                  await call('email:test')
+                  showOk(t('settings.testSent'))
+                } catch (err) {
+                  showError(err)
+                }
+              }}
+            >
+              {t('settings.testEmail')}
+            </Button>
+            {pending > 0 && <Badge color="orange">{t('settings.pendingEmails', { count: pending })}</Badge>}
+          </Group>
+        </>
+      )}
+    </Stack>
+  )
+}
+
+function UsersTab(): JSX.Element {
+  const { t } = useTranslation()
+  const { user: me } = useSession()
+  const [users, setUsers] = useState<User[]>([])
+  const [form, setForm] = useState<{ username: string; displayName: string; role: Role; password: string } | null>(null)
+  const load = (): void => void call<User[]>('users:list').then(setUsers).catch(showError)
+  useEffect(load, [])
+
+  const resetPw = async (u: User): Promise<void> => {
+    const pw = await askPassword({ title: `${t('settings.resetPassword')} — ${u.username}`, label: t('auth.newPassword'), description: t('auth.weakPassword') })
+    if (!pw) return
+    try {
+      await call('users:resetPassword', { id: u.id, password: pw })
+      showOk(t('auth.passwordChanged'))
+    } catch (e) {
+      showError(e)
+    }
+  }
+  const update = (u: User, p: { role?: Role; active?: boolean }): void => {
+    call('users:update', { id: u.id, ...p }).then(load).catch(showError)
+  }
+
+  return (
+    <Stack>
+      <Alert color="gray" variant="light" icon={<IconShieldLock />}>{t('settings.staffLimits')}</Alert>
+      <Group justify="flex-end">
+        <Button leftSection={<IconUserPlus size={16} />} onClick={() => setForm({ username: '', displayName: '', role: 'staff', password: '' })}>
+          {t('settings.addUser')}
+        </Button>
+      </Group>
+      <Table striped>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>{t('auth.username')}</Table.Th>
+            <Table.Th>{t('common.name')}</Table.Th>
+            <Table.Th>{t('settings.role')}</Table.Th>
+            <Table.Th>{t('settings.lastLogin')}</Table.Th>
+            <Table.Th />
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {users.map((u) => (
+            <Table.Tr key={u.id} style={{ opacity: u.active ? 1 : 0.5 }}>
+              <Table.Td className="ltr">{u.username}</Table.Td>
+              <Table.Td>{u.display_name} {!u.active && <Badge size="xs" color="gray">{t('settings.disabled')}</Badge>}</Table.Td>
+              <Table.Td><Badge variant="light" color={u.role === 'admin' ? 'grape' : 'blue'}>{u.role === 'admin' ? t('settings.admin') : t('settings.staff')}</Badge></Table.Td>
+              <Table.Td className="num">{u.last_login?.slice(0, 16) ?? '—'}</Table.Td>
+              <Table.Td>
+                <Menu>
+                  <Menu.Target>
+                    <Button size="compact-sm" variant="subtle"><IconDots size={16} /></Button>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item onClick={() => void resetPw(u)}>{t('settings.resetPassword')}</Menu.Item>
+                    {u.id !== me?.id && (
+                      <>
+                        <Menu.Item onClick={() => update(u, { role: u.role === 'admin' ? 'staff' : 'admin' })}>
+                          {t('settings.role')}: {u.role === 'admin' ? t('settings.staff') : t('settings.admin')}
+                        </Menu.Item>
+                        <Menu.Item color={u.active ? 'red' : undefined} onClick={() => update(u, { active: !u.active })}>
+                          {u.active ? t('settings.disable') : t('settings.enable')}
+                        </Menu.Item>
+                      </>
+                    )}
+                  </Menu.Dropdown>
+                </Menu>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      <Modal opened={!!form} onClose={() => setForm(null)} title={t('settings.addUser')}>
+        {form && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              try {
+                await call('users:create', form)
+                setForm(null)
+                load()
+              } catch (err) {
+                showError(err)
+              }
+            }}
+          >
+            <Stack>
+              <TextInput label={t('auth.username')} value={form.username} onChange={(e) => setForm({ ...form, username: e.currentTarget.value })} required className="ltr" data-autofocus />
+              <TextInput label={t('common.name')} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.currentTarget.value })} required />
+              <SegmentedControl value={form.role} onChange={(v) => setForm({ ...form, role: v as Role })} data={[{ value: 'staff', label: t('settings.staff') }, { value: 'admin', label: t('settings.admin') }]} />
+              <PasswordInput label={t('auth.password')} description={t('auth.weakPassword')} value={form.password} onChange={(e) => setForm({ ...form, password: e.currentTarget.value })} required />
+              <Button type="submit" disabled={form.password.length < 8}>{t('common.save')}</Button>
+            </Stack>
+          </form>
+        )}
+      </Modal>
+    </Stack>
+  )
+}
+
+function ExportModal({ opened, onClose }: { opened: boolean; onClose: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  const [pw, setPw] = useState('')
+  const [ex, setEx] = useState('')
+  const [ex2, setEx2] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (opened) { setPw(''); setEx(''); setEx2('') }
+  }, [opened])
+  return (
+    <Modal opened={opened} onClose={onClose} title={t('settings.exportTitle')}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setBusy(true)
+          try {
+            const r = await call<{ file: string } | null>('backup:export', { password: pw, exportPassword: ex })
+            if (r) {
+              showOk(`${t('settings.exported')}: ${r.file}`)
+              onClose()
+            }
+          } catch (err) {
+            showError(err)
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <Stack>
+          <Text size="sm">{t('settings.exportHint')}</Text>
+          <PasswordInput label={t('settings.yourPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required data-autofocus />
+          <Divider />
+          <PasswordInput label={t('settings.exportPassword')} description={t('auth.weakPassword')} value={ex} onChange={(e) => setEx(e.currentTarget.value)} required />
+          <PasswordInput
+            label={t('settings.confirmExportPassword')}
+            value={ex2}
+            onChange={(e) => setEx2(e.currentTarget.value)}
+            error={ex2 && ex !== ex2 ? t('auth.passwordsDontMatch') : undefined}
+            required
+          />
+          <Button type="submit" loading={busy} disabled={!pw || ex.length < 8 || ex !== ex2} leftSection={<IconDatabaseExport size={16} />}>
+            {t('settings.exportBtn')}
+          </Button>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
+function ImportModal({ file, onClose }: { file: { file: string; header: BackupHeader } | null; onClose: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  const { refresh } = useSession()
+  const [pw, setPw] = useState('')
+  const [ex, setEx] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (file) { setPw(''); setEx('') }
+  }, [file])
+  return (
+    <Modal opened={!!file} onClose={onClose} title={t('settings.importTitle')}>
+      {file && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setBusy(true)
+            try {
+              await call('backup:import', { file: file.file, password: pw, exportPassword: ex })
+              showOk(t('settings.imported'))
+              onClose()
+              await refresh()
+            } catch (err) {
+              showError(err)
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          <Stack>
+            <Alert color="orange" icon={<IconDatabaseImport />}>
+              {t('settings.importConfirm', { date: file.header.createdAt, ...file.header.counts })}
+            </Alert>
+            <Text size="sm" c="dimmed">{t('settings.importHint')}</Text>
+            <PasswordInput label={t('settings.yourPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required data-autofocus />
+            <PasswordInput label={t('settings.exportPassword')} value={ex} onChange={(e) => setEx(e.currentTarget.value)} required />
+            <Button type="submit" color="orange" loading={busy} disabled={!pw || !ex}>{t('settings.importTitle')}</Button>
+          </Stack>
+        </form>
+      )}
+    </Modal>
+  )
+}
+
+function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; saveFirst: () => Promise<void> }): JSX.Element {
+  const { t } = useTranslation()
+  const [exportOpen, setExportOpen] = useState(false)
+  const [importFile, setImportFile] = useState<{ file: string; header: BackupHeader } | null>(null)
+  const [autos, setAutos] = useState<AutoBackup[]>([])
+  const loadAutos = (): void => void call<AutoBackup[]>('backup:listAuto').then(setAutos).catch(showError)
+  useEffect(loadAutos, [s.backupDir])
+
+  const csv = async (kind: 'patients' | 'inventory' | 'invoices'): Promise<void> => {
+    const pw = await askPassword({ title: t('settings.csvTitle'), label: t('settings.yourPassword') })
+    if (!pw) return
+    try {
+      const n = await call<number | null>('export:csv', { kind, password: pw })
+      if (n !== null) showOk(`${t('common.done')} (${n})`)
+    } catch (e) {
+      showError(e)
+    }
+  }
+
+  return (
+    <Stack>
+      <SimpleGrid cols={2}>
+        <Card withBorder>
+          <Group mb="xs"><IconDatabaseExport /><Text fw={600}>{t('settings.exportTitle')}</Text></Group>
+          <Text size="sm" c="dimmed" mb="md">{t('settings.exportHint')}</Text>
+          <Button onClick={() => setExportOpen(true)}>{t('settings.exportBtn')}</Button>
+        </Card>
+        <Card withBorder>
+          <Group mb="xs"><IconDatabaseImport /><Text fw={600}>{t('settings.importTitle')}</Text></Group>
+          <Text size="sm" c="dimmed" mb="md">{t('settings.importHint')}</Text>
+          <Button
+            color="orange"
+            variant="light"
+            onClick={async () => {
+              try {
+                const r = await call<{ file: string; header: BackupHeader } | null>('backup:pickFile')
+                if (r) setImportFile(r)
+              } catch (e) {
+                showError(e)
+              }
+            }}
+          >
+            {t('settings.importBtn')}
+          </Button>
+        </Card>
+      </SimpleGrid>
+
+      <Card withBorder>
+        <Group mb="xs"><IconHistory /><Text fw={600}>{t('settings.autoBackups')}</Text></Group>
+        <Text size="sm" c="dimmed" mb="sm">{t('settings.autoBackupsHint')}</Text>
+        <DirPicker label={t('settings.backupDir')} value={s.backupDir} onChange={(v) => patch({ backupDir: v })} />
+        <Group mt="sm">
+          <Button
+            variant="light"
+            onClick={async () => {
+              try {
+                await saveFirst()
+                await call('backup:runNow')
+                showOk(t('common.done'))
+                loadAutos()
+              } catch (e) {
+                showError(e)
+              }
+            }}
+          >
+            {t('settings.backupNow')}
+          </Button>
+        </Group>
+        <Table mt="sm" striped>
+          <Table.Tbody>
+            {autos.slice(0, 30).map((b) => (
+              <Table.Tr key={b.path}>
+                <Table.Td className="ltr" style={{ fontSize: 12 }}>{b.name}</Table.Td>
+                <Table.Td className="num">{(b.size / 1024 / 1024).toFixed(1)} MB</Table.Td>
+                <Table.Td w={100}>
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    color="orange"
+                    onClick={async () => {
+                      if (!(await confirmAction({ title: t('settings.restore'), message: t('settings.restoreConfirm'), danger: true }))) return
+                      const pw = await askPassword({ title: t('settings.restore'), label: t('settings.yourPassword') })
+                      if (!pw) return
+                      call('backup:restoreAuto', { path: b.path, password: pw }).catch(showError)
+                    }}
+                  >
+                    {t('settings.restore')}
+                  </Button>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Card>
+
+      <Card withBorder>
+        <Group mb="sm"><IconFileSpreadsheet /><Text fw={600}>{t('settings.csvTitle')}</Text></Group>
+        <Group>
+          <Button variant="default" onClick={() => void csv('patients')}>{t('patients.title')}</Button>
+          <Button variant="default" onClick={() => void csv('invoices')}>{t('nav.invoices')}</Button>
+          <Button variant="default" onClick={() => void csv('inventory')}>{t('nav.inventory')}</Button>
+        </Group>
+      </Card>
+      <ExportModal opened={exportOpen} onClose={() => setExportOpen(false)} />
+      <ImportModal file={importFile} onClose={() => setImportFile(null)} />
+    </Stack>
+  )
+}
+
+function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Element {
+  const { t } = useTranslation()
+  const [code, setCode] = useState<string | null>(null)
+  return (
+    <Stack>
+      <NumberInput label={t('settings.autoLock')} value={s.autoLockMinutes} onChange={(v) => patch({ autoLockMinutes: Number(v) || 0 })} min={0} max={240} w={360} />
+      <Card withBorder>
+        <Text fw={600}>{t('settings.recoveryTitle')}</Text>
+        <Text size="sm" c="dimmed" mb="sm">{t('settings.recoveryHint')}</Text>
+        {code ? (
+          <RecoveryCodeBox code={code} clinic={s.clinicName} />
+        ) : (
+          <Button
+            variant="light"
+            color="orange"
+            onClick={async () => {
+              const pw = await askPassword({ title: t('settings.newRecovery'), label: t('settings.yourPassword') })
+              if (!pw) return
+              try {
+                setCode(await call<string>('auth:regenerateRecovery', { password: pw }))
+              } catch (e) {
+                showError(e)
+              }
+            }}
+          >
+            {t('settings.newRecovery')}
+          </Button>
+        )}
+      </Card>
+    </Stack>
+  )
+}
+
+function UpdatesTab(): JSX.Element {
+  const { t } = useTranslation()
+  const { status } = useSession()
+  const [u, setU] = useState<UpdaterStatus>({ state: 'idle' })
+  useEffect(() => {
+    call<UpdaterStatus>('updater:status').then(setU).catch(() => {})
+    return window.api.on('updater:status', (d) => setU(d as UpdaterStatus))
+  }, [])
+  return (
+    <Stack>
+      <Group>
+        <Text>{t('settings.version')}:</Text>
+        <Badge size="lg" variant="light">v{status?.version}</Badge>
+      </Group>
+      <Group>
+        <Button leftSection={<IconRefresh size={16} />} loading={u.state === 'checking'} onClick={() => call<UpdaterStatus>('updater:check').then(setU).catch(showError)}>
+          {t('settings.checkUpdates')}
+        </Button>
+        {u.state === 'available' && (
+          <Button color="blue" leftSection={<IconCloudDownload size={16} />} onClick={() => call('updater:download').catch(showError)}>
+            {t('settings.download')} v{u.version}
+          </Button>
+        )}
+        {u.state === 'downloaded' && (
+          <Button color="teal" onClick={() => call('updater:install').catch(showError)}>{t('settings.restartInstall')}</Button>
+        )}
+      </Group>
+      {u.state === 'dev' && <Text c="dimmed" size="sm">{t('settings.devMode')}</Text>}
+      {u.state === 'not-available' && <Text c="teal" size="sm">✓ {t('settings.upToDate')}</Text>}
+      {u.state === 'downloading' && <Text size="sm">{t('settings.downloading', { percent: u.percent })}</Text>}
+      {u.state === 'error' && <Text c="red" size="sm">{u.message}</Text>}
+      {u.state === 'available' && u.notes && (
+        <Card withBorder>
+          <Text fw={600} mb={4}>{t('settings.whatsNew')}</Text>
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{u.notes}</Text>
+        </Card>
+      )}
+    </Stack>
+  )
+}
+
+function AuditTab(): JSX.Element {
+  const { t } = useTranslation()
+  const [rows, setRows] = useState<AuditEntry[]>([])
+  useEffect(() => {
+    call<AuditEntry[]>('audit:list', { limit: 300 }).then(setRows).catch(showError)
+  }, [])
+  return (
+    <Table striped>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th>{t('common.date')}</Table.Th>
+          <Table.Th>{t('settings.user')}</Table.Th>
+          <Table.Th>{t('settings.action')}</Table.Th>
+          <Table.Th>{t('settings.details')}</Table.Th>
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {rows.map((r) => (
+          <Table.Tr key={r.id}>
+            <Table.Td className="num" w={160}>{r.at}</Table.Td>
+            <Table.Td>{r.username}</Table.Td>
+            <Table.Td><Badge variant="light" size="sm">{r.action}</Badge></Table.Td>
+            <Table.Td style={{ fontSize: 12 }} className="ltr">{r.entity ? `${r.entity}#${r.entity_id ?? ''} ` : ''}{r.details}</Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  )
+}
+
+export default function SettingsPage(): JSX.Element {
+  const { t } = useTranslation()
+  const { settings, setSettings } = useSession()
+  const [s, setS] = useState<PublicSettings | null>(settings)
+  const [dirty, setDirty] = useState(false)
+  useEffect(() => {
+    if (!dirty) setS(settings)
+  }, [settings, dirty])
+
+  if (!s) return <Text>{t('common.loading')}</Text>
+  const patch: Patch = (p) => {
+    setS((prev) => (prev ? { ...prev, ...p } : prev))
+    setDirty(true)
+  }
+  const save = async (): Promise<void> => {
+    const saved = await call<PublicSettings>('settings:save', s)
+    setSettings(saved)
+    setS(saved)
+    setDirty(false)
+  }
+  const saveClick = (): void => {
+    save().then(() => showOk(t('common.saved'))).catch(showError)
+  }
+  const saveFirst = async (): Promise<void> => {
+    if (dirty) await save()
+  }
+
+  return (
+    <>
+      <Title order={2} mb="md">{t('settings.title')}</Title>
+      <Tabs defaultValue="clinic" orientation="vertical" variant="pills">
+        <Tabs.List mx="md" miw={200}>
+          <Tabs.Tab value="clinic" leftSection={<IconBuildingHospital size={16} />}>{t('settings.clinic')}</Tabs.Tab>
+          <Tabs.Tab value="receipts" leftSection={<IconReceipt size={16} />}>{t('settings.receipts')}</Tabs.Tab>
+          <Tabs.Tab value="users" leftSection={<IconUsers size={16} />}>{t('settings.users')}</Tabs.Tab>
+          <Tabs.Tab value="backup" leftSection={<IconDatabaseExport size={16} />}>{t('settings.backup')}</Tabs.Tab>
+          <Tabs.Tab value="security" leftSection={<IconShieldLock size={16} />}>{t('settings.security')}</Tabs.Tab>
+          <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.updates')}</Tabs.Tab>
+          <Tabs.Tab value="audit" leftSection={<IconHistory size={16} />}>{t('settings.audit')}</Tabs.Tab>
+        </Tabs.List>
+        <Card withBorder style={{ flex: 1 }}>
+          <Tabs.Panel value="clinic"><ClinicTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
+          <Tabs.Panel value="receipts"><ReceiptsTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
+          <Tabs.Panel value="users"><UsersTab /></Tabs.Panel>
+          <Tabs.Panel value="backup"><BackupTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
+          <Tabs.Panel value="security"><SecurityTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
+          <Tabs.Panel value="updates"><UpdatesTab /></Tabs.Panel>
+          <Tabs.Panel value="audit"><AuditTab /></Tabs.Panel>
+        </Card>
+      </Tabs>
+    </>
+  )
+}

@@ -1,0 +1,61 @@
+import i18n from './i18n'
+
+const AR_CURRENCY: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', JOD: 'د.أ', USD: '$', EUR: '€' }
+
+let currency = 'EGP'
+export function setCurrency(c: string): void {
+  currency = c || 'EGP'
+}
+
+export function money(n: number | null | undefined): string {
+  const v = Number(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const c = i18n.language === 'ar' ? (AR_CURRENCY[currency] ?? currency) : currency
+  return `${v} ${c}`
+}
+
+export function qty(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, '')
+}
+
+export function pad(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+/** Date -> 'YYYY-MM-DD' (local). */
+export function ymd(d: Date | null | undefined): string | null {
+  if (!d) return null
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+export function parseYmd(s: string | null | undefined): Date | null {
+  if (!s) return null
+  const d = new Date(s.slice(0, 10) + 'T00:00:00')
+  return isNaN(d.getTime()) ? null : d
+}
+
+export function today(): string {
+  return ymd(new Date())!
+}
+
+export function addDays(s: string, days: number): string {
+  const d = parseYmd(s)!
+  d.setDate(d.getDate() + days)
+  return ymd(d)!
+}
+
+export function short(dt: string | null | undefined): string {
+  return dt ? dt.slice(0, 16) : '—'
+}
+
+export function daysUntil(s: string): number {
+  return Math.round((parseYmd(s)!.getTime() - parseYmd(today())!.getTime()) / 86_400_000)
+}
+
+export function age(birth: string | null): number | null {
+  const b = parseYmd(birth)
+  if (!b) return null
+  const n = new Date()
+  let a = n.getFullYear() - b.getFullYear()
+  if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--
+  return a
+}

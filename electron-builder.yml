@@ -1,0 +1,31 @@
+appId: com.clinicmanager.app
+productName: Clinic Manager
+copyright: Copyright © Clinic Manager
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - resources/**
+  - package.json
+  - '!**/*.{md,map,ts}'
+asarUnpack:
+  - node_modules/better-sqlite3-multiple-ciphers/**
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  artifactName: Clinic-Manager-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Clinic Manager
+  deleteAppDataOnUninstall: false
+publish:
+  - provider: github
+    releaseType: release

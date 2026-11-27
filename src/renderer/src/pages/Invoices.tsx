@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Badge, Button, Card, Checkbox, Group, Pagination, Table, Text, TextInput } from '@mantine/core'
+import { DatePickerInput } from '@mantine/dates'
+import { IconPlus, IconSearch } from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+import type { Invoice } from '@shared/types'
+import { call, showError } from '../api'
+import { money, parseYmd, ymd } from '../format'
+import { PageHeader } from '../components/common'
+import InvoiceDrawer from '../components/InvoiceDrawer'
+
+const PAGE = 40
+
+export default function Invoices(): JSX.Element {
+  const { t } = useTranslation()
+  const nav = useNavigate()
+  const [q, setQ] = useState('')
+  const [range, setRange] = useState<[string | null, string | null]>([null, null])
+  const [unpaid, setUnpaid] = useState(false)
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState<{ rows: Invoice[]; total: number }>({ rows: [], total: 0 })
+  const [open, setOpen] = useState<number | null>(null)
+
+  const load = useCallback(() => {
+    call<{ rows: Invoice[]; total: number }>('invoices:list', {
+      q,
+      from: range[0] ?? undefined,
+      to: range[1] ?? undefined,
+      unpaidOnly: unpaid,
+      limit: PAGE,
+      offset: (page - 1) * PAGE
+    })
+      .then(setData)
+      .catch(showError)
+  }, [q, range, unpaid, page])
+
+  useEffect(() => {
+    const h = setTimeout(load, 200)
+    return () => clearTimeout(h)
+  }, [load])
+
+  return (
+    <>
+      <PageHeader title={t('nav.invoices')}>
+        <Button leftSection={<IconPlus size={18} />} onClick={() => nav('/new')}>
+          {t('nav.newSale')}
+        </Button>
+      </PageHeader>
+      <Card withBorder>
+        <Group mb="md" align="flex-end">
+          <TextInput
+            style={{ flex: 1 }}
+            leftSection={<IconSearch size={16} />}
+            placeholder={`${t('common.search')}: ${t('common.name')} / ${t('common.phone')} / ${t('invoice.number')}`}
+            value={q}
+            onChange={(e) => {
+              setQ(e.currentTarget.value)
+              setPage(1)
+            }}
+          />
+          <DatePickerInput
+            type="range"
+            w={260}
+            clearable
+            placeholder={`${t('common.from')} – ${t('common.to')}`}
+            valueFormat="YYYY-MM-DD"
+            value={[parseYmd(range[0]), parseYmd(range[1])]}
+            onChange={(v) => {
+              const [a, b] = v as [Date | null, Date | null]
+              setRange([ymd(a), ymd(b)])
+              setPage(1)
+            }}
+          />
+          <Checkbox label={t('invoice.unpaidOnly')} checked={unpaid} onChange={(e) => { setUnpaid(e.currentTarget.checked); setPage(1) }} mb={8} />
+        </Group>
+        <Table highlightOnHover striped>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('invoice.number')}</Table.Th>
+              <Table.Th>{t('common.date')}</Table.Th>
+              <Table.Th>{t('invoice.patient')}</Table.Th>
+              <Table.Th>{t('invoice.total')}</Table.Th>
+              <Table.Th>{t('invoice.paid')}</Table.Th>
+              <Table.Th>{t('invoice.remaining')}</Table.Th>
+              <Table.Th>{t('invoice.createdBy')}</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {data.rows.map((i) => (
+              <Table.Tr key={i.id} className="clickable-row" onClick={() => setOpen(i.id)} style={{ opacity: i.status === 'void' ? 0.5 : 1 }}>
+                <Table.Td>
+                  #{i.number} {i.status === 'void' && <Badge size="xs" color="gray">{t('invoice.voided')}</Badge>}
+                </Table.Td>
+                <Table.Td className="num">{i.date}</Table.Td>
+                <Table.Td fw={500}>{i.patient_name}</Table.Td>
+                <Table.Td className="num">{money(i.total)}</Table.Td>
+                <Table.Td className="num">{money(i.paid)}</Table.Td>
+                <Table.Td>
+                  {i.remaining > 0 ? (
+                    <Badge color="red" variant="light" className="num">{money(i.remaining)}</Badge>
+                  ) : (
+                    <Text size="sm" c="dimmed">—</Text>
+                  )}
+                </Table.Td>
+                <Table.Td c="dimmed">{i.created_by_name}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+        {data.rows.length === 0 && (
+          <Text c="dimmed" ta="center" py="lg">
+            {t('common.none')}
+          </Text>
+        )}
+        {data.total > PAGE && (
+          <Group justify="center" mt="md">
+            <Pagination total={Math.ceil(data.total / PAGE)} value={page} onChange={setPage} />
+          </Group>
+        )}
+      </Card>
+      <InvoiceDrawer invoiceId={open} onClose={() => setOpen(null)} onChanged={load} />
+    </>
+  )
+}

@@ -1,0 +1,21 @@
+body {
+  margin: 0;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ltr {
+  direction: ltr;
+  unicode-bidi: embed;
+}
+.clickable-row {
+  cursor: pointer;
+}
+.recovery-code {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 22px;
+  letter-spacing: 2px;
+  direction: ltr;
+  text-align: center;
+}

@@ -1,0 +1,160 @@
+import type {
+  Appointment,
+  Invoice,
+  InvoiceItem,
+  Patient,
+  PatientInput,
+  PatientListRow,
+  PatientProfile,
+  Photo,
+  SessionUser
+} from '@shared/types'
+import type { DB } from '../db'
+import { assert } from '../errors'
+import { audit } from '../audit'
+import { nowLocal, round2, trimOrNull } from '../util'
+
+const FIELDS = [
+  'file_no',
+  'full_name',
+  'phone',
+  'alt_phone',
+  'gender',
+  'birth_date',
+  'national_id',
+  'address',
+  'how_heard',
+  'allergies',
+  'medical_notes'
+] as const
+
+/** Balance = invoice totals minus payments, for non-void invoices. */
+export const BALANCE_SQL = `
+  COALESCE((SELECT SUM(i.total) FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active'), 0)
+  - COALESCE((SELECT SUM(pm.amount) FROM payments pm JOIN invoices i ON i.id = pm.invoice_id
+              WHERE i.patient_id = p.id AND i.status = 'active'), 0)`
+
+export function patientBalance(db: DB, patientId: number): number {
+  const r = db.prepare(`SELECT ${BALANCE_SQL} AS b FROM patients p WHERE p.id = ?`).get(patientId) as { b: number } | undefined
+  return round2(r?.b ?? 0)
+}
+
+export function searchPatients(
+  db: DB,
+  q: string,
+  opts: { limit?: number; offset?: number; withBalance?: boolean } = {}
+): { rows: PatientListRow[]; total: number } {
+  const term = `%${(q ?? '').trim()}%`
+  const where = `WHERE p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.national_id LIKE @t`
+  const total = (db.prepare(`SELECT count(*) AS c FROM patients p ${where}`).get({ t: term }) as { c: number }).c
+  const rows = db
+    .prepare(
+      `SELECT p.*, ${BALANCE_SQL} AS balance,
+        (SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active') AS last_visit
+       FROM patients p ${where}
+       ORDER BY COALESCE((SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id), p.created_at) DESC
+       LIMIT @limit OFFSET @offset`
+    )
+    .all({ t: term, limit: opts.limit ?? 50, offset: opts.offset ?? 0 }) as PatientListRow[]
+  for (const r of rows) r.balance = round2(r.balance)
+  return { rows, total }
+}
+
+function nextFileNo(db: DB): string {
+  const r = db
+    .prepare("SELECT MAX(CAST(file_no AS INTEGER)) AS m FROM patients WHERE file_no GLOB '[0-9]*'")
+    .get() as { m: number | null }
+  return String((r.m ?? 0) + 1)
+}
+
+function clean(input: PatientInput): Record<string, string | null> {
+  const out: Record<string, string | null> = {}
+  for (const f of FIELDS) out[f] = trimOrNull((input as unknown as Record<string, unknown>)[f])
+  return out
+}
+
+export function createPatient(db: DB, user: SessionUser, input: PatientInput): number {
+  const data = clean(input)
+  assert(data.full_name, 'name_required')
+  data.file_no ??= nextFileNo(db)
+  const dup = db.prepare('SELECT id FROM patients WHERE file_no = ?').get(data.file_no)
+  assert(!dup, 'file_no_taken', { fileNo: data.file_no })
+  const id = Number(
+    db
+      .prepare(
+        `INSERT INTO patients(${FIELDS.join(',')}, created_at) VALUES (${FIELDS.map((f) => '@' + f).join(',')}, @created_at)`
+      )
+      .run({ ...data, created_at: nowLocal() }).lastInsertRowid
+  )
+  audit(db, user, 'patient_created', 'patient', id, { name: data.full_name })
+  return id
+}
+
+export function updatePatient(db: DB, user: SessionUser, id: number, input: PatientInput): void {
+  const data = clean(input)
+  assert(data.full_name, 'name_required')
+  if (data.file_no) {
+    const dup = db.prepare('SELECT id FROM patients WHERE file_no = ? AND id != ?').get(data.file_no, id)
+    assert(!dup, 'file_no_taken', { fileNo: data.file_no })
+  }
+  const r = db
+    .prepare(`UPDATE patients SET ${FIELDS.map((f) => `${f} = @${f}`).join(', ')}, updated_at = @updated_at WHERE id = @id`)
+    .run({ ...data, updated_at: nowLocal(), id })
+  assert(r.changes === 1, 'patient_not_found')
+  audit(db, user, 'patient_updated', 'patient', id)
+}
+
+export function deletePatient(db: DB, user: SessionUser, id: number): void {
+  const used = db.prepare('SELECT count(*) AS c FROM invoices WHERE patient_id = ?').get(id) as { c: number }
+  assert(used.c === 0, 'patient_has_invoices')
+  const p = db.prepare('SELECT full_name FROM patients WHERE id = ?').get(id) as { full_name: string } | undefined
+  assert(p, 'patient_not_found')
+  db.transaction(() => {
+    db.prepare('DELETE FROM appointments WHERE patient_id = ?').run(id)
+    db.prepare('DELETE FROM photos WHERE patient_id = ?').run(id)
+    db.prepare('DELETE FROM patients WHERE id = ?').run(id)
+  })()
+  audit(db, user, 'patient_deleted', 'patient', id, { name: p.full_name })
+}
+
+export function getPatient(db: DB, id: number): Patient {
+  const p = db.prepare('SELECT * FROM patients WHERE id = ?').get(id) as Patient | undefined
+  assert(p, 'patient_not_found')
+  return p
+}
+
+export const INVOICE_SELECT = `
+  SELECT i.*, p.full_name AS patient_name, u.display_name AS created_by_name,
+    COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id), 0) AS paid
+  FROM invoices i
+  JOIN patients p ON p.id = i.patient_id
+  LEFT JOIN users u ON u.id = i.created_by`
+
+export function withRemaining(inv: Invoice): Invoice {
+  inv.paid = round2(inv.paid)
+  inv.remaining = inv.status === 'void' ? 0 : round2(inv.total - inv.paid)
+  return inv
+}
+
+export function getPatientProfile(db: DB, id: number): PatientProfile {
+  const patient = getPatient(db, id)
+  const invoices = (db.prepare(`${INVOICE_SELECT} WHERE i.patient_id = ? ORDER BY i.date DESC, i.id DESC`).all(id) as Invoice[]).map(
+    withRemaining
+  )
+  const productsUsed = db
+    .prepare(
+      `SELECT it.*, i.date, i.number AS invoice_number FROM invoice_items it
+       JOIN invoices i ON i.id = it.invoice_id
+       WHERE i.patient_id = ? AND it.kind = 'product' AND i.status = 'active'
+       ORDER BY i.date DESC`
+    )
+    .all(id) as (InvoiceItem & { date: string; invoice_number: number })[]
+  const photos = db
+    .prepare('SELECT id, patient_id, kind, taken_at, caption, mime, created_at FROM photos WHERE patient_id = ? ORDER BY taken_at DESC, id DESC')
+    .all(id) as Photo[]
+  const appointments = db
+    .prepare('SELECT * FROM appointments WHERE patient_id = ? ORDER BY start_at DESC')
+    .all(id) as Appointment[]
+  const totalSpent = round2(invoices.filter((i) => i.status === 'active').reduce((s, i) => s + i.paid, 0))
+  return { patient, balance: patientBalance(db, id), totalSpent, invoices, productsUsed, photos, appointments }
+}

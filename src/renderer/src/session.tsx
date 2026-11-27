@@ -1,0 +1,67 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { AppStatus, SessionUser, Settings } from '@shared/types'
+import { call } from './api'
+import { setCurrency } from './format'
+
+export type PublicSettings = Settings & { emailPassSet: boolean }
+
+interface SessionCtx {
+  status: AppStatus | null
+  user: SessionUser | null
+  isAdmin: boolean
+  settings: PublicSettings | null
+  refresh: () => Promise<void>
+  reloadSettings: () => Promise<void>
+  setSettings: (s: PublicSettings) => void
+  logout: () => Promise<void>
+  lastUsername: string
+}
+
+const Ctx = createContext<SessionCtx>(null as unknown as SessionCtx)
+
+export function SessionProvider({ children }: { children: ReactNode }): JSX.Element {
+  const [status, setStatus] = useState<AppStatus | null>(null)
+  const [settings, setSettingsState] = useState<PublicSettings | null>(null)
+  const [lastUsername, setLastUsername] = useState('')
+
+  const setSettings = useCallback((s: PublicSettings) => {
+    setCurrency(s.currency)
+    setSettingsState(s)
+  }, [])
+
+  const reloadSettings = useCallback(async () => {
+    setSettings(await call<PublicSettings>('settings:get'))
+  }, [setSettings])
+
+  const refresh = useCallback(async () => {
+    const s = await call<AppStatus>('app:status')
+    setStatus(s)
+    if (s.user) {
+      setLastUsername(s.user.username)
+      await reloadSettings()
+    } else setSettingsState(null)
+  }, [reloadSettings])
+
+  const logout = useCallback(async () => {
+    await call('auth:logout')
+    await refresh()
+  }, [refresh])
+
+  useEffect(() => {
+    void refresh()
+    const onExpired = (): void => void refresh()
+    window.addEventListener('cm:session-expired', onExpired)
+    return () => window.removeEventListener('cm:session-expired', onExpired)
+  }, [refresh])
+
+  const user = status?.user ?? null
+  return (
+    <Ctx.Provider
+      value={{ status, user, isAdmin: user?.role === 'admin', settings, refresh, reloadSettings, setSettings, logout, lastUsername }}
+    >
+      {children}
+    </Ctx.Provider>
+  )
+}
+
+export const useSession = (): SessionCtx => useContext(Ctx)

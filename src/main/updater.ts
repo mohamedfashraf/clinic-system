@@ -1,0 +1,66 @@
+import { app, BrowserWindow } from 'electron'
+import { autoUpdater } from 'electron-updater'
+import type { UpdaterStatus } from '@shared/types'
+
+let status: UpdaterStatus = { state: 'idle' }
+let beforeInstall: () => void = () => {}
+
+function send(s: UpdaterStatus): void {
+  status = s
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('updater:status', s)
+}
+
+function notesToText(n: unknown): string {
+  if (!n) return ''
+  const raw = Array.isArray(n) ? n.map((x: { note?: string }) => x.note ?? '').join('\n') : String(n)
+  return raw.replace(/<[^>]+>/g, '').trim().slice(0, 2000)
+}
+
+/** Updates come from this repo's GitHub Releases (configured in electron-builder.yml). */
+export function initUpdater(onBeforeInstall: () => void): void {
+  beforeInstall = onBeforeInstall
+  if (!app.isPackaged) {
+    status = { state: 'dev' }
+    return
+  }
+  autoUpdater.autoDownload = false
+  autoUpdater.autoInstallOnAppQuit = true
+  autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))
+  autoUpdater.on('update-available', (i) => send({ state: 'available', version: i.version, notes: notesToText(i.releaseNotes) }))
+  autoUpdater.on('update-not-available', (i) => send({ state: 'not-available', version: i.version }))
+  autoUpdater.on('download-progress', (p) => send({ state: 'downloading', percent: Math.round(p.percent) }))
+  autoUpdater.on('update-downloaded', (i) => send({ state: 'downloaded', version: i.version }))
+  autoUpdater.on('error', (e) => send({ state: 'error', message: String(e?.message ?? e).slice(0, 300) }))
+
+  setTimeout(() => void checkForUpdates(), 10_000)
+  setInterval(() => void checkForUpdates(), 6 * 60 * 60 * 1000)
+}
+
+export function getUpdaterStatus(): UpdaterStatus {
+  return status
+}
+
+export async function checkForUpdates(): Promise<UpdaterStatus> {
+  if (!app.isPackaged) return { state: 'dev' }
+  try {
+    await autoUpdater.checkForUpdates()
+  } catch (e) {
+    send({ state: 'error', message: String((e as Error).message).slice(0, 300) })
+  }
+  return status
+}
+
+export async function downloadUpdate(): Promise<void> {
+  if (!app.isPackaged) return
+  await autoUpdater.downloadUpdate()
+}
+
+export function installUpdate(): void {
+  if (!app.isPackaged) return
+  try {
+    beforeInstall() // safety backup of the database
+  } catch (e) {
+    console.error('pre-update backup failed', e)
+  }
+  setImmediate(() => autoUpdater.quitAndInstall(false, true))
+}

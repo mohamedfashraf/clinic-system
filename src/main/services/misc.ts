@@ -1,0 +1,149 @@
+import { randomUUID } from 'crypto'
+import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs'
+import { extname, join } from 'path'
+import type { Appointment, AppointmentInput, Photo, SessionUser } from '@shared/types'
+import type { DB } from '../db'
+import { assert } from '../errors'
+import { audit } from '../audit'
+import { decryptBuffer, encryptBuffer } from '../crypto'
+import { nowLocal, num, todayLocal, trimOrNull } from '../util'
+import { getPatient } from './patients'
+
+// ---------- Appointments ----------
+
+const APPT_STATUS = ['scheduled', 'done', 'cancelled', 'no_show']
+
+export function listAppointments(db: DB, from: string, to: string): Appointment[] {
+  return db
+    .prepare(
+      `SELECT a.*, p.full_name AS patient_name, p.phone AS patient_phone FROM appointments a JOIN patients p ON p.id = a.patient_id
+       WHERE substr(a.start_at,1,10) BETWEEN ? AND ? ORDER BY a.start_at`
+    )
+    .all(from, to) as Appointment[]
+}
+
+export function saveAppointment(db: DB, user: SessionUser, a: AppointmentInput & { id?: number }): number {
+  getPatient(db, a.patient_id)
+  const start = trimOrNull(a.start_at)
+  assert(start && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(start), 'invalid_date')
+  const status = APPT_STATUS.includes(a.status) ? a.status : 'scheduled'
+  const values = [a.patient_id, start.replace('T', ' ').slice(0, 16), Math.max(5, Math.round(num(a.duration_min, 30))), trimOrNull(a.type), status, trimOrNull(a.notes)]
+  if (a.id) {
+    db.prepare('UPDATE appointments SET patient_id=?, start_at=?, duration_min=?, type=?, status=?, notes=? WHERE id=?').run(...values, a.id)
+    audit(db, user, 'appointment_updated', 'appointment', a.id)
+    return a.id
+  }
+  const id = Number(
+    db.prepare('INSERT INTO appointments(patient_id, start_at, duration_min, type, status, notes) VALUES (?,?,?,?,?,?)').run(...values)
+      .lastInsertRowid
+  )
+  audit(db, user, 'appointment_created', 'appointment', id)
+  return id
+}
+
+export function deleteAppointment(db: DB, user: SessionUser, id: number): void {
+  db.prepare('DELETE FROM appointments WHERE id = ?').run(id)
+  audit(db, user, 'appointment_deleted', 'appointment', id)
+}
+
+// ---------- Before / after photos (stored encrypted with the master key) ----------
+
+const MIME: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }
+const MAX_PHOTO = 20 * 1024 * 1024
+
+export function addPhotos(
+  db: DB,
+  user: SessionUser,
+  mk: Buffer,
+  dir: string,
+  patientId: number,
+  files: string[],
+  kind: Photo['kind'],
+  caption: string | null,
+  takenAt: string | null
+): number[] {
+  getPatient(db, patientId)
+  const ids: number[] = []
+  for (const f of files) {
+    const mime = MIME[extname(f).toLowerCase()]
+    assert(mime, 'unsupported_image')
+    assert(statSync(f).size <= MAX_PHOTO, 'image_too_large')
+    const name = `${randomUUID()}.bin`
+    writeFileSync(join(dir, name), encryptBuffer(mk, readFileSync(f)))
+    ids.push(
+      Number(
+        db
+          .prepare('INSERT INTO photos(patient_id, kind, taken_at, caption, file, mime, created_at) VALUES (?,?,?,?,?,?,?)')
+          .run(patientId, ['before', 'after', 'other'].includes(kind) ? kind : 'other', takenAt || todayLocal(), trimOrNull(caption), name, mime, nowLocal())
+          .lastInsertRowid
+      )
+    )
+  }
+  audit(db, user, 'photos_added', 'patient', patientId, { count: ids.length })
+  return ids
+}
+
+export function getPhotoDataUrl(db: DB, mk: Buffer, dir: string, id: number): string {
+  const p = db.prepare('SELECT * FROM photos WHERE id = ?').get(id) as (Photo & { file: string }) | undefined
+  assert(p, 'photo_not_found')
+  const path = join(dir, p.file)
+  assert(existsSync(path), 'photo_not_found')
+  return `data:${p.mime};base64,${decryptBuffer(mk, readFileSync(path)).toString('base64')}`
+}
+
+export function deletePhoto(db: DB, user: SessionUser, dir: string, id: number): void {
+  const p = db.prepare('SELECT * FROM photos WHERE id = ?').get(id) as (Photo & { file: string }) | undefined
+  assert(p, 'photo_not_found')
+  db.prepare('DELETE FROM photos WHERE id = ?').run(id)
+  try {
+    unlinkSync(join(dir, p.file))
+  } catch {
+    /* ignore */
+  }
+  audit(db, user, 'photo_deleted', 'patient', p.patient_id)
+}
+
+// ---------- CSV export (opens in Excel, Arabic-safe thanks to the UTF-8 BOM) ----------
+
+function toCsv(rows: Record<string, unknown>[]): string {
+  if (rows.length === 0) return '﻿'
+  const cols = Object.keys(rows[0])
+  const cell = (v: unknown): string => {
+    const s = v === null || v === undefined ? '' : String(v)
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  return '﻿' + [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\r\n')
+}
+
+export function exportCsv(db: DB, kind: 'patients' | 'inventory' | 'invoices', file: string): number {
+  let rows: Record<string, unknown>[]
+  if (kind === 'patients') {
+    rows = db
+      .prepare(
+        `SELECT p.file_no, p.full_name, p.phone, p.alt_phone, p.gender, p.birth_date, p.national_id, p.address, p.how_heard,
+           p.allergies, p.medical_notes, p.created_at,
+           COALESCE((SELECT SUM(total) FROM invoices WHERE patient_id = p.id AND status='active'),0) AS total_invoiced,
+           COALESCE((SELECT SUM(pm.amount) FROM payments pm JOIN invoices i ON i.id = pm.invoice_id WHERE i.patient_id = p.id AND i.status='active'),0) AS total_paid
+         FROM patients p ORDER BY p.id`
+      )
+      .all() as Record<string, unknown>[]
+  } else if (kind === 'inventory') {
+    rows = db
+      .prepare(
+        `SELECT pr.name AS product, pr.brand, pr.category, pr.unit, b.lot_number, b.expiry_date, b.supplier, b.received_at,
+           b.status, b.qty_total, b.qty_remaining, b.cost, b.opened_at
+         FROM batches b JOIN products pr ON pr.id = b.product_id ORDER BY pr.name, b.id`
+      )
+      .all() as Record<string, unknown>[]
+  } else {
+    rows = db
+      .prepare(
+        `SELECT i.number, i.date, p.full_name AS patient, p.file_no, i.subtotal, i.discount, i.total,
+           COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id),0) AS paid, i.status, i.area_treated, i.notes
+         FROM invoices i JOIN patients p ON p.id = i.patient_id ORDER BY i.number`
+      )
+      .all() as Record<string, unknown>[]
+  }
+  writeFileSync(file, toCsv(rows), 'utf8')
+  return rows.length
+}

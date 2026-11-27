@@ -1,0 +1,8 @@
+node_modules/
+out/
+dist/
+*.log
+.env
+.DS_Store
+.smoke-data/
+.smoke-shots/

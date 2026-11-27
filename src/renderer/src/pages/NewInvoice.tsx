@@ -1,0 +1,451 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  ActionIcon,
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Chip,
+  Divider,
+  Grid,
+  Group,
+  NumberInput,
+  SegmentedControl,
+  Select,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  ThemeIcon,
+  Title
+} from '@mantine/core'
+import { DateInput } from '@mantine/dates'
+import {
+  IconCheck,
+  IconCircleCheck,
+  IconInfoCircle,
+  IconPackage,
+  IconPlus,
+  IconStethoscope,
+  IconTrash,
+  IconUserPlus
+} from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+import type {
+  CreateInvoiceResult,
+  InvoiceItemInput,
+  Lang,
+  PatientListRow,
+  PaymentMethod,
+  ProductWithStock,
+  Service
+} from '@shared/types'
+import { call, showError, showOk } from '../api'
+import { money, parseYmd, qty as fmtQty, ymd } from '../format'
+import { useSession } from '../session'
+import { PatientPicker } from '../components/common'
+import PatientForm from '../components/PatientForm'
+import { METHODS, ReceiptActions, ReceiptView } from '../components/InvoiceDrawer'
+
+interface Line extends InvoiceItemInput {
+  key: number
+  unit?: string
+  stock?: number
+}
+
+let keySeq = 1
+
+export default function NewInvoice(): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const nav = useNavigate()
+  const [params] = useSearchParams()
+  const { settings } = useSession()
+
+  const [patientId, setPatientId] = useState<number | null>(params.get('patient') ? Number(params.get('patient')) : null)
+  const [patient, setPatient] = useState<PatientListRow | undefined>()
+  const [services, setServices] = useState<Service[]>([])
+  const [products, setProducts] = useState<ProductWithStock[]>([])
+  const [lines, setLines] = useState<Line[]>([])
+  const [discount, setDiscount] = useState<number | string>(0)
+  const [paid, setPaid] = useState<number | string>(0)
+  const [paidTouched, setPaidTouched] = useState(false)
+  const [method, setMethod] = useState<PaymentMethod>('cash')
+  const [area, setArea] = useState('')
+  const [notes, setNotes] = useState('')
+  const [doctorNotes, setDoctorNotes] = useState('')
+  const [followup, setFollowup] = useState<string | null>(null)
+  const [lang, setLang] = useState<Lang>(settings?.receiptDefaultLang ?? (i18n.language as Lang))
+  const [emailDoctor, setEmailDoctor] = useState(!!settings?.email.enabled && !!settings.email.autoSend)
+  const [busy, setBusy] = useState(false)
+  const [newPatient, setNewPatient] = useState(false)
+  const [result, setResult] = useState<CreateInvoiceResult | null>(null)
+
+  // Always load the chosen patient's balance and allergies so the warnings show,
+  // including for a patient just created from this screen.
+  useEffect(() => {
+    if (!patientId) return setPatient(undefined)
+    call<{ patient: PatientListRow; balance: number }>('patients:profile', patientId)
+      .then((p) => setPatient({ ...p.patient, balance: p.balance, last_visit: null }))
+      .catch(() => {})
+  }, [patientId])
+
+  useEffect(() => {
+    call<Service[]>('services:list').then(setServices).catch(showError)
+    call<ProductWithStock[]>('products:list').then(setProducts).catch(showError)
+  }, [])
+
+  const subtotal = useMemo(() => lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0), [lines])
+  const disc = Math.min(Math.max(0, Number(discount) || 0), subtotal)
+  const total = Math.round((subtotal - disc) * 100) / 100
+
+  // By default the patient pays in full; once the user types an amount we keep it.
+  useEffect(() => {
+    if (!paidTouched) setPaid(total)
+  }, [total, paidTouched])
+
+  const paidNum = Math.min(Number(paid) || 0, total)
+  const remaining = Math.round((total - paidNum) * 100) / 100
+
+  const addService = (s: Service): void =>
+    setLines((l) => [...l, { key: keySeq++, kind: 'service', serviceId: s.id, description: s.name, qty: 1, unitPrice: s.price }])
+
+  const addProduct = (p: ProductWithStock): void =>
+    setLines((l) => {
+      const existing = l.find((x) => x.kind === 'product' && x.productId === p.id)
+      if (existing) return l.map((x) => (x === existing ? { ...x, qty: Number(x.qty) + 1 } : x))
+      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: 1, unitPrice: p.sell_price, unit: p.unit, stock: p.stock }]
+    })
+
+  const addCustom = (): void => setLines((l) => [...l, { key: keySeq++, kind: 'custom', description: '', qty: 1, unitPrice: 0 }])
+
+  const update = (key: number, patch: Partial<Line>): void => setLines((l) => l.map((x) => (x.key === key ? { ...x, ...patch } : x)))
+  const remove = (key: number): void => setLines((l) => l.filter((x) => x.key !== key))
+
+  const reset = (): void => {
+    setLines([])
+    setDiscount(0)
+    setPaidTouched(false)
+    setArea('')
+    setNotes('')
+    setDoctorNotes('')
+    setFollowup(null)
+    setResult(null)
+    setPatientId(null)
+    setPatient(undefined)
+    call<ProductWithStock[]>('products:list').then(setProducts).catch(showError)
+  }
+
+  const submit = async (): Promise<void> => {
+    if (!patientId) return
+    setBusy(true)
+    try {
+      const r = await call<CreateInvoiceResult>('invoices:create', {
+        patientId,
+        items: lines.map(({ kind, serviceId, productId, description, qty, unitPrice }) => ({ kind, serviceId, productId, description, qty: Number(qty), unitPrice: Number(unitPrice) })),
+        discount: disc,
+        payment: { amount: paidNum, method },
+        areaTreated: area,
+        doctorNotes,
+        notes,
+        nextFollowup: followup,
+        receiptLang: lang,
+        emailDoctor
+      })
+      setResult(r)
+      showOk(t('invoice.created', { number: r.number }))
+      if (r.receiptError) showError(new Error(t('invoice.receiptFailed', { error: r.receiptError })))
+    } catch (e) {
+      showError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // ---------- success screen: what to do next, in one click ----------
+  if (result) {
+    return (
+      <Card withBorder maw={640} mx="auto" mt="xl" p="xl">
+        <Stack align="center">
+          <ThemeIcon size={52} radius={52} color="teal" variant="light">
+            <IconCircleCheck size={34} />
+          </ThemeIcon>
+          <Title order={3}>{t('invoice.created', { number: result.number })}</Title>
+          {patient && <Text c="dimmed">{patient.full_name}</Text>}
+          <Group gap="xl">
+            <Stack gap={0} align="center">
+              <Text size="sm" c="dimmed">{t('invoice.total')}</Text>
+              <Text fw={700} className="num">{money(total)}</Text>
+            </Stack>
+            <Stack gap={0} align="center">
+              <Text size="sm" c="dimmed">{t('invoice.paidNow')}</Text>
+              <Text fw={700} c="teal" className="num">{money(paidNum)}</Text>
+            </Stack>
+            <Stack gap={0} align="center">
+              <Text size="sm" c="dimmed">{t('invoice.remaining')}</Text>
+              <Text fw={700} c={remaining > 0 ? 'red' : undefined} className="num">{money(remaining)}</Text>
+            </Stack>
+          </Group>
+          {result.receipt && (
+            <Card withBorder w="100%">
+              <Group justify="space-between">
+                <Text fw={600}>{t('invoice.receiptReady')}</Text>
+                <ReceiptActions receipt={result.receipt} />
+              </Group>
+              {emailDoctor && (
+                <Text size="xs" c="dimmed" mt={6}>
+                  ✉ {settings?.email.doctorEmail}
+                </Text>
+              )}
+            </Card>
+          )}
+          <Group>
+            <Button leftSection={<IconPlus size={18} />} onClick={reset}>
+              {t('nav.newSale')}
+            </Button>
+            {patientId && (
+              <Button variant="default" onClick={() => nav(`/patients/${patientId}`)}>
+                {t('patients.openProfile')}
+              </Button>
+            )}
+          </Group>
+          {result.receipt && (
+            <div style={{ width: '100%' }}>
+              <ReceiptView receiptId={result.receipt.id} height={620} />
+            </div>
+          )}
+        </Stack>
+      </Card>
+    )
+  }
+
+  const productLines = lines.filter((l) => l.kind === 'product')
+  const otherLines = lines.filter((l) => l.kind !== 'product')
+
+  const lineRow = (l: Line): JSX.Element => {
+    const over = l.kind === 'product' && l.stock !== undefined && Number(l.qty) > l.stock
+    return (
+      <Group key={l.key} gap="xs" wrap="nowrap" align="flex-start">
+        <TextInput
+          style={{ flex: 1 }}
+          value={l.description}
+          onChange={(e) => update(l.key, { description: e.currentTarget.value })}
+          placeholder={t('invoice.description')}
+          readOnly={l.kind === 'product'}
+          description={l.kind === 'product' ? t('invoice.inStock', { qty: fmtQty(l.stock ?? 0), unit: l.unit ?? '' }) : undefined}
+          error={over ? ' ' : undefined}
+        />
+        <NumberInput w={100} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
+        <NumberInput w={130} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: Number(v) || 0 })} min={0} decimalScale={2} thousandSeparator="," />
+        <Text w={120} pt={8} ta="end" className="num" fw={500}>
+          {money((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}
+        </Text>
+        <ActionIcon variant="subtle" color="red" mt={4} onClick={() => remove(l.key)}>
+          <IconTrash size={16} />
+        </ActionIcon>
+      </Group>
+    )
+  }
+
+  const canSubmit = !!patientId && lines.length > 0 && lines.every((l) => l.description && Number(l.qty) > 0)
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (canSubmit) void submit()
+      }}
+    >
+      <Title order={2} mb="md">
+        {t('invoice.newTitle')}
+      </Title>
+      <Grid gutter="md">
+        <Grid.Col span={{ base: 12, lg: 8 }}>
+          <Stack>
+            {/* 1. Patient */}
+            <Card withBorder>
+              <Group align="flex-end" wrap="nowrap">
+                <div style={{ flex: 1 }}>
+                  <PatientPicker
+                    label={`1. ${t('invoice.patient')}`}
+                    value={patientId}
+                    onChange={(id, p) => {
+                      setPatientId(id)
+                      setPatient(p)
+                    }}
+                    autoFocus={!patientId}
+                  />
+                </div>
+                <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={() => setNewPatient(true)}>
+                  {t('patients.add')}
+                </Button>
+              </Group>
+              {patient && patient.balance > 0 && (
+                <Alert mt="sm" color="orange" variant="light" icon={<IconInfoCircle size={18} />}>
+                  {t('patients.balance')}: {money(patient.balance)}
+                </Alert>
+              )}
+              {patient?.allergies && (
+                <Alert mt="sm" color="red" variant="light" icon={<IconInfoCircle size={18} />}>
+                  {t('patients.allergies')}: {patient.allergies}
+                </Alert>
+              )}
+            </Card>
+
+            {/* 2. Services: tap to add */}
+            <Card withBorder>
+              <Group justify="space-between" mb="xs">
+                <Group gap={6}>
+                  <IconStethoscope size={18} />
+                  <Text fw={600}>2. {t('invoice.services')}</Text>
+                </Group>
+                <Button size="xs" variant="subtle" leftSection={<IconPlus size={14} />} onClick={addCustom}>
+                  {t('invoice.addCustom')}
+                </Button>
+              </Group>
+              <Group gap={6} mb={otherLines.length ? 'sm' : 0}>
+                {services.map((s) => (
+                  <Chip key={s.id} checked={false} onChange={() => addService(s)} variant="outline" icon={<IconPlus size={12} />}>
+                    {s.name} · {money(s.price)}
+                  </Chip>
+                ))}
+                {services.length === 0 && (
+                  <Text size="sm" c="dimmed">
+                    {t('inventory.services')}: {t('common.none')}
+                  </Text>
+                )}
+              </Group>
+              <Stack gap="xs">{otherLines.map(lineRow)}</Stack>
+            </Card>
+
+            {/* 3. Products: tap to add, stock shown */}
+            <Card withBorder>
+              <Group gap={6} mb="xs">
+                <IconPackage size={18} />
+                <Text fw={600}>3. {t('invoice.products')}</Text>
+              </Group>
+              <Group gap={6} mb={productLines.length ? 'sm' : 0}>
+                {products.map((p) => (
+                  <Chip key={p.id} checked={false} onChange={() => addProduct(p)} variant="outline" disabled={p.stock <= 0} icon={<IconPlus size={12} />}>
+                    {p.name}{' '}
+                    <Text span size="xs" c={p.stock <= p.min_stock_alert ? 'orange' : 'dimmed'}>
+                      ({fmtQty(p.stock)} {p.unit})
+                    </Text>
+                  </Chip>
+                ))}
+              </Group>
+              <Stack gap="xs">{productLines.map(lineRow)}</Stack>
+              {productLines.length > 0 && (
+                <Text size="xs" c="dimmed" mt="xs">
+                  {t('invoice.autoBox')}
+                </Text>
+              )}
+            </Card>
+
+            {/* Clinical notes (optional) */}
+            <Card withBorder>
+              <Grid>
+                <Grid.Col span={6}>
+                  <TextInput label={t('invoice.areaTreated')} value={area} onChange={(e) => setArea(e.currentTarget.value)} />
+                </Grid.Col>
+                <Grid.Col span={6}>
+                  <DateInput
+                    label={t('invoice.nextFollowup')}
+                    value={parseYmd(followup)}
+                    onChange={(d) => setFollowup(ymd(d as Date | null))}
+                    valueFormat="YYYY-MM-DD"
+                    clearable
+                    minDate={new Date()}
+                  />
+                </Grid.Col>
+                <Grid.Col span={6}>
+                  <Textarea label={t('common.notes')} autosize minRows={2} value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
+                </Grid.Col>
+                <Grid.Col span={6}>
+                  <Textarea label={t('invoice.doctorNotes')} autosize minRows={2} value={doctorNotes} onChange={(e) => setDoctorNotes(e.currentTarget.value)} />
+                </Grid.Col>
+              </Grid>
+            </Card>
+          </Stack>
+        </Grid.Col>
+
+        {/* Summary + payment, always visible */}
+        <Grid.Col span={{ base: 12, lg: 4 }}>
+          <Card withBorder shadow="sm" style={{ position: 'sticky', top: 76 }}>
+            <Stack gap="sm">
+              <Text fw={700} size="lg">
+                4. {t('invoice.total')}
+              </Text>
+              <Group justify="space-between">
+                <Text>{t('invoice.subtotal')}</Text>
+                <Text className="num">{money(subtotal)}</Text>
+              </Group>
+              <NumberInput label={t('invoice.discount')} value={discount} onChange={setDiscount} min={0} max={subtotal} decimalScale={2} thousandSeparator="," />
+              <Divider />
+              <Group justify="space-between">
+                <Text fw={700} size="lg">{t('invoice.total')}</Text>
+                <Text fw={700} size="lg" className="num">{money(total)}</Text>
+              </Group>
+              <NumberInput
+                label={t('invoice.paidNow')}
+                value={paid}
+                onChange={(v) => {
+                  setPaid(v)
+                  setPaidTouched(true)
+                }}
+                min={0}
+                max={total}
+                decimalScale={2}
+                thousandSeparator=","
+
+                rightSectionWidth={90}
+                rightSection={
+                  <Button size="compact-xs" variant="light" color="teal" onClick={() => { setPaid(total); setPaidTouched(false) }}>
+                    {t('invoice.payFull')}
+                  </Button>
+                }
+              />
+              <Select
+                label={t('invoice.method')}
+                data={METHODS.map((m) => ({ value: m, label: t(`invoice.methods.${m}`) }))}
+                value={method}
+                onChange={(v) => setMethod((v as PaymentMethod) ?? 'cash')}
+                allowDeselect={false}
+              />
+              <Group justify="space-between">
+                <Text c={remaining > 0 ? 'red' : 'teal'}>{t('invoice.remaining')}</Text>
+                <Badge size="lg" variant="light" color={remaining > 0 ? 'red' : 'teal'} className="num">
+                  {money(remaining)}
+                </Badge>
+              </Group>
+              <Divider />
+              <div>
+                <Text size="sm" fw={500} mb={4}>
+                  {t('invoice.receiptLang')}
+                </Text>
+                <SegmentedControl fullWidth value={lang} onChange={(v) => setLang(v as Lang)} data={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
+              </div>
+              {settings?.email.enabled && (
+                <Checkbox label={t('invoice.emailDoctor')} checked={emailDoctor} onChange={(e) => setEmailDoctor(e.currentTarget.checked)} />
+              )}
+              <Button type="submit" leftSection={<IconCheck size={20} />} loading={busy} disabled={!canSubmit}>
+                {t('invoice.submit')}
+              </Button>
+              {!patientId && <Text size="xs" c="dimmed" ta="center">{t('invoice.choosePatient')}</Text>}
+              {patientId && lines.length === 0 && <Text size="xs" c="dimmed" ta="center">{t('invoice.noItems')}</Text>}
+            </Stack>
+          </Card>
+        </Grid.Col>
+      </Grid>
+      <PatientForm
+        opened={newPatient}
+        onClose={() => setNewPatient(false)}
+        onSaved={(id) => {
+          setPatientId(id)
+          setPatient(undefined)
+        }}
+      />
+    </form>
+  )
+}

@@ -1,0 +1,80 @@
+import type { DB } from '../db'
+import type { Settings } from '@shared/types'
+import { defaultBackupDir, defaultReceiptsDir } from '../paths'
+
+export function defaultSettings(): Settings {
+  return {
+    clinicName: 'Clinic',
+    clinicNameAr: '',
+    clinicAddress: '',
+    clinicPhone: '',
+    clinicLogo: null,
+    currency: 'EGP',
+    autoLockMinutes: 15,
+    receiptDefaultLang: 'ar',
+    receiptPaper: 'A5',
+    receiptFooter: '',
+    receiptsDir: defaultReceiptsDir(),
+    backupDir: defaultBackupDir(),
+    doctorWhatsapp: '',
+    countryCode: '20',
+    email: {
+      enabled: false,
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      user: '',
+      pass: '',
+      from: '',
+      doctorEmail: '',
+      autoSend: true
+    },
+    lastAutoBackup: null
+  }
+}
+
+let keysCache: (keyof Settings)[] | null = null
+const keys = (): (keyof Settings)[] => (keysCache ??= Object.keys(defaultSettings()) as (keyof Settings)[])
+
+export function getSettings(db: DB): Settings {
+  const s = defaultSettings()
+  const rows = db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[]
+  for (const r of rows) {
+    if (!(keys() as string[]).includes(r.key)) continue
+    try {
+      const v = JSON.parse(r.value)
+      if (r.key === 'email') s.email = { ...s.email, ...v }
+      else (s as unknown as Record<string, unknown>)[r.key] = v
+    } catch {
+      /* ignore corrupted value, keep default */
+    }
+  }
+  return s
+}
+
+/** Settings safe to send to the UI: the SMTP password is masked. */
+export function getPublicSettings(db: DB): Settings & { emailPassSet: boolean } {
+  const s = getSettings(db)
+  const emailPassSet = !!s.email.pass
+  return { ...s, email: { ...s.email, pass: '' }, emailPassSet }
+}
+
+export function saveSettings(db: DB, patch: Partial<Settings>): void {
+  const current = getSettings(db)
+  const stmt = db.prepare('INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+  db.transaction(() => {
+    for (const k of Object.keys(patch) as (keyof Settings)[]) {
+      if (!keys().includes(k)) continue
+      let v: unknown = patch[k]
+      if (k === 'email') {
+        const e = { ...current.email, ...(v as Settings['email']) }
+        // An empty password from the UI means "keep the existing one".
+        if (!e.pass) e.pass = current.email.pass
+        e.port = Number(e.port) || 465
+        v = e
+      }
+      if (k === 'autoLockMinutes') v = Math.max(0, Math.min(240, Number(v) || 0))
+      stmt.run(k, JSON.stringify(v))
+    }
+  })()
+}
