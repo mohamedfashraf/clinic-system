@@ -20,6 +20,8 @@ import { createProduct, listBatches, listProducts, openBox, receiveStock } from 
 import { addPayment, createInvoice, getInvoiceDetail, listReceipts, voidInvoice } from '../src/main/services/invoices'
 import { decryptBackupTo, exportBackup, readBackupHeader } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
+import { dashboard } from '../src/main/services/reports'
+import { patientBalance } from '../src/main/services/patients'
 import { defaultSettings } from '../src/main/services/settings'
 import type { SessionUser } from '../src/shared/types'
 
@@ -174,6 +176,36 @@ describe('inventory & invoices', () => {
     expect(html).toContain('المدفوع الآن')
     expect(html).toContain('200.00') // remaining
     expect(html).toContain('سارة أحمد')
+  })
+})
+
+describe('currencies', () => {
+  it('stores sales in their own currency and converts totals to the main currency', () => {
+    const { db } = freshDb()
+    const pid = createPatient(db, user, { full_name: 'Visitor', phone: '01011112233' } as never)
+    // 100 USD at 1 USD = 48 EGP, 60 USD paid now
+    const usd = createInvoice(db, user, {
+      patientId: pid, items: [{ kind: 'custom', description: 'Filler', qty: 1, unitPrice: 100 }], discount: 0,
+      payment: { amount: 60, method: 'cash' }, currency: 'USD', rate: 48, receiptLang: 'en', emailDoctor: false
+    })
+    // 1000 EGP sale, fully paid
+    createInvoice(db, user, {
+      patientId: pid, items: [{ kind: 'custom', description: 'Consult', qty: 1, unitPrice: 1000 }], discount: 0,
+      payment: { amount: 1000, method: 'cash' }, receiptLang: 'en', emailDoctor: false
+    })
+    const inv = getInvoiceDetail(db, usd.invoiceId).invoice
+    expect([inv.currency, inv.rate, inv.total, inv.remaining]).toEqual(['USD', 48, 100, 40])
+    expect(patientBalance(db, pid)).toBe(40 * 48) // owed, in EGP
+    const all = dashboard(db)
+    expect(all.shownCurrency).toBe('EGP')
+    expect(all.todayRevenue).toBe(60 * 48 + 1000)
+    expect(all.outstanding).toBe(40 * 48)
+    expect(all.currencies.sort()).toEqual(['EGP', 'USD'])
+    const onlyUsd = dashboard(db, 'USD')
+    expect([onlyUsd.todayRevenue, onlyUsd.outstanding, onlyUsd.todayInvoices]).toEqual([60, 40, 1])
+    const html = receiptHtml({ detail: getInvoiceDetail(db, usd.invoiceId), settings: defaultSettings(), lang: 'en', payment: null, issuedBy: 'Dr', fontsCss: '' })
+    expect(html).toContain('100.00 USD')
+    expect(html).toContain('1 USD = 48.00 EGP')
   })
 })
 

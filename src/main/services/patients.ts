@@ -30,8 +30,8 @@ const FIELDS = [
 
 /** Balance = invoice totals minus payments, for non-void invoices. */
 export const BALANCE_SQL = `
-  COALESCE((SELECT SUM(i.total) FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active'), 0)
-  - COALESCE((SELECT SUM(pm.amount) FROM payments pm JOIN invoices i ON i.id = pm.invoice_id
+  COALESCE((SELECT SUM(i.total * i.rate) FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active'), 0)
+  - COALESCE((SELECT SUM(pm.amount * i.rate) FROM payments pm JOIN invoices i ON i.id = pm.invoice_id
               WHERE i.patient_id = p.id AND i.status = 'active'), 0)`
 
 export function patientBalance(db: DB, patientId: number): number {
@@ -174,6 +174,6 @@ export function getPatientProfile(db: DB, id: number): PatientProfile {
   const appointments = db
     .prepare('SELECT * FROM appointments WHERE patient_id = ? ORDER BY start_at DESC')
     .all(id) as Appointment[]
-  const totalSpent = round2(invoices.filter((i) => i.status === 'active').reduce((s, i) => s + i.paid, 0))
+  const totalSpent = round2(invoices.filter((i) => i.status === 'active').reduce((s, i) => s + i.paid * (i.rate ?? 1), 0)) // in the main currency
   return { patient, balance: patientBalance(db, id), totalSpent, invoices, productsUsed, photos, appointments }
 }

@@ -236,9 +236,9 @@ export default function PatientProfile(): JSX.Element {
                       <Table.Td>#{i.number} {i.status === 'void' && <Badge color="gray" size="xs">{t('invoice.voided')}</Badge>}</Table.Td>
                       <Table.Td className="num">{i.date}</Table.Td>
                       <Table.Td>{i.area_treated}</Table.Td>
-                      <Table.Td className="num">{money(i.total)}</Table.Td>
-                      <Table.Td className="num">{money(i.paid)}</Table.Td>
-                      <Table.Td className="num" c={i.remaining > 0 ? 'red' : undefined}>{money(i.remaining)}</Table.Td>
+                      <Table.Td className="num">{money(i.total, i.currency)}</Table.Td>
+                      <Table.Td className="num">{money(i.paid, i.currency)}</Table.Td>
+                      <Table.Td className="num" c={i.remaining > 0 ? 'red' : undefined}>{money(i.remaining, i.currency)}</Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>

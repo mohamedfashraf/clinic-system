@@ -31,7 +31,8 @@ export function defaultSettings(): Settings {
     },
     lastAutoBackup: null,
     printer: '',
-    printSilent: false
+    printSilent: false,
+    rates: {}
   }
 }
 

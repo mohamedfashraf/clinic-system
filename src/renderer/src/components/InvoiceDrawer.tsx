@@ -302,7 +302,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
             {inv.status === 'active' &&
               (inv.remaining > 0 ? (
                 <Badge size="lg" color="red" variant="light">
-                  {t('invoice.remaining')}: {money(inv.remaining)}
+                  {t('invoice.remaining')}: {money(inv.remaining, inv.currency)}
                 </Badge>
               ) : (
                 <Badge size="lg" color="teal" variant="light">
@@ -329,8 +329,8 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
                   <Table.Td className="num">
                     {qty(it.qty)} {it.unit ?? ''}
                   </Table.Td>
-                  <Table.Td className="num">{money(it.unit_price)}</Table.Td>
-                  <Table.Td className="num">{money(it.line_total)}</Table.Td>
+                  <Table.Td className="num">{money(it.unit_price, inv.currency)}</Table.Td>
+                  <Table.Td className="num">{money(it.line_total, inv.currency)}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
@@ -338,11 +338,11 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
 
           <Card withBorder>
             <Stack gap={4}>
-              <Group justify="space-between"><Text>{t('invoice.subtotal')}</Text><Text className="num">{money(inv.subtotal)}</Text></Group>
-              {inv.discount > 0 && <Group justify="space-between"><Text>{t('invoice.discount')}</Text><Text className="num">- {money(inv.discount)}</Text></Group>}
-              <Group justify="space-between"><Text fw={700}>{t('invoice.total')}</Text><Text fw={700} className="num">{money(inv.total)}</Text></Group>
-              <Group justify="space-between"><Text c="teal">{t('invoice.paid')}</Text><Text c="teal" className="num">{money(inv.paid)}</Text></Group>
-              <Group justify="space-between"><Text c={inv.remaining > 0 ? 'red' : undefined}>{t('invoice.remaining')}</Text><Text className="num" c={inv.remaining > 0 ? 'red' : undefined}>{money(inv.remaining)}</Text></Group>
+              <Group justify="space-between"><Text>{t('invoice.subtotal')}</Text><Text className="num">{money(inv.subtotal, inv.currency)}</Text></Group>
+              {inv.discount > 0 && <Group justify="space-between"><Text>{t('invoice.discount')}</Text><Text className="num">- {money(inv.discount, inv.currency)}</Text></Group>}
+              <Group justify="space-between"><Text fw={700}>{t('invoice.total')}</Text><Text fw={700} className="num">{money(inv.total, inv.currency)}</Text></Group>
+              <Group justify="space-between"><Text c="teal">{t('invoice.paid')}</Text><Text c="teal" className="num">{money(inv.paid, inv.currency)}</Text></Group>
+              <Group justify="space-between"><Text c={inv.remaining > 0 ? 'red' : undefined}>{t('invoice.remaining')}</Text><Text className="num" c={inv.remaining > 0 ? 'red' : undefined}>{money(inv.remaining, inv.currency)}</Text></Group>
               <Divider my={4} />
               <Group justify="space-between"><Text size="sm" c="dimmed">{t('patients.balance')}</Text><Text size="sm" className="num">{money(d.patientBalance)}</Text></Group>
             </Stack>
@@ -367,7 +367,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
                   <Table.Tr key={p.id}>
                     <Table.Td className="num">{short(p.at)}</Table.Td>
                     <Table.Td>{t(`invoice.methods.${p.method}`)}</Table.Td>
-                    <Table.Td className="num">{money(p.amount)}</Table.Td>
+                    <Table.Td className="num">{money(p.amount, inv.currency)}</Table.Td>
                     <Table.Td c="dimmed">{p.user_name}</Table.Td>
                   </Table.Tr>
                 ))}

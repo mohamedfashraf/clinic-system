@@ -28,6 +28,7 @@ const L = {
     area: 'Area Treated',
     followup: 'Next Follow-up',
     notes: 'Notes',
+    rate: 'Exchange rate',
     issuedBy: 'Done by',
     payments: 'Payment History',
     void: 'VOID',
@@ -63,6 +64,7 @@ const L = {
     area: 'المنطقة المعالجة',
     followup: 'موعد المتابعة',
     notes: 'ملاحظات',
+    rate: 'سعر الصرف',
     issuedBy: 'تمت بواسطة',
     payments: 'سجل المدفوعات',
     void: 'ملغاة',
@@ -107,8 +109,11 @@ export function receiptHtml(d: ReceiptData): string {
   const t = L[d.lang]
   const { invoice, patient, items, payments } = d.detail
   const s = d.settings
-  const cur = s.currency
+  // Amounts in the sale's own currency; the patient's overall balance is in the clinic's main currency.
+  const cur = invoice.currency || s.currency
   const m = (n: number): string => money(n, cur, d.lang)
+  const mBase = (n: number): string => money(n, s.currency, d.lang)
+  const foreign = cur !== s.currency
   const dir = d.lang === 'ar' ? 'rtl' : 'ltr'
   const clinicName = d.lang === 'ar' && s.clinicNameAr ? s.clinicNameAr : s.clinicName
   const isLater = !!d.payment && payments.length > 0 && payments[0].id !== d.payment.id
@@ -146,7 +151,8 @@ export function receiptHtml(d: ReceiptData): string {
   const extra = [
     invoice.area_treated ? `<div><b>${t.area}:</b> ${esc(invoice.area_treated)}</div>` : '',
     invoice.next_followup ? `<div><b>${t.followup}:</b> ${esc(invoice.next_followup)}</div>` : '',
-    invoice.notes ? `<div><b>${t.notes}:</b> ${esc(invoice.notes)}</div>` : ''
+    invoice.notes ? `<div><b>${t.notes}:</b> ${esc(invoice.notes)}</div>` : '',
+    foreign ? `<div><b>${t.rate}:</b> <bdi>1 ${esc(cur)} = ${invoice.rate.toFixed(2)} ${esc(s.currency)}</bdi></div>` : ''
   ].join('')
 
   const history =
@@ -248,7 +254,7 @@ ${table(t.products, products, true)}
     ${sumRow(`${t.paidNow}${d.payment ? ` (${t.methods[d.payment.method] ?? esc(d.payment.method)})` : ''}`, d.payment ? m(paidNow) : t.noPayment, 'paid')}
     ${invoice.paid !== paidNow ? sumRow(t.totalPaid, m(invoice.paid)) : ''}
     ${sumRow(t.remaining, m(invoice.remaining), invoice.remaining > 0 ? 'due' : '')}
-    ${d.detail.patientBalance !== invoice.remaining ? sumRow(t.balance, m(d.detail.patientBalance), 'muted') : ''}
+    ${foreign || d.detail.patientBalance !== invoice.remaining ? sumRow(t.balance, mBase(d.detail.patientBalance), 'muted') : ''}
   </table>
 </div>
 ${history}
@@ -263,7 +269,7 @@ ${history}
 /** Short plain-text summary used in the email body and the WhatsApp message. */
 export function receiptSummary(d: Omit<ReceiptData, 'fontsCss'>): string {
   const t = L[d.lang]
-  const m = (n: number): string => money(n, d.settings.currency, d.lang)
+  const m = (n: number): string => money(n, d.detail.invoice.currency || d.settings.currency, d.lang)
   const { invoice, patient, items } = d.detail
   const lines = [
     `${receiptTitle(d.lang, false)} #${invoice.number} — ${patient.full_name}`,

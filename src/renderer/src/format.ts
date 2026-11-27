@@ -7,10 +7,16 @@ export function setCurrency(c: string): void {
   currency = c || 'EGP'
 }
 
-export function money(n: number | null | undefined): string {
+/** Format money. `cur` = the amount's own currency (default: the clinic's main currency). */
+export function money(n: number | null | undefined, cur?: string | null): string {
   const v = Number(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const c = i18n.language === 'ar' ? (AR_CURRENCY[currency] ?? currency) : currency
+  const code = cur || currency
+  const c = i18n.language === 'ar' ? (AR_CURRENCY[code] ?? code) : code
   return `${v} ${c}`
+}
+
+export function mainCurrency(): string {
+  return currency
 }
 
 export function qty(n: number): string {

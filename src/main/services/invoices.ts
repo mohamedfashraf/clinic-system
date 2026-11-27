@@ -38,6 +38,11 @@ export function createInvoice(
   const method = input.payment?.method ?? 'cash'
   assert(METHODS.includes(method), 'invalid_method')
 
+  // Sale currency: null = the clinic's main currency (rate 1).
+  const currency = input.currency && /^[A-Z]{3}$/.test(input.currency) ? input.currency : null
+  const rate = currency ? round2(num(input.rate)) : 1
+  if (currency) assert(rate > 0, 'invalid_rate')
+
   return db.transaction(() => {
     const number = nextInvoiceNumber(db)
     const date = trimOrNull(input.date) ?? todayLocal()
@@ -45,8 +50,8 @@ export function createInvoice(
       db
         .prepare(
           `INSERT INTO invoices(number, patient_id, date, subtotal, discount, total, area_treated, doctor_notes,
-            next_followup, notes, performed_by, status, created_by, created_at)
-           VALUES (?,?,?,0,0,0,?,?,?,?,?,'active',?,?)`
+            next_followup, notes, performed_by, currency, rate, status, created_by, created_at)
+           VALUES (?,?,?,0,0,0,?,?,?,?,?,?,?,'active',?,?)`
         )
         .run(
           number,
@@ -57,6 +62,8 @@ export function createInvoice(
           trimOrNull(input.nextFollowup),
           trimOrNull(input.notes),
           trimOrNull(input.performedBy) ?? user.displayName,
+          currency,
+          rate,
           user.id,
           nowLocal()
         ).lastInsertRowid
@@ -200,7 +207,7 @@ export function listReceipts(
   const rows = db
     .prepare(
       `SELECT r.*, i.number AS invoice_number, i.status AS invoice_status, p.id AS patient_id,
-         p.full_name AS patient_name, p.phone AS patient_phone, pm.amount, pm.method,
+         p.full_name AS patient_name, p.phone AS patient_phone, pm.amount, pm.method, i.currency,
          CASE WHEN r.payment_id IS NULL THEN 1
               ELSE (SELECT count(*) FROM payments p2 WHERE p2.invoice_id = i.id AND p2.id <= r.payment_id) END AS pay_index
        ${from} ${w} ORDER BY r.id DESC LIMIT @limit OFFSET @offset`

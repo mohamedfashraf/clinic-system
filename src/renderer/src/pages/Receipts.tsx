@@ -114,7 +114,7 @@ export default function Receipts(): JSX.Element {
                   {r.amount != null ? (
                     <>
                       <Text size="sm" fw={500} c="teal.7">
-                        {money(r.amount)}
+                        {money(r.amount, r.currency)}
                       </Text>
                       {r.method && (
                         <Text size="xs" c="dimmed">

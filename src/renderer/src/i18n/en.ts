@@ -123,7 +123,10 @@ const en = {
     recentSales: 'Recent sales',
     needsAttention: 'Needs attention',
     viewAll: 'View all',
-    twelveMonths: '12 months'
+    twelveMonths: '12 months',
+    showIn: 'Show amounts in',
+    allCurrencies: 'All currencies (in {{base}})',
+    onlyCurrency: '{{currency}} sales only'
   },
   patients: {
     title: 'Patients',
@@ -183,6 +186,9 @@ const en = {
     subtotal: 'Subtotal',
     discount: 'Discount',
     discountAmount: 'Amount',
+    currency: 'Currency',
+    rate: 'Exchange rate',
+    rateNeeded: 'Enter today\'s rate',
     total: 'Total',
     paidNow: 'Paid now',
     method: 'Payment method',
