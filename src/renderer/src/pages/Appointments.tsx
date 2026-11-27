@@ -1,8 +1,9 @@
+import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ActionIcon, Badge, Button, Card, Group, Menu, Modal, NumberInput, SegmentedControl, Stack, Table, Text, TextInput, Textarea } from '@mantine/core'
 import { DateInput, TimeInput } from '@mantine/dates'
-import { IconBrandWhatsapp, IconChevronLeft, IconChevronRight, IconDots, IconPlus, IconTrash, IconEdit } from '@tabler/icons-react'
+import { MessageCircle as IconBrandWhatsapp, ChevronLeft as IconChevronLeft, ChevronRight as IconChevronRight, Ellipsis as IconDots, Plus as IconPlus, Trash2 as IconTrash, Pencil as IconEdit } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Appointment } from '@shared/types'
 import { call, showError } from '../api'
@@ -190,14 +191,14 @@ export default function Appointments(): JSX.Element {
         {form && (
           <form onSubmit={(e) => { e.preventDefault(); void save() }}>
             <Stack>
-              <PatientPicker label={t('invoice.patient')} value={form.patient_id} onChange={(id) => setForm({ ...form, patient_id: id })} autoFocus={!form.patient_id} />
+              <PatientPicker label={<L k="invoice.patient" />} value={form.patient_id} onChange={(id) => setForm({ ...form, patient_id: id })} autoFocus={!form.patient_id} />
               <Group grow>
-                <DateInput label={t('common.date')} value={parseYmd(form.date)} onChange={(d) => d && setForm({ ...form, date: ymd(d as Date)! })} valueFormat="YYYY-MM-DD" />
-                <TimeInput label={t('appointments.time')} value={form.time} onChange={(e) => setForm({ ...form, time: e.currentTarget.value })} />
-                <NumberInput label={t('appointments.duration')} value={form.duration_min} onChange={(v) => setForm({ ...form, duration_min: Number(v) || 30 })} min={5} step={15} />
+                <DateInput label={<L k="common.date" />} value={parseYmd(form.date)} onChange={(d) => d && setForm({ ...form, date: ymd(d as Date)! })} valueFormat="YYYY-MM-DD" />
+                <TimeInput label={<L k="appointments.time" />} value={form.time} onChange={(e) => setForm({ ...form, time: e.currentTarget.value })} />
+                <NumberInput label={<L k="appointments.duration" />} value={form.duration_min} onChange={(v) => setForm({ ...form, duration_min: Number(v) || 30 })} min={5} step={15} />
               </Group>
-              <TextInput label={t('appointments.type')} value={form.type} onChange={(e) => setForm({ ...form, type: e.currentTarget.value })} />
-              <Textarea label={t('common.notes')} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.currentTarget.value })} autosize minRows={2} />
+              <TextInput label={<L k="appointments.type" />} value={form.type} onChange={(e) => setForm({ ...form, type: e.currentTarget.value })} />
+              <Textarea label={<L k="common.notes" />} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.currentTarget.value })} autosize minRows={2} />
               <Button type="submit" disabled={!form.patient_id}>{t('common.save')}</Button>
             </Stack>
           </form>

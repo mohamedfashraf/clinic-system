@@ -90,7 +90,7 @@ export async function generateReceipt(
       : (detail.payments.find((p) => p.id === paymentId) ?? null)
   if (paymentId) assert(payment, 'payment_not_found')
 
-  const html = receiptHtml({ detail, settings, lang, payment, issuedBy: user.displayName, fontsCss: getFontsCss() })
+  const html = receiptHtml({ detail, settings, lang, payment, issuedBy: detail.invoice.performed_by ?? detail.invoice.created_by_name ?? user.displayName, fontsCss: getFontsCss() })
   const pdf = await htmlToPdf(html, settings.receiptPaper)
 
   const date = detail.invoice.date

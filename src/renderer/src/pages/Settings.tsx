@@ -1,3 +1,4 @@
+import { L } from '../components/FieldLabel'
 import { useEffect, useState } from 'react'
 import {
   Alert,
@@ -22,23 +23,7 @@ import {
   Textarea,
   Title
 } from '@mantine/core'
-import {
-  IconBuildingHospital,
-  IconCloudDownload,
-  IconDatabaseExport,
-  IconDatabaseImport,
-  IconDots,
-  IconFileSpreadsheet,
-  IconFolder,
-  IconHistory,
-  IconInfoCircle,
-  IconMail,
-  IconReceipt,
-  IconRefresh,
-  IconShieldLock,
-  IconUserPlus,
-  IconUsers
-} from '@tabler/icons-react'
+import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useMediaQuery } from '@mantine/hooks'
 import type { AuditEntry, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
@@ -62,18 +47,18 @@ function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Eleme
   return (
     <Stack>
       <SimpleGrid cols={2}>
-        <TextInput label={t('settings.clinicName')} value={s.clinicName} onChange={(e) => patch({ clinicName: e.currentTarget.value })} />
-        <TextInput label={t('settings.clinicNameAr')} value={s.clinicNameAr} onChange={(e) => patch({ clinicNameAr: e.currentTarget.value })} dir="rtl" />
-        <TextInput label={t('settings.address')} value={s.clinicAddress} onChange={(e) => patch({ clinicAddress: e.currentTarget.value })} />
-        <TextInput label={t('settings.phone')} value={s.clinicPhone} onChange={(e) => patch({ clinicPhone: e.currentTarget.value })} className="ltr" />
+        <TextInput label={<L k="settings.clinicName" />} value={s.clinicName} onChange={(e) => patch({ clinicName: e.currentTarget.value })} />
+        <TextInput label={<L k="settings.clinicNameAr" />} value={s.clinicNameAr} onChange={(e) => patch({ clinicNameAr: e.currentTarget.value })} dir="rtl" />
+        <TextInput label={<L k="settings.address" />} value={s.clinicAddress} onChange={(e) => patch({ clinicAddress: e.currentTarget.value })} />
+        <TextInput label={<L k="settings.phone" />} value={s.clinicPhone} onChange={(e) => patch({ clinicPhone: e.currentTarget.value })} classNames={{ input: 'ltr' }} />
         <Select
-          label={t('settings.currency')}
+          label={<L k="settings.currency" />}
           data={['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'JOD', 'USD', 'EUR']}
           value={s.currency}
           onChange={(v) => patch({ currency: v ?? 'EGP' })}
           allowDeselect={false}
         />
-        <TextInput label={t('settings.countryCode')} value={s.countryCode} onChange={(e) => patch({ countryCode: e.currentTarget.value.replace(/\D/g, '') })} className="ltr" leftSection="+" />
+        <TextInput label={<L k="settings.countryCode" />} value={s.countryCode} onChange={(e) => patch({ countryCode: e.currentTarget.value.replace(/\D/g, '') })} classNames={{ input: 'ltr' }} leftSection="+" />
       </SimpleGrid>
       <div>
         <Text size="sm" fw={500} mb={4}>{t('settings.logo')}</Text>
@@ -103,7 +88,7 @@ function DirPicker({ label, value, onChange, hint }: { label: string; value: str
   const { t } = useTranslation()
   return (
     <Group align="flex-end" wrap="nowrap">
-      <TextInput label={label} description={hint} value={value} readOnly style={{ flex: 1 }} className="ltr" />
+      <TextInput label={label} description={hint} value={value} readOnly style={{ flex: 1 }} classNames={{ input: 'ltr' }} />
       <Button
         variant="default"
         leftSection={<IconFolder size={16} />}
@@ -138,32 +123,32 @@ function ReceiptsTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch;
           <SegmentedControl fullWidth value={s.receiptPaper} onChange={(v) => patch({ receiptPaper: v as 'A4' | 'A5' })} data={['A5', 'A4']} />
         </div>
       </SimpleGrid>
-      <Textarea label={t('settings.footer')} value={s.receiptFooter} onChange={(ev) => patch({ receiptFooter: ev.currentTarget.value })} autosize minRows={1} />
+      <Textarea label={<L k="settings.footer" />} value={s.receiptFooter} onChange={(ev) => patch({ receiptFooter: ev.currentTarget.value })} autosize minRows={1} />
       <DirPicker label={t('settings.receiptsDir')} value={s.receiptsDir} onChange={(v) => patch({ receiptsDir: v })} hint={t('settings.receiptsDirHint')} />
-      <TextInput label={t('settings.doctorWhatsapp')} value={s.doctorWhatsapp} onChange={(ev) => patch({ doctorWhatsapp: ev.currentTarget.value })} className="ltr" placeholder="01xxxxxxxxx" />
+      <TextInput label={<L k="settings.doctorWhatsapp" />} value={s.doctorWhatsapp} onChange={(ev) => patch({ doctorWhatsapp: ev.currentTarget.value })} classNames={{ input: 'ltr' }} placeholder="01xxxxxxxxx" />
 
       <Divider label={<Group gap={4}><IconMail size={14} />{t('settings.email')}</Group>} labelPosition="left" mt="sm" />
-      <Switch label={t('settings.emailEnabled')} checked={e.enabled} onChange={(ev) => pe({ enabled: ev.currentTarget.checked })} />
+      <Switch label={<L k="settings.emailEnabled" />} checked={e.enabled} onChange={(ev) => pe({ enabled: ev.currentTarget.checked })} />
       {e.enabled && (
         <>
           <Alert color="blue" variant="light" icon={<IconInfoCircle />}>{t('settings.gmailHelp')}</Alert>
           <SimpleGrid cols={2}>
-            <TextInput label={t('settings.doctorEmail')} value={e.doctorEmail} onChange={(ev) => pe({ doctorEmail: ev.currentTarget.value })} className="ltr" />
-            <TextInput label={t('settings.smtpUser')} value={e.user} onChange={(ev) => pe({ user: ev.currentTarget.value })} className="ltr" />
+            <TextInput label={<L k="settings.doctorEmail" />} value={e.doctorEmail} onChange={(ev) => pe({ doctorEmail: ev.currentTarget.value })} classNames={{ input: 'ltr' }} />
+            <TextInput label={<L k="settings.smtpUser" />} value={e.user} onChange={(ev) => pe({ user: ev.currentTarget.value })} classNames={{ input: 'ltr' }} />
             <PasswordInput
-              label={t('settings.smtpPass')}
+              label={<L k="settings.smtpPass" />}
               description={s.emailPassSet ? t('settings.smtpPassSet') : undefined}
               value={e.pass}
               onChange={(ev) => pe({ pass: ev.currentTarget.value })}
             />
-            <TextInput label={t('settings.smtpFrom')} value={e.from} onChange={(ev) => pe({ from: ev.currentTarget.value })} className="ltr" />
-            <TextInput label={t('settings.smtpHost')} value={e.host} onChange={(ev) => pe({ host: ev.currentTarget.value })} className="ltr" />
+            <TextInput label={<L k="settings.smtpFrom" />} value={e.from} onChange={(ev) => pe({ from: ev.currentTarget.value })} classNames={{ input: 'ltr' }} />
+            <TextInput label={<L k="settings.smtpHost" />} value={e.host} onChange={(ev) => pe({ host: ev.currentTarget.value })} classNames={{ input: 'ltr' }} />
             <Group grow align="flex-end">
-              <NumberInput label={t('settings.smtpPort')} value={e.port} onChange={(v) => pe({ port: Number(v) || 465 })} />
-              <Switch label={t('settings.smtpSecure')} checked={e.secure} onChange={(ev) => pe({ secure: ev.currentTarget.checked })} mb={8} />
+              <NumberInput label={<L k="settings.smtpPort" />} value={e.port} onChange={(v) => pe({ port: Number(v) || 465 })} />
+              <Switch label={<L k="settings.smtpSecure" />} checked={e.secure} onChange={(ev) => pe({ secure: ev.currentTarget.checked })} mb={8} />
             </Group>
           </SimpleGrid>
-          <Switch label={t('settings.autoSend')} checked={e.autoSend} onChange={(ev) => pe({ autoSend: ev.currentTarget.checked })} />
+          <Switch label={<L k="settings.autoSend" />} checked={e.autoSend} onChange={(ev) => pe({ autoSend: ev.currentTarget.checked })} />
           <Group>
             <Button
               variant="light"
@@ -274,10 +259,10 @@ function UsersTab(): JSX.Element {
             }}
           >
             <Stack>
-              <TextInput label={t('auth.username')} value={form.username} onChange={(e) => setForm({ ...form, username: e.currentTarget.value })} required className="ltr" data-autofocus />
-              <TextInput label={t('common.name')} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.currentTarget.value })} required />
+              <TextInput label={<L k="auth.username" />} value={form.username} onChange={(e) => setForm({ ...form, username: e.currentTarget.value })} required classNames={{ input: 'ltr' }} data-autofocus />
+              <TextInput label={<L k="common.name" />} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.currentTarget.value })} required />
               <SegmentedControl value={form.role} onChange={(v) => setForm({ ...form, role: v as Role })} data={[{ value: 'staff', label: t('settings.staff') }, { value: 'admin', label: t('settings.admin') }]} />
-              <PasswordInput label={t('auth.password')} description={t('auth.weakPassword')} value={form.password} onChange={(e) => setForm({ ...form, password: e.currentTarget.value })} required />
+              <PasswordInput label={<L k="auth.password" />} description={t('auth.weakPassword')} value={form.password} onChange={(e) => setForm({ ...form, password: e.currentTarget.value })} required />
               <Button type="submit" disabled={form.password.length < 8}>{t('common.save')}</Button>
             </Stack>
           </form>
@@ -317,11 +302,11 @@ function ExportModal({ opened, onClose }: { opened: boolean; onClose: () => void
       >
         <Stack>
           <Text size="sm">{t('settings.exportHint')}</Text>
-          <PasswordInput label={t('settings.yourPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required data-autofocus />
+          <PasswordInput label={<L k="settings.yourPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required data-autofocus />
           <Divider />
-          <PasswordInput label={t('settings.exportPassword')} description={t('auth.weakPassword')} value={ex} onChange={(e) => setEx(e.currentTarget.value)} required />
+          <PasswordInput label={<L k="settings.exportPassword" />} description={t('auth.weakPassword')} value={ex} onChange={(e) => setEx(e.currentTarget.value)} required />
           <PasswordInput
-            label={t('settings.confirmExportPassword')}
+            label={<L k="settings.confirmExportPassword" />}
             value={ex2}
             onChange={(e) => setEx2(e.currentTarget.value)}
             error={ex2 && ex !== ex2 ? t('auth.passwordsDontMatch') : undefined}
@@ -369,8 +354,8 @@ function ImportModal({ file, onClose }: { file: { file: string; header: BackupHe
               {t('settings.importConfirm', { date: file.header.createdAt, ...file.header.counts })}
             </Alert>
             <Text size="sm" c="dimmed">{t('settings.importHint')}</Text>
-            <PasswordInput label={t('settings.yourPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required data-autofocus />
-            <PasswordInput label={t('settings.exportPassword')} value={ex} onChange={(e) => setEx(e.currentTarget.value)} required />
+            <PasswordInput label={<L k="settings.yourPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required data-autofocus />
+            <PasswordInput label={<L k="settings.exportPassword" />} value={ex} onChange={(e) => setEx(e.currentTarget.value)} required />
             <Button type="submit" color="orange" loading={busy} disabled={!pw || !ex}>{t('settings.importTitle')}</Button>
           </Stack>
         </form>
@@ -493,7 +478,7 @@ function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Ele
   const [code, setCode] = useState<string | null>(null)
   return (
     <Stack>
-      <NumberInput label={t('settings.autoLock')} value={s.autoLockMinutes} onChange={(v) => patch({ autoLockMinutes: Number(v) || 0 })} min={0} max={240} w={360} />
+      <NumberInput label={<L k="settings.autoLock" />} value={s.autoLockMinutes} onChange={(v) => patch({ autoLockMinutes: Number(v) || 0 })} min={0} max={240} w={360} />
       <Card withBorder>
         <Text fw={600}>{t('settings.recoveryTitle')}</Text>
         <Text size="sm" c="dimmed" mb="sm">{t('settings.recoveryHint')}</Text>

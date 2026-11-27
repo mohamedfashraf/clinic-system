@@ -1,3 +1,4 @@
+import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -23,7 +24,7 @@ import {
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
-import { IconBox, IconBoxOff, IconDots, IconEdit, IconPackageImport, IconPlus, IconSearch, IconAdjustments, IconTrash } from '@tabler/icons-react'
+import { Box as IconBox, PackageX as IconBoxOff, Ellipsis as IconDots, Pencil as IconEdit, PackagePlus as IconPackageImport, Plus as IconPlus, Search as IconSearch, SlidersHorizontal as IconAdjustments, Trash2 as IconTrash } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Batch, Product, ProductInput, ProductWithStock, Service, StockMovement } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -70,35 +71,35 @@ function ProductForm({ opened, onClose, product, onSaved }: { opened: boolean; o
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <Stack>
           <SimpleGrid cols={2}>
-            <TextInput label={t('inventory.name')} value={f.name} onChange={(e) => set('name', e.currentTarget.value)} required data-autofocus />
-            <TextInput label={t('inventory.brand')} value={f.brand ?? ''} onChange={(e) => set('brand', e.currentTarget.value)} />
+            <TextInput label={<L k="inventory.name" />} value={f.name} onChange={(e) => set('name', e.currentTarget.value)} required data-autofocus />
+            <TextInput label={<L k="inventory.brand" />} value={f.brand ?? ''} onChange={(e) => set('brand', e.currentTarget.value)} />
             <Select
-              label={t('inventory.category')}
+              label={<L k="inventory.category" />}
               data={CATEGORIES.map((c) => ({ value: c, label: t(`inventory.categories.${c}`) }))}
               value={f.category}
               onChange={(v) => set('category', v)}
             />
             <Select
-              label={t('inventory.unit')}
+              label={<L k="inventory.unit" />}
               data={UNITS.map((u) => ({ value: u, label: t(`inventory.units.${u}`) }))}
               value={f.unit}
               onChange={(v) => set('unit', v ?? 'unit')}
               allowDeselect={false}
             />
-            <NumberInput label={t('inventory.unitsPerBox')} value={f.units_per_box} onChange={(v) => set('units_per_box', Number(v) || 0)} min={0.01} decimalScale={2} />
-            <NumberInput label={t('inventory.sellPrice')} value={f.sell_price} onChange={(v) => set('sell_price', Number(v) || 0)} min={0} decimalScale={2} thousandSeparator="," />
-            <NumberInput label={t('inventory.costPrice')} value={f.cost_price} onChange={(v) => set('cost_price', Number(v) || 0)} min={0} decimalScale={2} thousandSeparator="," />
-            <NumberInput label={t('inventory.minStock')} value={f.min_stock_alert} onChange={(v) => set('min_stock_alert', Number(v) || 0)} min={0} />
+            <NumberInput label={<L k="inventory.unitsPerBox" />} value={f.units_per_box} onChange={(v) => set('units_per_box', Number(v) || 0)} min={0.01} decimalScale={2} />
+            <NumberInput label={<L k="inventory.sellPrice" />} value={f.sell_price} onChange={(v) => set('sell_price', Number(v) || 0)} min={0} decimalScale={2} thousandSeparator="," />
+            <NumberInput label={<L k="inventory.costPrice" />} value={f.cost_price} onChange={(v) => set('cost_price', Number(v) || 0)} min={0} decimalScale={2} thousandSeparator="," />
+            <NumberInput label={<L k="inventory.minStock" />} value={f.min_stock_alert} onChange={(v) => set('min_stock_alert', Number(v) || 0)} min={0} />
             <NumberInput
-              label={t('inventory.expiresAfterOpening')}
+              label={<L k="inventory.expiresAfterOpening" />}
               value={f.expires_after_opening_days ?? ''}
               onChange={(v) => set('expires_after_opening_days', v === '' ? null : Number(v))}
               min={0}
               placeholder={t('common.optional')}
             />
-            <TextInput label={t('inventory.barcode')} value={f.barcode ?? ''} onChange={(e) => set('barcode', e.currentTarget.value)} className="ltr" />
+            <TextInput label={<L k="inventory.barcode" />} value={f.barcode ?? ''} onChange={(e) => set('barcode', e.currentTarget.value)} classNames={{ input: 'ltr' }} />
           </SimpleGrid>
-          {product && <Switch label={t('inventory.active')} checked={f.active !== 0} onChange={(e) => set('active', e.currentTarget.checked ? 1 : 0)} />}
+          {product && <Switch label={<L k="inventory.active" />} checked={f.active !== 0} onChange={(e) => set('active', e.currentTarget.checked ? 1 : 0)} />}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
             <Button type="submit">{t('common.save')}</Button>
@@ -151,12 +152,12 @@ function ReceiveForm({ product, onClose, onSaved }: { product: ProductWithStock 
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <Stack>
           <SimpleGrid cols={2}>
-            <NumberInput label={t('inventory.numBoxes')} value={boxes} onChange={setBoxes} min={1} max={500} data-autofocus />
+            <NumberInput label={<L k="inventory.numBoxes" />} value={boxes} onChange={setBoxes} min={1} max={500} data-autofocus />
             <NumberInput label={`${t('inventory.unitsPerBox')} (${product ? t(`inventory.units.${product.unit}`, product.unit) : ''})`} value={units} onChange={setUnits} min={0.01} decimalScale={2} />
-            <TextInput label={t('inventory.lot')} value={lot} onChange={(e) => setLot(e.currentTarget.value)} className="ltr" />
-            <DateInput label={t('inventory.expiry')} value={parseYmd(expiry)} onChange={(d) => setExpiry(ymd(d as Date | null))} valueFormat="YYYY-MM-DD" clearable />
-            <TextInput label={t('inventory.supplier')} value={supplier} onChange={(e) => setSupplier(e.currentTarget.value)} />
-            {isAdmin && <NumberInput label={t('inventory.costPerBox')} value={cost} onChange={setCost} min={0} decimalScale={2} thousandSeparator="," />}
+            <TextInput label={<L k="inventory.lot" />} value={lot} onChange={(e) => setLot(e.currentTarget.value)} classNames={{ input: 'ltr' }} />
+            <DateInput label={<L k="inventory.expiry" />} value={parseYmd(expiry)} onChange={(d) => setExpiry(ymd(d as Date | null))} valueFormat="YYYY-MM-DD" clearable />
+            <TextInput label={<L k="inventory.supplier" />} value={supplier} onChange={(e) => setSupplier(e.currentTarget.value)} />
+            {isAdmin && <NumberInput label={<L k="inventory.costPerBox" />} value={cost} onChange={setCost} min={0} decimalScale={2} thousandSeparator="," />}
           </SimpleGrid>
           <Button type="submit" leftSection={<IconPackageImport size={18} />}>{t('inventory.receive')}</Button>
         </Stack>
@@ -205,7 +206,7 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
     let note = ''
     modals.openConfirmModal({
       title: t('inventory.discard'),
-      children: <Textarea label={t('inventory.discardReason')} onChange={(e) => (note = e.currentTarget.value)} data-autofocus />,
+      children: <Textarea label={<L k="inventory.discardReason" />} onChange={(e) => (note = e.currentTarget.value)} data-autofocus />,
       labels: { confirm: t('inventory.discard'), cancel: t('common.cancel') },
       confirmProps: { color: 'red' },
       onConfirm: () => call('products:discard', { id: b.id, note }).then(after).catch(showError)
@@ -219,8 +220,8 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
       title: t('inventory.adjust'),
       children: (
         <Stack>
-          <NumberInput label={t('inventory.newQty')} defaultValue={q} min={0} decimalScale={2} onChange={(v) => (q = Number(v))} data-autofocus />
-          <TextInput label={t('common.notes')} onChange={(e) => (note = e.currentTarget.value)} />
+          <NumberInput label={<L k="inventory.newQty" />} defaultValue={q} min={0} decimalScale={2} onChange={(v) => (q = Number(v))} data-autofocus />
+          <TextInput label={<L k="common.notes" />} onChange={(e) => (note = e.currentTarget.value)} />
         </Stack>
       ),
       labels: { confirm: t('common.save'), cancel: t('common.cancel') },
@@ -365,8 +366,8 @@ function ServicesTab(): JSX.Element {
       {isAdmin && (
         <form onSubmit={(e) => { e.preventDefault(); if (name) void save({ name, price: Number(price) }).then(() => { setName(''); setPrice(0) }) }}>
           <Group align="flex-end" mb="md">
-            <TextInput label={t('inventory.serviceName')} value={name} onChange={(e) => setName(e.currentTarget.value)} style={{ flex: 1 }} />
-            <NumberInput label={t('inventory.servicePrice')} value={price} onChange={setPrice} min={0} thousandSeparator="," w={180} />
+            <TextInput label={<L k="inventory.serviceName" />} value={name} onChange={(e) => setName(e.currentTarget.value)} style={{ flex: 1 }} />
+            <NumberInput label={<L k="inventory.servicePrice" />} value={price} onChange={setPrice} min={0} thousandSeparator="," w={180} />
             <Button type="submit" leftSection={<IconPlus size={16} />} disabled={!name}>{t('inventory.addService')}</Button>
           </Group>
         </form>

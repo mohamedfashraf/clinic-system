@@ -163,6 +163,8 @@ export interface CreateInvoiceInput {
   doctorNotes?: string
   nextFollowup?: string | null
   notes?: string
+  /** Who did the procedure/sale (shown on the receipt). Defaults to the logged-in user. */
+  performedBy?: string
   receiptLang: Lang
   emailDoctor: boolean
 }
@@ -182,6 +184,7 @@ export interface Invoice {
   doctor_notes: string | null
   next_followup: string | null
   notes: string | null
+  performed_by: string | null
   status: 'active' | 'void'
   created_by: number | null
   created_by_name?: string | null

@@ -1,6 +1,7 @@
+import { L } from '../components/FieldLabel'
 import { useState } from 'react'
 import { Anchor, Button, Card, Center, Group, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconLock, IconStethoscope } from '@tabler/icons-react'
+import { Lock as IconLock, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { call, errorText, showOk } from '../api'
 import { useSession } from '../session'
@@ -37,8 +38,8 @@ export default function Login(): JSX.Element {
   }
 
   return (
-    <Center mih="100vh" bg="var(--mantine-color-gray-light)">
-      <Card shadow="md" radius="lg" p="xl" w={420}>
+    <Center h="100vh" p="sm" bg="var(--mantine-color-gray-light)">
+      <Card shadow="md" radius="md" p="lg" w={420} maw="100%" mah="100%" style={{ overflowY: "auto" }}>
         <Group justify="space-between" mb="md">
           <Group gap="xs">
             <IconStethoscope size={30} color="var(--mantine-primary-color-filled)" />
@@ -55,8 +56,8 @@ export default function Login(): JSX.Element {
           {mode === 'login' ? (
             <Stack>
               <Text c="dimmed">{t('auth.welcome')}</Text>
-              <TextInput label={t('auth.username')} value={username} onChange={(e) => setUsername(e.currentTarget.value)} autoFocus={!lastUsername} required className="ltr" />
-              <PasswordInput label={t('auth.password')} value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoFocus={!!lastUsername} required />
+              <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} autoFocus={!lastUsername} required classNames={{ input: 'ltr' }} />
+              <PasswordInput label={<L k="auth.password" />} value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoFocus={!!lastUsername} required />
               {error && <Text c="red" size="sm">{error}</Text>}
               <Button type="submit" loading={busy} leftSection={<IconLock size={16} />}>
                 {t('auth.login')}
@@ -70,18 +71,18 @@ export default function Login(): JSX.Element {
               <Text fw={600}>{t('auth.recoverTitle')}</Text>
               <Text size="sm" c="dimmed">{t('auth.recoverHint')}</Text>
               <TextInput
-                label={t('auth.recoveryCode')}
+                label={<L k="auth.recoveryCode" />}
                 placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
                 value={code}
                 onChange={(e) => setCode(e.currentTarget.value.toUpperCase())}
-                className="ltr"
+                classNames={{ input: 'ltr' }}
                 styles={{ input: { fontFamily: 'Consolas, monospace', letterSpacing: 1 } }}
                 required
               />
-              <TextInput label={t('auth.username')} value={username} onChange={(e) => setUsername(e.currentTarget.value)} required className="ltr" />
-              <PasswordInput label={t('auth.newPassword')} description={t('auth.weakPassword')} value={password} onChange={(e) => setPassword(e.currentTarget.value)} required />
+              <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} required classNames={{ input: 'ltr' }} />
+              <PasswordInput label={<L k="auth.newPassword" />} description={t('auth.weakPassword')} value={password} onChange={(e) => setPassword(e.currentTarget.value)} required />
               <PasswordInput
-                label={t('auth.confirmPassword')}
+                label={<L k="auth.confirmPassword" />}
                 value={pw2}
                 onChange={(e) => setPw2(e.currentTarget.value)}
                 error={pw2 && pw2 !== password ? t('auth.passwordsDontMatch') : undefined}

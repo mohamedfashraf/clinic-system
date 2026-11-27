@@ -18,24 +18,7 @@ import {
 } from '@mantine/core'
 import { Spotlight, spotlight } from '@mantine/spotlight'
 import { useMediaQuery } from '@mantine/hooks'
-import {
-  IconBox,
-  IconCalendar,
-  IconChartBar,
-  IconDashboard,
-  IconDownload,
-  IconFileInvoice,
-  IconKey,
-  IconLock,
-  IconLogout,
-  IconMoon,
-  IconPlus,
-  IconSearch,
-  IconSettings,
-  IconSun,
-  IconUser,
-  IconUsers
-} from '@tabler/icons-react'
+import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow, UpdaterStatus } from '@shared/types'
 import { call, showError } from '../api'
@@ -243,7 +226,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 to={l.to}
                 label={narrow ? null : l.label}
                 aria-label={l.label}
-                leftSection={<l.icon size={18} stroke={1.6} />}
+                leftSection={<l.icon size={18} strokeWidth={1.6} />}
                 active={l.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(l.to)}
                 variant="filled"
                 style={{ borderRadius: 6, marginBottom: 1, justifyContent: narrow ? "center" : undefined }}

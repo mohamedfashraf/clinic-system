@@ -1,3 +1,4 @@
+import { L } from './FieldLabel'
 import { useEffect, useState } from 'react'
 import { Button, Group, Modal, Select, SimpleGrid, Stack, Textarea, TextInput } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
@@ -75,12 +76,12 @@ export default function PatientForm({
       >
         <Stack>
           <SimpleGrid cols={3}>
-            <TextInput label={t('patients.fullName')} required data-autofocus {...tx('full_name')} style={{ gridColumn: 'span 2' }} />
-            <TextInput label={t('patients.fileNo')} placeholder={t('patients.autoFileNo')} {...tx('file_no')} />
-            <TextInput label={t('patients.phone')} className="ltr" {...tx('phone')} />
-            <TextInput label={t('patients.altPhone')} className="ltr" {...tx('alt_phone')} />
+            <TextInput label={<L k="patients.fullName" />} required data-autofocus {...tx('full_name')} style={{ gridColumn: 'span 2' }} />
+            <TextInput label={<L k="patients.fileNo" />} placeholder={t('patients.autoFileNo')} {...tx('file_no')} />
+            <TextInput label={<L k="patients.phone" />} classNames={{ input: 'ltr' }} {...tx('phone')} />
+            <TextInput label={<L k="patients.altPhone" />} classNames={{ input: 'ltr' }} {...tx('alt_phone')} />
             <Select
-              label={t('patients.gender')}
+              label={<L k="patients.gender" />}
               data={[
                 { value: 'female', label: t('patients.female') },
                 { value: 'male', label: t('patients.male') }
@@ -90,26 +91,26 @@ export default function PatientForm({
               clearable
             />
             <DateInput
-              label={t('patients.birthDate')}
+              label={<L k="patients.birthDate" />}
               value={parseYmd(f.birth_date)}
               onChange={(d) => set('birth_date', ymd(d as Date | null))}
               valueFormat="YYYY-MM-DD"
               clearable
               maxDate={new Date()}
             />
-            <TextInput label={t('patients.nationalId')} className="ltr" {...tx('national_id')} />
+            <TextInput label={<L k="patients.nationalId" />} classNames={{ input: 'ltr' }} {...tx('national_id')} />
             <Select
-              label={t('patients.howHeard')}
+              label={<L k="patients.howHeard" />}
               data={SOURCES.map((s) => ({ value: s, label: t(`patients.referral.${s}`) }))}
               value={f.how_heard}
               onChange={(v) => set('how_heard', v)}
               clearable
             />
           </SimpleGrid>
-          <TextInput label={t('patients.address')} {...tx('address')} />
+          <TextInput label={<L k="patients.address" />} {...tx('address')} />
           <SimpleGrid cols={2}>
-            <Textarea label={t('patients.allergies')} autosize minRows={2} {...tx('allergies')} />
-            <Textarea label={t('patients.medicalNotes')} autosize minRows={2} {...tx('medical_notes')} />
+            <Textarea label={<L k="patients.allergies" />} autosize minRows={2} {...tx('allergies')} />
+            <Textarea label={<L k="patients.medicalNotes" />} autosize minRows={2} {...tx('medical_notes')} />
           </SimpleGrid>
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>

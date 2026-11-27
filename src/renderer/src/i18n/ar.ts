@@ -83,7 +83,7 @@ const ar: Messages = {
     stepAdmin: 'حساب المدير',
     stepRecovery: 'رمز الاسترداد',
     clinicName: 'اسم العيادة',
-    displayName: 'اسمك (يظهر على الإيصالات)',
+    displayName: 'اسمك',
     createAccount: 'إنشاء الحساب',
     recoveryTitle: 'احفظ رمز الاسترداد',
     recoveryWarning:
@@ -171,6 +171,7 @@ const ar: Messages = {
     doctorNotes: 'ملاحظات الطبيب (داخلية)',
     nextFollowup: 'موعد المتابعة',
     receiptLang: 'لغة الإيصال',
+    performedBy: 'تمت بواسطة',
     emailDoctor: 'إرسال الإيصال للطبيب بالبريد',
     submit: 'حفظ وإنشاء الإيصال',
     payFull: 'دفع كامل',

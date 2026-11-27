@@ -1,6 +1,7 @@
+import { L } from '../components/FieldLabel'
 import { useState } from 'react'
-import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
-import { IconDatabaseImport, IconStethoscope } from '@tabler/icons-react'
+import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
+import { ArchiveRestore as IconDatabaseImport, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { BackupHeader, Lang } from '@shared/types'
 import { call, showError } from '../api'
@@ -78,14 +79,15 @@ export default function Setup(): JSX.Element {
   }
 
   return (
-    <Center mih="100vh" p="md" bg="var(--mantine-color-gray-light)">
-      <Card shadow="md" radius="lg" p="xl" w={640}>
-        <Group justify="space-between" mb="lg">
+    <Center h="100vh" p="sm" bg="var(--mantine-color-gray-light)">
+      {/* Compact card that always fits the window; scrolls inside only on very small screens. */}
+      <Card shadow="md" radius="md" p="lg" w={680} maw="100%" mah="100%" style={{ overflowY: "auto" }}>
+        <Group justify="space-between" mb="sm" wrap="nowrap">
           <Group>
-            <IconStethoscope size={34} color="var(--mantine-primary-color-filled)" />
+            <IconStethoscope size={28} color="var(--mantine-primary-color-filled)" />
             <div>
-              <Title order={3}>{t('setup.title')}</Title>
-              <Text c="dimmed" size="sm">
+              <Title order={4}>{t('setup.title')}</Title>
+              <Text c="dimmed" size="xs">
                 {t('setup.subtitle')}
               </Text>
             </div>
@@ -93,9 +95,9 @@ export default function Setup(): JSX.Element {
           <LangSwitch />
         </Group>
 
-        <Stepper active={step} size="sm" allowNextStepsSelect={false}>
+        <Stepper active={step} size="xs" allowNextStepsSelect={false}>
           <Stepper.Step label={t('setup.stepLanguage')}>
-            <Stack mt="md">
+            <Stack mt="sm" gap="sm">
               <Group grow>
                 <Button variant={i18n.language === 'ar' ? 'filled' : 'default'} onClick={() => setLang('ar')}>
                   العربية
@@ -116,19 +118,21 @@ export default function Setup(): JSX.Element {
           <Stepper.Step label={mode === 'new' ? t('setup.stepAdmin') : t('setup.restoreTitle')}>
             {mode === 'new' ? (
               <form onSubmit={(e) => { e.preventDefault(); void create() }}>
-                <Stack mt="md">
-                  <TextInput label={t('setup.clinicName')} value={clinicName} onChange={(e) => setClinicName(e.currentTarget.value)} required />
-                  <TextInput label={t('setup.displayName')} value={displayName} onChange={(e) => setDisplayName(e.currentTarget.value)} required />
-                  <TextInput label={t('auth.username')} value={username} onChange={(e) => setUsername(e.currentTarget.value)} required className="ltr" />
-                  <PasswordInput label={t('auth.password')} description={t('auth.weakPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required />
+                <Stack mt="sm" gap="sm">
+                  <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">
+                  <TextInput label={<L k="setup.clinicName" />} value={clinicName} onChange={(e) => setClinicName(e.currentTarget.value)} required data-autofocus />
+                  <TextInput label={<L k="setup.displayName" />} value={displayName} onChange={(e) => setDisplayName(e.currentTarget.value)} required />
+                  <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} required classNames={{ input: 'ltr' }} style={{ gridColumn: "1 / -1" }} />
+                  <PasswordInput label={<L k="auth.password" />} placeholder={t('auth.weakPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required />
                   <PasswordInput
-                    label={t('auth.confirmPassword')}
+                    label={<L k="auth.confirmPassword" />}
                     value={pw2}
                     onChange={(e) => setPw2(e.currentTarget.value)}
                     error={pw2 && pw !== pw2 ? t('auth.passwordsDontMatch') : undefined}
                     required
                   />
-                  <Group justify="space-between">
+                  </SimpleGrid>
+                  <Group justify="space-between" mt={4}>
                     <Button variant="default" onClick={() => setStep(0)}>{t('common.back')}</Button>
                     <Button type="submit" loading={busy} disabled={!pwOk || !username || !clinicName}>
                       {t('setup.createAccount')}
@@ -137,7 +141,7 @@ export default function Setup(): JSX.Element {
                 </Stack>
               </form>
             ) : (
-              <Stack mt="md">
+              <Stack mt="sm" gap="sm">
                 <Text size="sm">{t('setup.restoreHint')}</Text>
                 <Button
                   variant="light"
@@ -162,16 +166,18 @@ export default function Setup(): JSX.Element {
                     </Text>
                   </Alert>
                 )}
-                <PasswordInput label={t('settings.exportPassword')} value={exportPw} onChange={(e) => setExportPw(e.currentTarget.value)} />
-                <TextInput label={t('auth.username')} value={username} onChange={(e) => setUsername(e.currentTarget.value)} className="ltr" />
-                <PasswordInput label={t('auth.newPassword')} description={t('auth.weakPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} />
-                <PasswordInput
-                  label={t('auth.confirmPassword')}
-                  value={pw2}
-                  onChange={(e) => setPw2(e.currentTarget.value)}
-                  error={pw2 && pw !== pw2 ? t('auth.passwordsDontMatch') : undefined}
-                />
-                <Group justify="space-between">
+                <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">
+                  <PasswordInput label={<L k="settings.exportPassword" />} value={exportPw} onChange={(e) => setExportPw(e.currentTarget.value)} />
+                  <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} classNames={{ input: 'ltr' }} />
+                  <PasswordInput label={<L k="auth.newPassword" />} placeholder={t('auth.weakPassword')} value={pw} onChange={(e) => setPw(e.currentTarget.value)} />
+                  <PasswordInput
+                    label={<L k="auth.confirmPassword" />}
+                    value={pw2}
+                    onChange={(e) => setPw2(e.currentTarget.value)}
+                    error={pw2 && pw !== pw2 ? t('auth.passwordsDontMatch') : undefined}
+                  />
+                </SimpleGrid>
+                <Group justify="space-between" mt={4}>
                   <Button variant="default" onClick={() => setStep(0)}>{t('common.back')}</Button>
                   <Button loading={busy} disabled={!backup || !exportPw || !username || !pwOk} onClick={() => void restore()}>
                     {t('setup.restore')}
@@ -182,9 +188,9 @@ export default function Setup(): JSX.Element {
           </Stepper.Step>
 
           <Stepper.Step label={t('setup.stepRecovery')}>
-            <Stack mt="md">
+            <Stack mt="sm" gap="sm">
               <RecoveryCodeBox code={code} clinic={clinicName} />
-              <Checkbox label={t('setup.savedIt')} checked={saved} onChange={(e) => setSaved(e.currentTarget.checked)} />
+              <Checkbox label={<L k="setup.savedIt" />} checked={saved} onChange={(e) => setSaved(e.currentTarget.checked)} />
               <Button disabled={!saved} onClick={() => void finish()}>
                 {t('setup.finish')}
               </Button>

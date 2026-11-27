@@ -1,17 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core'
-import {
-  IconAlertTriangle,
-  IconBrandWhatsapp,
-  IconCalendar,
-  IconCash,
-  IconClock,
-  IconPackage,
-  IconPlus,
-  IconReceipt,
-  IconUsers
-} from '@tabler/icons-react'
+import { TriangleAlert as IconAlertTriangle, MessageCircle as IconBrandWhatsapp, Calendar as IconCalendar, Banknote as IconCash, Clock as IconClock, Package as IconPackage, Plus as IconPlus, Receipt as IconReceipt, Users as IconUsers } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
 import type { DashboardData } from '@shared/types'

@@ -1,8 +1,9 @@
+import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Checkbox, Group, Pagination, Table, Text, TextInput } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
-import { IconPlus, IconSearch } from '@tabler/icons-react'
+import { Plus as IconPlus, Search as IconSearch } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Invoice } from '@shared/types'
 import { call, showError } from '../api'
@@ -72,7 +73,7 @@ export default function Invoices(): JSX.Element {
               setPage(1)
             }}
           />
-          <Checkbox label={t('invoice.unpaidOnly')} checked={unpaid} onChange={(e) => { setUnpaid(e.currentTarget.checked); setPage(1) }} mb={8} />
+          <Checkbox label={<L k="invoice.unpaidOnly" />} checked={unpaid} onChange={(e) => { setUnpaid(e.currentTarget.checked); setPage(1) }} mb={8} />
         </Group>
         <Table highlightOnHover striped>
           <Table.Thead>
