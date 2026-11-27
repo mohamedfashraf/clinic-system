@@ -426,7 +426,7 @@ export default function Inventory(): JSX.Element {
           </Button>
         )}
       </PageHeader>
-      <Tabs defaultValue="products">
+      <Tabs defaultValue={params.get('tab') === 'services' ? 'services' : 'products'}>
         <Tabs.List mb="md">
           <Tabs.Tab value="products">{t('inventory.products')}</Tabs.Tab>
           <Tabs.Tab value="services">{t('inventory.services')}</Tabs.Tab>

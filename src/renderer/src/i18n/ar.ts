@@ -158,6 +158,8 @@ const ar: Messages = {
     addService: 'إضافة خدمة',
     addProduct: 'إضافة منتج',
     addCustom: 'بند آخر',
+    noServicesHint: 'لا توجد خدمات بعد. أضف الإجراءات وأسعارها مرة واحدة، ثم اضغط عليها هنا.',
+    goToServices: 'إضافة خدمات',
     description: 'الوصف',
     unitPrice: 'سعر الوحدة',
     lineTotal: 'الإجمالي',

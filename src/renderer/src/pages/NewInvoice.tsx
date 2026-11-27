@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ActionIcon,
+  Anchor,
   Alert,
   Badge,
   Button,
@@ -221,6 +222,25 @@ export default function NewInvoice(): JSX.Element {
   const productLines = lines.filter((l) => l.kind === 'product')
   const otherLines = lines.filter((l) => l.kind !== 'product')
 
+  // Column headings shown above the item rows, aligned with the inputs below.
+  const linesHeader = (
+    <Group gap="xs" wrap="nowrap" px={2}>
+      <Text size="xs" c="dimmed" fw={600} style={{ flex: 1 }}>
+        {t('invoice.description')}
+      </Text>
+      <Text size="xs" c="dimmed" fw={600} w={100}>
+        {t('common.qty')}
+      </Text>
+      <Text size="xs" c="dimmed" fw={600} w={130}>
+        {t('invoice.unitPrice')}
+      </Text>
+      <Text size="xs" c="dimmed" fw={600} w={120} ta="end">
+        {t('invoice.lineTotal')}
+      </Text>
+      <div style={{ width: 28 }} />
+    </Group>
+  )
+
   const lineRow = (l: Line): JSX.Element => {
     const over = l.kind === 'product' && l.stock !== undefined && Number(l.qty) > l.stock
     return (
@@ -234,8 +254,8 @@ export default function NewInvoice(): JSX.Element {
           description={l.kind === 'product' ? t('invoice.inStock', { qty: fmtQty(l.stock ?? 0), unit: l.unit ?? '' }) : undefined}
           error={over ? ' ' : undefined}
         />
-        <NumberInput w={100} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
-        <NumberInput w={130} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: Number(v) || 0 })} min={0} decimalScale={2} thousandSeparator="," />
+        <NumberInput w={100} aria-label={t('common.qty')} placeholder={t('common.qty')} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
+        <NumberInput w={130} aria-label={t('invoice.unitPrice')} placeholder={t('invoice.unitPrice')} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: Number(v) || 0 })} min={0} decimalScale={2} thousandSeparator="," />
         <Text w={120} pt={8} ta="end" className="num" fw={500}>
           {money((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}
         </Text>
@@ -309,11 +329,17 @@ export default function NewInvoice(): JSX.Element {
                 ))}
                 {services.length === 0 && (
                   <Text size="sm" c="dimmed">
-                    {t('inventory.services')}: {t('common.none')}
+                    {t('invoice.noServicesHint')}{' '}
+                    <Anchor size="sm" onClick={() => nav('/inventory?tab=services')}>
+                      {t('invoice.goToServices')}
+                    </Anchor>
                   </Text>
                 )}
               </Group>
-              <Stack gap="xs">{otherLines.map(lineRow)}</Stack>
+              <Stack gap="xs">
+                {otherLines.length > 0 && linesHeader}
+                {otherLines.map(lineRow)}
+              </Stack>
             </Card>
 
             {/* 3. Products: tap to add, stock shown */}
@@ -332,7 +358,10 @@ export default function NewInvoice(): JSX.Element {
                   </Chip>
                 ))}
               </Group>
-              <Stack gap="xs">{productLines.map(lineRow)}</Stack>
+              <Stack gap="xs">
+                {productLines.length > 0 && linesHeader}
+                {productLines.map(lineRow)}
+              </Stack>
               {productLines.length > 0 && (
                 <Text size="xs" c="dimmed" mt="xs">
                   {t('invoice.autoBox')}
