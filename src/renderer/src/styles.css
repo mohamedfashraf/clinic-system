@@ -41,3 +41,9 @@ body {
   overflow-x: hidden;
   padding: var(--mantine-spacing-sm);
 }
+
+/* Update control animations */
+@keyframes cm-bounce { 0%, 100% { transform: translateY(-1px) } 50% { transform: translateY(2px) } }
+.cm-bounce { animation: cm-bounce 1s ease-in-out infinite; }
+@keyframes cm-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(18, 184, 134, 0.45) } 70% { box-shadow: 0 0 0 8px rgba(18, 184, 134, 0) } }
+.cm-pulse { animation: cm-pulse 1.6s ease-out infinite; }

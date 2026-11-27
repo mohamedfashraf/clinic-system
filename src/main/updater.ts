@@ -26,9 +26,18 @@ export function initUpdater(onBeforeInstall: () => void): void {
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))
-  autoUpdater.on('update-available', (i) => send({ state: 'available', version: i.version, notes: notesToText(i.releaseNotes) }))
+  autoUpdater.on('update-available', (i) =>
+    send({
+      state: 'available',
+      version: i.version,
+      notes: notesToText(i.releaseNotes),
+      size: (i.files ?? []).reduce((s, f) => s + (f.size ?? 0), 0)
+    })
+  )
   autoUpdater.on('update-not-available', (i) => send({ state: 'not-available', version: i.version }))
-  autoUpdater.on('download-progress', (p) => send({ state: 'downloading', percent: Math.round(p.percent) }))
+  autoUpdater.on('download-progress', (p) =>
+    send({ state: 'downloading', percent: p.percent, transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond })
+  )
   autoUpdater.on('update-downloaded', (i) => send({ state: 'downloaded', version: i.version }))
   autoUpdater.on('error', (e) => send({ state: 'error', message: String(e?.message ?? e).slice(0, 300) }))
 
@@ -50,9 +59,19 @@ export async function checkForUpdates(): Promise<UpdaterStatus> {
   return status
 }
 
+let downloading = false
 export async function downloadUpdate(): Promise<void> {
-  if (!app.isPackaged) return
-  await autoUpdater.downloadUpdate()
+  if (!app.isPackaged || downloading || status.state === 'downloaded') return
+  downloading = true
+  // Show 0% right away so the button turns into the progress bar immediately.
+  if (status.state === 'available') send({ state: 'downloading', percent: 0, transferred: 0, total: status.size, bytesPerSecond: 0 })
+  try {
+    await autoUpdater.downloadUpdate()
+  } catch (e) {
+    send({ state: 'error', message: String((e as Error).message).slice(0, 300) })
+  } finally {
+    downloading = false
+  }
 }
 
 export function installUpdate(): void {

@@ -28,33 +28,27 @@ jobs:
           npm run typecheck
           npm test
 
-      # Create ONE draft release first. electron-builder uploads the files in parallel; if the
-      # release does not exist yet, each upload can create its own release with the same tag,
-      # and the auto-updater then cannot find latest.yml.
-      - name: Create draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: gh release create "${{ github.ref_name }}" --draft --title "Clinic Manager ${{ github.ref_name }}" --generate-notes
+      # Build the installer WITHOUT uploading (electron-builder uploads files in parallel and can split
+      # one version into several releases). Then create the release with all files in one command.
+      - name: Build installer
+        run: npm run build:win
 
-      - name: Build & upload installer
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run release
-
-      - name: Check all files are in the release
+      - name: Publish release (one command, all files)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          files=$(gh release view "${{ github.ref_name }}" --json assets --jq ".assets[].name")
-          echo "$files"
-          echo "$files" | grep -qx "latest.yml"
-          echo "$files" | grep -q ".exe$"
-          echo "$files" | grep -q ".blockmap$"
+          ls -la dist
+          gh release create "${{ github.ref_name }}" dist/*.exe dist/*.exe.blockmap dist/latest.yml             --title "Clinic Manager ${{ github.ref_name }}" --generate-notes --latest
 
-      - name: Publish release
+      - name: Check the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
-        run: gh release edit "${{ github.ref_name }}" --draft=false --latest
+        run: |
+          files=$(gh release view "${{ github.ref_name }}" --json assets,isDraft --jq "[.isDraft, (.assets[].name)] | @tsv")
+          echo "$files"
+          echo "$files" | grep -q "latest.yml"
+          echo "$files" | grep -q ".exe"
+          echo "$files" | grep -q "blockmap"
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/latest.yml"

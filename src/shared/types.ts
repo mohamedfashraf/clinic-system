@@ -366,9 +366,9 @@ export interface AutoBackup {
 export type UpdaterStatus =
   | { state: 'idle' }
   | { state: 'checking' }
-  | { state: 'available'; version: string; notes: string }
+  | { state: 'available'; version: string; notes: string; size: number }
   | { state: 'not-available'; version: string }
-  | { state: 'downloading'; percent: number }
+  | { state: 'downloading'; percent: number; transferred: number; total: number; bytesPerSecond: number }
   | { state: 'downloaded'; version: string }
   | { state: 'error'; message: string }
   | { state: 'dev' }
