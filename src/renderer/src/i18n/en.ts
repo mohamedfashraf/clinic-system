@@ -114,7 +114,16 @@ const en = {
     allGood: 'All good',
     left: 'left',
     useBefore: 'use before',
-    seeWhoOwes: 'See who owes →'
+    seeWhoOwes: 'See who owes →',
+    goodMorning: 'Good morning',
+    goodAfternoon: 'Good afternoon',
+    goodEvening: 'Good evening',
+    vsLastMonth: 'vs same days last month',
+    noCompare: 'No data for last month yet',
+    recentSales: 'Recent sales',
+    needsAttention: 'Needs attention',
+    viewAll: 'View all',
+    twelveMonths: '12 months'
   },
   patients: {
     title: 'Patients',

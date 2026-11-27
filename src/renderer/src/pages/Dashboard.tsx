@@ -1,228 +1,482 @@
-import { ListSkeleton, PageLoader } from '../components/Loading'
-import { useLiveTick } from '../live'
-import { OkText } from '../components/OkText'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Badge, Button, Card, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, Alert } from '@mantine/core'
-import { TriangleAlert as IconAlertTriangle, MessageCircle as IconBrandWhatsapp, Calendar as IconCalendar, Banknote as IconCash, Clock as IconClock, Package as IconPackage, Plus as IconPlus, Receipt as IconReceipt, Users as IconUsers } from 'lucide-react'
+import {
+  ActionIcon,
+  Badge,
+  Button,
+  Card,
+  Grid,
+  Group,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Table,
+  Text,
+  ThemeIcon,
+  Title,
+  Tooltip as MTooltip,
+  UnstyledButton
+} from '@mantine/core'
+import {
+  Banknote,
+  Calendar,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  MessageCircle,
+  Package,
+  PackagePlus,
+  Plus,
+  Receipt,
+  TriangleAlert,
+  TrendingDown,
+  TrendingUp,
+  UserPlus,
+  Users
+} from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
 import type { DashboardData } from '@shared/types'
 import { call, showError } from '../api'
 import { daysUntil, money, qty } from '../format'
+import { useLiveTick } from '../live'
 import { useSession } from '../session'
+import { OkText } from '../components/OkText'
+import { PageLoader } from '../components/Loading'
+import PatientForm from '../components/PatientForm'
+import InvoiceDrawer from '../components/InvoiceDrawer'
 
-function Stat({ label, value, icon, color, sub }: { label: string; value: ReactNode; icon: ReactNode; color: string; sub?: string }): JSX.Element {
-  return (
-    <Card withBorder padding="md">
-      <Group justify="space-between" wrap="nowrap">
-        <div>
+/** One stat card. Same black style for all; `extra` holds the comparison badge or a hint. */
+function Stat({ label, value, icon, extra, onClick }: { label: string; value: ReactNode; icon: ReactNode; extra?: ReactNode; onClick?: () => void }): JSX.Element {
+  const body = (
+    <Card withBorder padding="md" h="100%">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <Stack gap={2}>
           <Text size="sm" c="dimmed">
             {label}
           </Text>
-          <Text fw={700} size="lg" className="num">
+          <Text fw={700} size="xl" className="num">
             {value}
           </Text>
-          {sub && (
-            <Text size="xs" c="dimmed">
-              {sub}
-            </Text>
-          )}
-        </div>
-        <ThemeIcon size={36} radius="sm" variant="light" color={color}>
+          {extra}
+        </Stack>
+        <ThemeIcon size={36} variant="light" color="dark">
           {icon}
         </ThemeIcon>
       </Group>
     </Card>
   )
+  return onClick ? (
+    <UnstyledButton onClick={onClick} h="100%" style={{ display: 'block' }}>
+      {body}
+    </UnstyledButton>
+  ) : (
+    body
+  )
 }
 
-function Panel({ title, icon, children, color = 'dark' }: { title: string; icon: ReactNode; children: ReactNode; color?: string }): JSX.Element {
+function Section({ title, icon, action, children }: { title: string; icon: ReactNode; action?: ReactNode; children: ReactNode }): JSX.Element {
   return (
     <Card withBorder padding="md">
-      <Group gap="xs" mb="sm">
-        <ThemeIcon variant="light" color={color} size="md">
+      <Group justify="space-between" mb="sm" wrap="nowrap">
+        <Group gap={8}>
           {icon}
-        </ThemeIcon>
-        <Text fw={600}>{title}</Text>
+          <Text fw={600}>{title}</Text>
+        </Group>
+        {action}
       </Group>
       {children}
     </Card>
   )
 }
 
+interface Attention {
+  key: string
+  icon: ReactNode
+  text: ReactNode
+  badge: ReactNode
+  onClick: () => void
+}
+
 export default function Dashboard(): JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const nav = useNavigate()
-  const { isAdmin, settings } = useSession()
-  const [d, setD] = useState<DashboardData | null>(null)
+  const { isAdmin, user, settings } = useSession()
   const tick = useLiveTick()
+  const [d, setD] = useState<DashboardData | null>(null)
+  const [chart, setChart] = useState<'month' | 'year'>('month')
+  const [newPatient, setNewPatient] = useState(false)
+  const [invoiceId, setInvoiceId] = useState<number | null>(null)
 
   useEffect(() => {
     call<DashboardData>('reports:dashboard').then(setD).catch(showError)
   }, [tick])
 
   if (!d) return <PageLoader />
-  const good = <OkText>{t('dashboard.allGood')}</OkText>
+
+  const rtl = i18n.language === 'ar'
+  const Chevron = rtl ? ChevronLeft : ChevronRight
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? t('dashboard.goodMorning') : hour < 17 ? t('dashboard.goodAfternoon') : t('dashboard.goodEvening')
+  const dateLabel = new Date().toLocaleDateString(rtl ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
+  // This month vs the same days of last month
+  const delta = d.lastMonthSamePeriod > 0 ? Math.round(((d.monthRevenue - d.lastMonthSamePeriod) / d.lastMonthSamePeriod) * 100) : null
+  const deltaBadge =
+    delta === null ? (
+      <Text size="xs" c="dimmed">
+        {t('dashboard.noCompare')}
+      </Text>
+    ) : (
+      <Group gap={4}>
+        <Badge size="sm" variant="light" color={delta >= 0 ? 'teal' : 'red'} leftSection={delta >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}>
+          {delta >= 0 ? '+' : ''}
+          {delta}%
+        </Badge>
+        <Text size="xs" c="dimmed">
+          {t('dashboard.vsLastMonth')}
+        </Text>
+      </Group>
+    )
+
+  // One "needs attention" list: low stock, expiring boxes, opened boxes, follow-ups
+  const attention: Attention[] = [
+    ...d.lowStock.map((p) => ({
+      key: `low${p.id}`,
+      icon: <Package size={16} color="var(--mantine-color-orange-7)" />,
+      text: p.name,
+      badge: (
+        <Badge size="sm" variant="light" color="orange">
+          {qty(p.stock)} {p.unit} {t('dashboard.left')}
+        </Badge>
+      ),
+      onClick: () => nav(`/inventory?product=${p.id}`)
+    })),
+    ...d.openedExpiring.map((b) => ({
+      key: `open${b.id}`,
+      icon: <TriangleAlert size={16} color="var(--mantine-color-red-7)" />,
+      text: `${b.product_name} (${t('inventory.opened')})`,
+      badge: (
+        <Badge size="sm" variant="light" color={daysUntil(b.open_expiry) < 0 ? 'red' : 'orange'}>
+          {t('dashboard.useBefore')} {b.open_expiry}
+        </Badge>
+      ),
+      onClick: () => nav(`/inventory?product=${b.product_id}`)
+    })),
+    ...d.expiring.map((b) => ({
+      key: `exp${b.id}`,
+      icon: <TriangleAlert size={16} color="var(--mantine-color-red-7)" />,
+      text: `${b.product_name}${b.lot_number ? ` · ${b.lot_number}` : ''}`,
+      badge: (
+        <Badge size="sm" variant="light" color={daysUntil(b.expiry_date!) < 0 ? 'red' : 'orange'}>
+          {daysUntil(b.expiry_date!) < 0 ? t('inventory.expired') : `${t('inventory.expiry')} ${b.expiry_date}`}
+        </Badge>
+      ),
+      onClick: () => nav(`/inventory?product=${b.product_id}`)
+    })),
+    ...d.followups.map((f) => ({
+      key: `fu${f.invoice_id}`,
+      icon: <MessageCircle size={16} color="var(--mantine-color-green-7)" />,
+      text: f.patient_name,
+      badge: (
+        <Group gap={6} wrap="nowrap">
+          <Badge size="sm" variant="light" color="gray">
+            {t('invoice.nextFollowup')} {f.next_followup}
+          </Badge>
+          {f.phone && (
+            <MTooltip label={t('appointments.reminder')}>
+              <ActionIcon
+                size="sm"
+                variant="light"
+                color="green"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  call('app:whatsapp', {
+                    phone: f.phone,
+                    text: t('appointments.reminderText', {
+                      name: f.patient_name,
+                      clinic: (rtl && settings?.clinicNameAr) || settings?.clinicName,
+                      date: f.next_followup,
+                      time: ''
+                    })
+                  }).catch(showError)
+                }}
+              >
+                <MessageCircle size={13} />
+              </ActionIcon>
+            </MTooltip>
+          )}
+        </Group>
+      ),
+      onClick: () => nav(`/patients/${f.patient_id}`)
+    }))
+  ]
+
+  const chartData =
+    chart === 'month'
+      ? d.daily.map((x) => ({ label: x.day.slice(8), revenue: x.revenue }))
+      : d.monthly.map((x) => ({ label: x.month.slice(2), revenue: x.revenue }))
 
   return (
-    <Stack>
-      <Group justify="space-between">
-        <Title order={2}>{t('nav.dashboard')}</Title>
-        <Button leftSection={<IconPlus size={18} />} onClick={() => nav('/new')}>
-          {t('nav.newSale')}
-        </Button>
+    <Stack gap="md">
+      {/* Greeting + quick actions */}
+      <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
+        <div>
+          <Title order={2}>
+            {greeting}
+            {rtl ? '، ' : ', '}
+            {user?.displayName}
+          </Title>
+          <Text c="dimmed" size="sm">
+            {dateLabel}
+          </Text>
+        </div>
+        <Group gap="xs">
+          <Button leftSection={<Plus size={16} />} onClick={() => nav('/new')}>
+            {t('nav.newSale')}
+          </Button>
+          <Button variant="default" leftSection={<UserPlus size={16} />} onClick={() => setNewPatient(true)}>
+            {t('patients.add')}
+          </Button>
+          <Button variant="default" leftSection={<CalendarPlus size={16} />} onClick={() => nav('/appointments?new=1')}>
+            {t('appointments.add')}
+          </Button>
+          <Button variant="default" leftSection={<PackagePlus size={16} />} onClick={() => nav('/inventory')}>
+            {t('inventory.receive')}
+          </Button>
+        </Group>
       </Group>
 
+      {/* Stats: one style for all */}
       <SimpleGrid cols={{ base: 2, md: isAdmin ? 4 : 2 }} spacing="sm">
-        {isAdmin && <Stat label={t('dashboard.todayRevenue')} value={money(d.todayRevenue)} icon={<IconCash />} color="teal" sub={`${t('dashboard.todayInvoices')}: ${d.todayInvoices}`} />}
-        {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={money(d.monthRevenue)} icon={<IconReceipt />} color="dark" />}
         {isAdmin && (
-          <div className="clickable-row" onClick={() => nav('/patients?owing=1')}>
-            <Stat label={t('dashboard.outstanding')} value={money(d.outstanding)} icon={<IconClock />} color="orange" sub={t('dashboard.seeWhoOwes')} />
-          </div>
+          <Stat
+            label={t('dashboard.todayRevenue')}
+            value={money(d.todayRevenue)}
+            icon={<Banknote size={20} />}
+            extra={
+              <Text size="xs" c="dimmed">
+                {t('dashboard.todayInvoices')}: {d.todayInvoices}
+              </Text>
+            }
+          />
         )}
-        {!isAdmin && <Stat label={t('dashboard.todayInvoices')} value={d.todayInvoices} icon={<IconReceipt />} color="dark" />}
-        <Stat label={t('dashboard.patients')} value={d.patientsCount} icon={<IconUsers />} color="grape" sub={t('dashboard.newThisMonth', { count: d.newPatientsMonth })} />
+        {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={money(d.monthRevenue)} icon={<Receipt size={20} />} extra={deltaBadge} />}
+        {isAdmin && (
+          <Stat
+            label={t('dashboard.outstanding')}
+            value={money(d.outstanding)}
+            icon={<Clock size={20} />}
+            onClick={() => nav('/patients?owing=1')}
+            extra={
+              <Text size="xs" c="dimmed">
+                {t('dashboard.seeWhoOwes')}
+              </Text>
+            }
+          />
+        )}
+        {!isAdmin && <Stat label={t('dashboard.todayInvoices')} value={d.todayInvoices} icon={<Receipt size={20} />} />}
+        <Stat
+          label={t('dashboard.patients')}
+          value={d.patientsCount}
+          icon={<Users size={20} />}
+          onClick={() => nav('/patients')}
+          extra={
+            <Text size="xs" c="dimmed">
+              {t('dashboard.newThisMonth', { count: d.newPatientsMonth })}
+            </Text>
+          }
+        />
       </SimpleGrid>
 
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
-        <Panel title={t('dashboard.todayAppointments')} icon={<IconCalendar size={18} />}>
-          {d.todayAppointments.length === 0 ? (
-            <Text size="sm" c="dimmed">{t('dashboard.noAppointments')}</Text>
-          ) : (
-            <Table highlightOnHover>
-              <Table.Tbody>
-                {d.todayAppointments.map((a) => (
-                  <Table.Tr key={a.id} className="clickable-row" onClick={() => nav(`/patients/${a.patient_id}`)}>
-                    <Table.Td className="num" w={70}>{a.start_at.slice(11, 16)}</Table.Td>
-                    <Table.Td>{a.patient_name}</Table.Td>
-                    <Table.Td>{a.type}</Table.Td>
-                    <Table.Td>
-                      <Badge variant="light" color={a.status === 'done' ? 'teal' : a.status === 'scheduled' ? 'blue' : 'gray'}>
-                        {t(`appointments.status.${a.status}`)}
-                      </Badge>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          )}
-        </Panel>
+      <Grid gutter="md">
+        {/* Main column: today + recent sales */}
+        <Grid.Col span={{ base: 12, md: 8 }}>
+          <Stack gap="md">
+            <Section
+              title={t('dashboard.todayAppointments')}
+              icon={<Calendar size={18} />}
+              action={
+                <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/appointments')}>
+                  {t('dashboard.viewAll')}
+                </Button>
+              }
+            >
+              {d.todayAppointments.length === 0 ? (
+                <Group justify="space-between">
+                  <Text size="sm" c="dimmed">
+                    {t('dashboard.noAppointments')}
+                  </Text>
+                  <Button size="compact-sm" variant="light" leftSection={<CalendarPlus size={14} />} onClick={() => nav('/appointments?new=1')}>
+                    {t('appointments.add')}
+                  </Button>
+                </Group>
+              ) : (
+                <Stack gap={0}>
+                  {d.todayAppointments.map((a) => (
+                    <UnstyledButton
+                      key={a.id}
+                      onClick={() => nav(`/patients/${a.patient_id}`)}
+                      py={8}
+                      px={4}
+                      style={{ borderBottom: '1px solid var(--mantine-color-default-border)', opacity: a.status === 'cancelled' ? 0.5 : 1 }}
+                    >
+                      <Group wrap="nowrap" gap="md">
+                        <Text fw={700} className="num" w={52}>
+                          {a.start_at.slice(11, 16)}
+                        </Text>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <Text fw={500} truncate>
+                            {a.patient_name}
+                          </Text>
+                          {a.type && (
+                            <Text size="xs" c="dimmed" truncate>
+                              {a.type}
+                            </Text>
+                          )}
+                        </div>
+                        <Badge variant="light" color={a.status === 'done' ? 'teal' : a.status === 'scheduled' ? 'dark' : 'gray'}>
+                          {t(`appointments.status.${a.status}`)}
+                        </Badge>
+                      </Group>
+                    </UnstyledButton>
+                  ))}
+                </Stack>
+              )}
+            </Section>
 
-        <Panel title={t('dashboard.followups')} icon={<IconBrandWhatsapp size={18} />} color="green">
-          {d.followups.length === 0 ? (
-            good
-          ) : (
-            <Table>
-              <Table.Tbody>
-                {d.followups.map((f) => (
-                  <Table.Tr key={f.invoice_id}>
-                    <Table.Td className="num" w={100}>{f.next_followup}</Table.Td>
-                    <Table.Td className="clickable-row" onClick={() => nav(`/patients/${f.patient_id}`)}>{f.patient_name}</Table.Td>
-                    <Table.Td w={40}>
-                      {f.phone && (
-                        <Button
-                          size="compact-xs"
-                          variant="light"
-                          color="green"
-                          onClick={() =>
-                            call('app:whatsapp', {
-                              phone: f.phone,
-                              text: t('appointments.reminderText', {
-                                name: f.patient_name,
-                                clinic: settings?.clinicNameAr || settings?.clinicName,
-                                date: f.next_followup,
-                                time: ''
-                              })
-                            }).catch(showError)
-                          }
-                        >
-                          <IconBrandWhatsapp size={14} />
-                        </Button>
-                      )}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          )}
-        </Panel>
+            <Section
+              title={t('dashboard.recentSales')}
+              icon={<Receipt size={18} />}
+              action={
+                <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/invoices')}>
+                  {t('dashboard.viewAll')}
+                </Button>
+              }
+            >
+              {d.recentSales.length === 0 ? (
+                <Group justify="space-between">
+                  <Text size="sm" c="dimmed">
+                    {t('common.none')}
+                  </Text>
+                  <Button size="compact-sm" variant="light" leftSection={<Plus size={14} />} onClick={() => nav('/new')}>
+                    {t('nav.newSale')}
+                  </Button>
+                </Group>
+              ) : (
+                <Table highlightOnHover verticalSpacing={7}>
+                  <Table.Tbody>
+                    {d.recentSales.map((s) => {
+                      const remaining = Math.round((s.total - s.paid) * 100) / 100
+                      return (
+                        <Table.Tr key={s.invoice_id} className="clickable-row" onClick={() => setInvoiceId(s.invoice_id)}>
+                          <Table.Td w={70} className="num" c="dimmed">
+                            #{s.number}
+                          </Table.Td>
+                          <Table.Td fw={500}>{s.patient_name}</Table.Td>
+                          <Table.Td c="dimmed" className="num">
+                            {s.date}
+                          </Table.Td>
+                          <Table.Td className="num" ta="end" fw={600}>
+                            {money(s.total)}
+                          </Table.Td>
+                          <Table.Td ta="end" style={{ whiteSpace: "nowrap" }}>
+                            {remaining > 0 ? (
+                              <Badge size="sm" variant="light" color="red">
+                                {t('invoice.remaining')} {money(remaining)}
+                              </Badge>
+                            ) : (
+                              <Badge size="sm" variant="light" color="teal">
+                                {t('invoice.payFull')}
+                              </Badge>
+                            )}
+                          </Table.Td>
+                        </Table.Tr>
+                      )
+                    })}
+                  </Table.Tbody>
+                </Table>
+              )}
+            </Section>
+          </Stack>
+        </Grid.Col>
 
-        <Panel title={t('dashboard.lowStock')} icon={<IconPackage size={18} />} color="orange">
-          {d.lowStock.length === 0 ? (
-            good
-          ) : (
-            <Table>
-              <Table.Tbody>
-                {d.lowStock.map((p) => (
-                  <Table.Tr key={p.id} className="clickable-row" onClick={() => nav(`/inventory?product=${p.id}`)}>
-                    <Table.Td>{p.name}</Table.Td>
-                    <Table.Td className="num">
-                      <Badge color="orange" variant="light">
-                        {qty(p.stock)} {p.unit} {t('dashboard.left')}
-                      </Badge>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          )}
-        </Panel>
+        {/* Side column: what needs attention + small chart */}
+        <Grid.Col span={{ base: 12, md: 4 }}>
+          <Stack gap="md">
+            <Section
+              title={t('dashboard.needsAttention')}
+              icon={<TriangleAlert size={18} />}
+              action={
+                attention.length > 0 && (
+                  <Badge variant="filled" color="orange">
+                    {attention.length}
+                  </Badge>
+                )
+              }
+            >
+              {attention.length === 0 ? (
+                <OkText>{t('dashboard.allGood')}</OkText>
+              ) : (
+                <Stack gap={0}>
+                  {attention.slice(0, 8).map((a) => (
+                    <UnstyledButton key={a.key} onClick={a.onClick} py={7} px={2} style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+                      <Group wrap="nowrap" gap="sm" justify="space-between">
+                        <Group wrap="nowrap" gap={8} style={{ minWidth: 0 }}>
+                          {a.icon}
+                          <Text size="sm" truncate>
+                            {a.text}
+                          </Text>
+                        </Group>
+                        {a.badge}
+                      </Group>
+                    </UnstyledButton>
+                  ))}
+                  {attention.length > 8 && (
+                    <Text size="xs" c="dimmed" mt={6}>
+                      +{attention.length - 8}
+                    </Text>
+                  )}
+                </Stack>
+              )}
+            </Section>
 
-        <Panel title={t('dashboard.expiring')} icon={<IconAlertTriangle size={18} />} color="red">
-          {d.expiring.length === 0 && d.openedExpiring.length === 0 ? (
-            good
-          ) : (
-            <Table>
-              <Table.Tbody>
-                {d.openedExpiring.map((b) => (
-                  <Table.Tr key={`o${b.id}`} className="clickable-row" onClick={() => nav(`/inventory?product=${b.product_id}`)}>
-                    <Table.Td>
-                      {b.product_name} <Text span size="xs" c="dimmed">({t('inventory.opened')})</Text>
-                    </Table.Td>
-                    <Table.Td className="num">{qty(b.qty_remaining)} {b.unit}</Table.Td>
-                    <Table.Td>
-                      <Badge color={daysUntil(b.open_expiry) < 0 ? 'red' : 'orange'}>
-                        {t('dashboard.useBefore')} {b.open_expiry}
-                      </Badge>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-                {d.expiring.map((b) => (
-                  <Table.Tr key={b.id} className="clickable-row" onClick={() => nav(`/inventory?product=${b.product_id}`)}>
-                    <Table.Td>
-                      {b.product_name} {b.lot_number && <Text span size="xs" c="dimmed">· {b.lot_number}</Text>}
-                    </Table.Td>
-                    <Table.Td className="num">{qty(b.qty_remaining)} {b.unit}</Table.Td>
-                    <Table.Td>
-                      <Badge color={daysUntil(b.expiry_date!) < 0 ? 'red' : daysUntil(b.expiry_date!) < 30 ? 'orange' : 'yellow'}>
-                        {daysUntil(b.expiry_date!) < 0 ? t('inventory.expired') : b.expiry_date}
-                      </Badge>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          )}
-        </Panel>
-      </SimpleGrid>
+            {isAdmin && (
+              <Section
+                title={t('reports.revenue')}
+                icon={<Banknote size={18} />}
+                action={
+                  <SegmentedControl
+                    size="xs"
+                    value={chart}
+                    onChange={(v) => setChart(v as 'month' | 'year')}
+                    data={[
+                      { value: 'month', label: t('reports.thisMonth') },
+                      { value: 'year', label: t('dashboard.twelveMonths') }
+                    ]}
+                  />
+                }
+              >
+                <div style={{ width: '100%', height: 190, direction: 'ltr' }}>
+                  <ResponsiveContainer>
+                    <BarChart data={chartData} margin={{ left: -10, right: 4, top: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="label" fontSize={10} interval="preserveStartEnd" />
+                      <YAxis fontSize={10} width={52} />
+                      <Tooltip formatter={(v: number) => money(v)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
+                      <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </Section>
+            )}
+          </Stack>
+        </Grid.Col>
+      </Grid>
 
-      {isAdmin && d.monthly.length > 0 && (
-        <Panel title={t('dashboard.monthly')} icon={<IconCash size={18} />} color="teal">
-          <div style={{ width: '100%', height: 260, direction: 'ltr' }}>
-            <ResponsiveContainer>
-              <BarChart data={d.monthly}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="month" fontSize={12} />
-                <YAxis fontSize={12} width={70} />
-                <Tooltip formatter={(v: number) => money(v)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
-                <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-      )}
+      <PatientForm opened={newPatient} onClose={() => setNewPatient(false)} onSaved={(id) => nav(`/patients/${id}`)} />
+      <InvoiceDrawer invoiceId={invoiceId} onClose={() => setInvoiceId(null)} />
     </Stack>
   )
 }

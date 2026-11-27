@@ -305,6 +305,12 @@ export interface DashboardData {
   openedExpiring: (Batch & { product_name: string; unit: string; open_expiry: string })[]
   followups: { invoice_id: number; patient_id: number; patient_name: string; phone: string | null; next_followup: string }[]
   monthly: { month: string; revenue: number }[]
+  /** Collected in the same period of last month (1st to today's day-of-month), for the comparison. */
+  lastMonthSamePeriod: number
+  /** Collected per day this month (for the small chart). */
+  daily: { day: string; revenue: number }[]
+  /** Last 5 sales/visits. */
+  recentSales: { invoice_id: number; number: number; date: string; patient_id: number; patient_name: string; total: number; paid: number; receipt_id: number | null }[]
 }
 
 export interface ReportData {
