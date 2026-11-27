@@ -261,7 +261,7 @@ export default function NewInvoice(): JSX.Element {
         {t('invoice.newTitle')}
       </Title>
       <Grid gutter="md">
-        <Grid.Col span={{ base: 12, lg: 8 }}>
+        <Grid.Col span={{ base: 12, md: 8 }}>
           <Stack>
             {/* 1. Patient */}
             <Card withBorder>
@@ -371,7 +371,7 @@ export default function NewInvoice(): JSX.Element {
         </Grid.Col>
 
         {/* Summary + payment, always visible */}
-        <Grid.Col span={{ base: 12, lg: 4 }}>
+        <Grid.Col span={{ base: 12, md: 4 }}>
           <Card withBorder shadow="sm" style={{ position: 'sticky', top: 76 }}>
             <Stack gap="sm">
               <Text fw={700} size="lg">

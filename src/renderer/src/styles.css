@@ -19,3 +19,11 @@ body {
   direction: ltr;
   text-align: center;
 }
+
+/* Responsive: wide tables scroll inside their card instead of stretching the page. */
+.mantine-Card-root {
+  overflow-x: auto;
+}
+.mantine-AppShell-main {
+  min-width: 0;
+}

@@ -80,7 +80,7 @@ export default function Dashboard(): JSX.Element {
         </Button>
       </Group>
 
-      <SimpleGrid cols={{ base: 2, lg: isAdmin ? 4 : 2 }}>
+      <SimpleGrid cols={{ base: 2, md: isAdmin ? 4 : 2 }} spacing="sm">
         {isAdmin && <Stat label={t('dashboard.todayRevenue')} value={money(d.todayRevenue)} icon={<IconCash />} color="teal" sub={`${t('dashboard.todayInvoices')}: ${d.todayInvoices}`} />}
         {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={money(d.monthRevenue)} icon={<IconReceipt />} color="dark" />}
         {isAdmin && <Stat label={t('dashboard.outstanding')} value={money(d.outstanding)} icon={<IconClock />} color="orange" />}
@@ -88,7 +88,7 @@ export default function Dashboard(): JSX.Element {
         <Stat label={t('dashboard.patients')} value={d.patientsCount} icon={<IconUsers />} color="grape" sub={t('dashboard.newThisMonth', { count: d.newPatientsMonth })} />
       </SimpleGrid>
 
-      <SimpleGrid cols={{ base: 1, lg: 2 }}>
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
         <Panel title={t('dashboard.todayAppointments')} icon={<IconCalendar size={18} />}>
           {d.todayAppointments.length === 0 ? (
             <Text size="sm" c="dimmed">{t('dashboard.noAppointments')}</Text>

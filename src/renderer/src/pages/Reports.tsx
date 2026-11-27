@@ -73,7 +73,7 @@ export default function Reports(): JSX.Element {
 
       {d && (
         <>
-          <SimpleGrid cols={{ base: 2, lg: 5 }}>
+          <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
             {[
               [t('reports.revenue'), money(d.totals.revenue)],
               [t('reports.invoiced'), money(d.totals.invoiced)],
@@ -104,7 +104,7 @@ export default function Reports(): JSX.Element {
             )}
           </Box>
 
-          <SimpleGrid cols={{ base: 1, lg: 2 }}>
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
             <Box title={t('reports.topServices')}>
               {d.topServices.length === 0 ? empty : (
                 <Table striped>

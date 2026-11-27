@@ -113,6 +113,14 @@ try {
   await page.reload()
   await page.waitForTimeout(1500)
   await shot('12-dashboard-dark')
+  await page.evaluate(() => localStorage.setItem('cm.color-scheme', 'light'))
+  await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setSize(900, 640) })
+  await page.reload()
+  await page.waitForTimeout(1500)
+  await shot('13-narrow-window')
+  await page.getByRole('link', { name: 'New Visit / Sale' }).click()
+  await page.waitForTimeout(800)
+  await shot('14-narrow-new-sale')
 
   const find = (d) =>
     readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? find(join(d, f)) : [join(d, f)]))
