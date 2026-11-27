@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron'
-import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
 import type { AppStatus, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, Settings } from '@shared/types'
 import { handle, setAllowedOrigin } from './ipc'
@@ -368,6 +368,13 @@ function registerIpc(): void {
     })
   })
   handle<number>('receipts:email', 'user', (id) => sendReceiptEmail(getDb(), id))
+  handle<Parameters<typeof invoices.listReceipts>[1]>('receipts:list', 'user', (p) => invoices.listReceipts(getDb(), p ?? {}))
+  handle('receipts:openFolder', 'user', async () => {
+    const dir = getSettings(getDb()).receiptsDir
+    mkdirSync(dir, { recursive: true })
+    const err = await shell.openPath(dir)
+    if (err) throw new AppError('open_failed', { message: err })
+  })
   handle<number>('receipts:whatsapp', 'user', async (id) => {
     const db = getDb()
     const r = receiptRow(id)

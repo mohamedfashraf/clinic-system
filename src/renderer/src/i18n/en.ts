@@ -45,6 +45,7 @@ const en = {
     patients: 'Patients',
     newSale: 'New Visit / Sale',
     invoices: 'Invoices',
+    receipts: 'Receipts',
     inventory: 'Inventory',
     appointments: 'Appointments',
     reports: 'Reports',
@@ -133,7 +134,7 @@ const en = {
     medicalNotes: 'Medical notes',
     balance: 'Balance',
     lastVisit: 'Last visit',
-    autoFileNo: 'Assigned automatically',
+    autoFileNo: 'Automatic',
     deleteConfirm: 'Delete this patient? This cannot be undone.',
     info: 'Info',
     visits: 'Visits & invoices',
@@ -269,6 +270,13 @@ const en = {
     showService: 'Show on sale screen',
     deleteServiceConfirm: 'Delete "{{name}}"? Past invoices keep it.',
     scan: 'Scan barcode'
+  },
+  receipts: {
+    title: 'Receipts',
+    number: 'No.',
+    paid: 'Paid',
+    openFolder: 'Open receipts folder',
+    searchPlaceholder: 'Search: patient name, phone, receipt or invoice number'
   },
   appointments: {
     title: 'Appointments',

@@ -41,6 +41,7 @@ import Patients from './pages/Patients'
 import PatientProfile from './pages/PatientProfile'
 import NewInvoice from './pages/NewInvoice'
 import Invoices from './pages/Invoices'
+import Receipts from './pages/Receipts'
 import Inventory from './pages/Inventory'
 import Appointments from './pages/Appointments'
 import Reports from './pages/Reports'
@@ -114,6 +115,7 @@ function Gate(): JSX.Element {
         <Route path="/patients/:id" element={<PatientProfile />} />
         <Route path="/new" element={<NewInvoice />} />
         <Route path="/invoices" element={<Invoices />} />
+        <Route path="/receipts" element={<Receipts />} />
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/appointments" element={<Appointments />} />
         {isAdmin && <Route path="/reports" element={<Reports />} />}

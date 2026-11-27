@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Anchor, Badge, Button, Card, Group, Pagination, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { DatePickerInput } from '@mantine/dates'
+import { FolderOpen, Mail, Search } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import type { ReceiptListRow } from '@shared/types'
+import { call, showError } from '../api'
+import { money, parseYmd, short, ymd } from '../format'
+import { useLiveTick } from '../live'
+import { PageHeader } from '../components/common'
+import { ReceiptActions } from '../components/InvoiceDrawer'
+
+const PAGE = 40
+
+/** Every receipt in one place: search, filter by date, view / print / email / WhatsApp. */
+export default function Receipts(): JSX.Element {
+  const { t } = useTranslation()
+  const nav = useNavigate()
+  const tick = useLiveTick()
+  const [q, setQ] = useState('')
+  const [range, setRange] = useState<[string | null, string | null]>([null, null])
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState<{ rows: ReceiptListRow[]; total: number }>({ rows: [], total: 0 })
+
+  useEffect(() => {
+    const h = setTimeout(() => {
+      call<{ rows: ReceiptListRow[]; total: number }>('receipts:list', {
+        q,
+        from: range[0] ?? undefined,
+        to: range[1] ?? undefined,
+        limit: PAGE,
+        offset: (page - 1) * PAGE
+      })
+        .then(setData)
+        .catch(showError)
+    }, 200)
+    return () => clearTimeout(h)
+  }, [q, range, page, tick])
+
+  return (
+    <>
+      <PageHeader title={t('receipts.title')}>
+        <Button variant="default" leftSection={<FolderOpen size={16} />} onClick={() => call('receipts:openFolder').catch(showError)}>
+          {t('receipts.openFolder')}
+        </Button>
+      </PageHeader>
+      <Card withBorder>
+        <Group mb="md" align="flex-end">
+          <TextInput
+            style={{ flex: 1 }}
+            leftSection={<Search size={16} />}
+            placeholder={t('receipts.searchPlaceholder')}
+            value={q}
+            onChange={(e) => {
+              setQ(e.currentTarget.value)
+              setPage(1)
+            }}
+          />
+          <DatePickerInput
+            type="range"
+            w={260}
+            clearable
+            placeholder={`${t('common.from')} – ${t('common.to')}`}
+            valueFormat="YYYY-MM-DD"
+            value={[parseYmd(range[0]), parseYmd(range[1])]}
+            onChange={(v) => {
+              const [a, b] = v as [Date | null, Date | null]
+              setRange([ymd(a), ymd(b)])
+              setPage(1)
+            }}
+          />
+        </Group>
+        <Table highlightOnHover verticalSpacing={8}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th w={90}>{t('receipts.number')}</Table.Th>
+              <Table.Th w={140}>{t('common.date')}</Table.Th>
+              <Table.Th>{t('invoice.patient')}</Table.Th>
+              <Table.Th w={140}>{t('receipts.paid')}</Table.Th>
+              <Table.Th w={90}>{t('common.language')}</Table.Th>
+              <Table.Th w={60} />
+              <Table.Th w={260} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {data.rows.map((r) => (
+              <Table.Tr key={r.id} style={{ opacity: r.invoice_status === 'void' ? 0.5 : 1 }}>
+                <Table.Td fw={600} className="num">
+                  #{r.receipt_no}{' '}
+                  {r.invoice_status === 'void' && (
+                    <Badge size="xs" color="gray">
+                      {t('invoice.voided')}
+                    </Badge>
+                  )}
+                </Table.Td>
+                <Table.Td className="num">{short(r.created_at)}</Table.Td>
+                <Table.Td>
+                  <Anchor size="sm" fw={500} onClick={() => nav(`/patients/${r.patient_id}`)}>
+                    {r.patient_name}
+                  </Anchor>
+                  {r.patient_phone && (
+                    <Text size="xs" c="dimmed" className="ltr">
+                      {r.patient_phone}
+                    </Text>
+                  )}
+                </Table.Td>
+                <Table.Td className="num">
+                  {r.amount != null ? (
+                    <>
+                      <Text size="sm" fw={500} c="teal.7">
+                        {money(r.amount)}
+                      </Text>
+                      {r.method && (
+                        <Text size="xs" c="dimmed">
+                          {t(`invoice.methods.${r.method}`)}
+                        </Text>
+                      )}
+                    </>
+                  ) : (
+                    <Text size="sm" c="dimmed">—</Text>
+                  )}
+                </Table.Td>
+                <Table.Td>
+                  <Badge size="sm" variant="light" color="gray">
+                    {r.lang === 'ar' ? 'العربية' : 'English'}
+                  </Badge>
+                </Table.Td>
+                <Table.Td>
+                  {r.emailed_at ? (
+                    <Tooltip label={`${t('invoice.emailed')} ${short(r.emailed_at)}`}>
+                      <Mail size={16} color="var(--mantine-color-teal-7)" />
+                    </Tooltip>
+                  ) : r.email_error ? (
+                    <Tooltip label={r.email_error} multiline w={300}>
+                      <Mail size={16} color="var(--mantine-color-red-7)" />
+                    </Tooltip>
+                  ) : null}
+                </Table.Td>
+                <Table.Td>
+                  <ReceiptActions receipt={r} />
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+        {data.rows.length === 0 && (
+          <Text c="dimmed" ta="center" py="lg">
+            {t('common.none')}
+          </Text>
+        )}
+        {data.total > PAGE && (
+          <Group justify="center" mt="md">
+            <Pagination total={Math.ceil(data.total / PAGE)} value={page} onChange={setPage} />
+          </Group>
+        )}
+      </Card>
+    </>
+  )
+}

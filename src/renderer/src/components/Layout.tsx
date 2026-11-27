@@ -19,7 +19,7 @@ import {
 } from '@mantine/core'
 import { Spotlight, spotlight } from '@mantine/spotlight'
 import { useMediaQuery } from '@mantine/hooks'
-import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers } from 'lucide-react'
+import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers, Receipt as IconReceiptNav } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow, UpdaterStatus } from '@shared/types'
 import { call, showError } from '../api'
@@ -147,6 +147,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
     { to: '/new', label: t('nav.newSale'), icon: IconPlus },
     { to: '/patients', label: t('nav.patients'), icon: IconUsers },
     { to: '/invoices', label: t('nav.invoices'), icon: IconFileInvoice },
+    { to: '/receipts', label: t('nav.receipts'), icon: IconReceiptNav },
     { to: '/inventory', label: t('nav.inventory'), icon: IconBox },
     { to: '/appointments', label: t('nav.appointments'), icon: IconCalendar },
     ...(isAdmin

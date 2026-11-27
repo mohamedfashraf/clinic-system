@@ -17,7 +17,7 @@ import { generateRecoveryCode, normalizeRecoveryCode, randomKey, unwrapKey, wrap
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import { createPatient, searchPatients } from '../src/main/services/patients'
 import { createProduct, listBatches, listProducts, openBox, receiveStock } from '../src/main/services/inventory'
-import { addPayment, createInvoice, getInvoiceDetail, voidInvoice } from '../src/main/services/invoices'
+import { addPayment, createInvoice, getInvoiceDetail, listReceipts, voidInvoice } from '../src/main/services/invoices'
 import { decryptBackupTo, exportBackup, readBackupHeader } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
 import { defaultSettings } from '../src/main/services/settings'
@@ -174,6 +174,26 @@ describe('inventory & invoices', () => {
     expect(html).toContain('المدفوع الآن')
     expect(html).toContain('200.00') // remaining
     expect(html).toContain('سارة أحمد')
+  })
+})
+
+describe('receipts list', () => {
+  it('lists receipts with numbers, amounts and search', () => {
+    const { db } = freshDb()
+    const pid = createPatient(db, user, { full_name: 'Mona Ali', phone: '01055556666' } as never)
+    const r = createInvoice(db, user, {
+      patientId: pid, items: [{ kind: 'custom', description: 'Consult', qty: 1, unitPrice: 1000 }], discount: 0,
+      payment: { amount: 400, method: 'cash' }, receiptLang: 'ar', emailDoctor: false
+    })
+    const p2 = addPayment(db, user, r.invoiceId, 600, 'card')
+    const ins = db.prepare("INSERT INTO receipts(invoice_id, payment_id, lang, file_path, created_at) VALUES (?,?,'ar','x.pdf','2026-11-27 10:00')")
+    ins.run(r.invoiceId, r.paymentId)
+    ins.run(r.invoiceId, p2)
+    const all = listReceipts(db, {})
+    expect(all.total).toBe(2)
+    expect(all.rows.map((x) => [x.receipt_no, x.amount, x.method])).toEqual([[`${r.number}-2`, 600, 'card'], [String(r.number), 400, 'cash']])
+    expect(listReceipts(db, { q: 'Mona' }).total).toBe(2)
+    expect(listReceipts(db, { q: 'Nobody' }).total).toBe(0)
   })
 })
 

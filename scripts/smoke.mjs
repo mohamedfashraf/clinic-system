@@ -120,6 +120,11 @@ try {
   await page.getByRole('tab', { name: /المنتجات المستخدمة/ }).click()
   await shot('10-products-used')
 
+  step('receipts page')
+  await page.getByRole('link', { name: 'الإيصالات' }).click()
+  await page.waitForSelector('text=#1')
+  await shot('10a-receipts')
+
   step('settings: about & updates')
   await page.getByRole('link', { name: 'الإعدادات' }).click()
   await page.getByRole('tab', { name: 'حول البرنامج والتحديثات' }).click()
