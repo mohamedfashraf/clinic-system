@@ -1,3 +1,4 @@
+import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -33,11 +34,13 @@ export default function Appointments(): JSX.Element {
   const [view, setView] = useState<'day' | 'week'>('day')
   const [rows, setRows] = useState<Appointment[]>([])
   const [form, setForm] = useState<FormState | null>(null)
+  const tick = useLiveTick()
 
   const load = useCallback(() => {
     const to = view === 'day' ? day : addDays(day, 6)
     call<Appointment[]>('appointments:list', { from: day, to }).then(setRows).catch(showError)
-  }, [day, view])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day, view, tick])
   useEffect(load, [load])
 
   const blank = (patientId: number | null = null): FormState => ({ patient_id: patientId, date: day, time: '10:00', duration_min: 30, type: '', notes: '', status: 'scheduled' })

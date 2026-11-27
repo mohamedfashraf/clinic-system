@@ -1,3 +1,4 @@
+import { useLiveTick } from '../live'
 import { OkText } from '../components/OkText'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -54,10 +55,11 @@ export default function Dashboard(): JSX.Element {
   const nav = useNavigate()
   const { isAdmin, settings } = useSession()
   const [d, setD] = useState<DashboardData | null>(null)
+  const tick = useLiveTick()
 
   useEffect(() => {
     call<DashboardData>('reports:dashboard').then(setD).catch(showError)
-  }, [])
+  }, [tick])
 
   if (!d) return <Text>{t('common.loading')}</Text>
   const good = <OkText>{t('dashboard.allGood')}</OkText>

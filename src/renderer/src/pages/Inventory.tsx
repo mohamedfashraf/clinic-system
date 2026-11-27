@@ -1,3 +1,4 @@
+import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -20,11 +21,12 @@ import {
   Text,
   TextInput,
   Textarea,
-  ThemeIcon
+  ThemeIcon,
+  Tooltip
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
-import { Box as IconBox, PackageX as IconBoxOff, Ellipsis as IconDots, Pencil as IconEdit, PackagePlus as IconPackageImport, Plus as IconPlus, Search as IconSearch, SlidersHorizontal as IconAdjustments, Trash2 as IconTrash } from 'lucide-react'
+import { Box as IconBox, PackageX as IconBoxOff, Ellipsis as IconDots, Pencil as IconEdit, PackagePlus as IconPackageImport, Plus as IconPlus, Search as IconSearch, SlidersHorizontal as IconAdjustments, Trash2 as IconTrash, Eye as IconEye, EyeOff as IconEyeOff, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Batch, Product, ProductInput, ProductWithStock, Service, StockMovement } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -179,11 +181,13 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
   const { isAdmin } = useSession()
   const [batches, setBatches] = useState<Batch[]>([])
   const [moves, setMoves] = useState<StockMovement[]>([])
+  const tick = useLiveTick()
   const load = useCallback(() => {
     if (!product) return
     call<Batch[]>('products:batches', product.id).then(setBatches).catch(showError)
     call<StockMovement[]>('products:movements', product.id).then(setMoves).catch(showError)
-  }, [product])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id, tick])
   useEffect(load, [load])
 
   const after = (): void => {
@@ -345,55 +349,129 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
   )
 }
 
+function ServiceModal({ service, onClose }: { service: Partial<Service> | null; onClose: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  const [name, setName] = useState('')
+  const [price, setPrice] = useState<number | string>(0)
+  useEffect(() => {
+    if (service) {
+      setName(service.name ?? '')
+      setPrice(service.price ?? 0)
+    }
+  }, [service])
+  return (
+    <Modal opened={!!service} onClose={onClose} title={service?.id ? t('inventory.editService') : t('inventory.addService')} size="sm">
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault()
+          try {
+            await call('services:save', { ...service, name, price: Number(price) || 0 })
+            showOk(t('common.saved'))
+            onClose()
+          } catch (err) {
+            showError(err)
+          }
+        }}
+      >
+        <Stack>
+          <TextInput label={<L k="inventory.serviceName" />} value={name} onChange={(e) => setName(e.currentTarget.value)} required data-autofocus />
+          <NumberInput label={<L k="inventory.servicePrice" />} value={price} onChange={setPrice} min={0} thousandSeparator="," hideControls />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
+            <Button type="submit" disabled={!name.trim()}>{t('common.save')}</Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
+/** Procedures and their default prices, picked on the sale screen. */
 function ServicesTab(): JSX.Element {
   const { t } = useTranslation()
   const { isAdmin } = useSession()
+  const tick = useLiveTick()
   const [rows, setRows] = useState<Service[]>([])
-  const [name, setName] = useState('')
-  const [price, setPrice] = useState<number | string>(0)
-  const load = (): void => void call<Service[]>('services:list', { includeInactive: true }).then(setRows).catch(showError)
-  useEffect(load, [])
-  const save = async (s: Partial<Service> & { name: string; price: number }): Promise<void> => {
-    try {
-      await call('services:save', s)
-      load()
-    } catch (e) {
-      showError(e)
-    }
+  const [editing, setEditing] = useState<Partial<Service> | null>(null)
+  useEffect(() => {
+    call<Service[]>('services:list', { includeInactive: true }).then(setRows).catch(showError)
+  }, [tick])
+
+  const toggle = (s: Service): void => {
+    call('services:save', { ...s, active: s.active ? 0 : 1 }).catch(showError)
   }
+  const remove = async (s: Service): Promise<void> => {
+    if (!(await confirmAction({ title: t('common.delete'), message: t('inventory.deleteServiceConfirm', { name: s.name }), danger: true }))) return
+    call('services:delete', s.id).catch(showError)
+  }
+
   return (
     <Card withBorder>
-      {isAdmin && (
-        <form onSubmit={(e) => { e.preventDefault(); if (name) void save({ name, price: Number(price) }).then(() => { setName(''); setPrice(0) }) }}>
-          <Group align="flex-end" mb="md">
-            <TextInput label={<L k="inventory.serviceName" />} value={name} onChange={(e) => setName(e.currentTarget.value)} style={{ flex: 1 }} />
-            <NumberInput label={<L k="inventory.servicePrice" />} value={price} onChange={setPrice} min={0} thousandSeparator="," w={180} />
-            <Button type="submit" leftSection={<IconPlus size={16} />} disabled={!name}>{t('inventory.addService')}</Button>
-          </Group>
-        </form>
-      )}
-      <Table striped>
-        <Table.Tbody>
-          {rows.map((s) => (
-            <Table.Tr key={s.id} style={{ opacity: s.active ? 1 : 0.5 }}>
-              <Table.Td>
-                {isAdmin ? <TextInput variant="unstyled" defaultValue={s.name} onBlur={(e) => e.currentTarget.value !== s.name && void save({ ...s, name: e.currentTarget.value })} /> : s.name}
-              </Table.Td>
-              <Table.Td w={200}>
-                {isAdmin ? (
-                  <NumberInput variant="unstyled" defaultValue={s.price} thousandSeparator="," min={0} onBlur={(e) => { const v = Number(e.currentTarget.value.replace(/,/g, '')); if (v !== s.price) void save({ ...s, price: v }) }} />
-                ) : money(s.price)}
-              </Table.Td>
-              {isAdmin && (
-                <Table.Td w={80}>
-                  <Switch checked={!!s.active} onChange={(e) => void save({ ...s, active: e.currentTarget.checked ? 1 : 0 })} />
-                </Table.Td>
-              )}
+      <Group justify="space-between" mb="sm" wrap="nowrap">
+        <Text size="sm" c="dimmed">{t('inventory.servicesHint')}</Text>
+        {isAdmin && (
+          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEditing({ name: '', price: 0 })}>
+            {t('inventory.addService')}
+          </Button>
+        )}
+      </Group>
+      {rows.length === 0 ? (
+        <Stack align="center" py="xl" gap="xs">
+          <IconStethoscope size={34} strokeWidth={1.4} color="var(--mantine-color-dimmed)" />
+          <Text c="dimmed" size="sm">{t('common.none')}</Text>
+          {isAdmin && (
+            <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setEditing({ name: '', price: 0 })}>
+              {t('inventory.addService')}
+            </Button>
+          )}
+        </Stack>
+      ) : (
+        <Table highlightOnHover verticalSpacing={8}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('inventory.serviceName')}</Table.Th>
+              <Table.Th w={160}>{t('inventory.servicePrice')}</Table.Th>
+              <Table.Th w={110}>{t('common.status')}</Table.Th>
+              {isAdmin && <Table.Th w={130} />}
             </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-      {rows.length === 0 && <Text c="dimmed" ta="center" py="md">{t('common.none')}</Text>}
+          </Table.Thead>
+          <Table.Tbody>
+            {rows.map((s) => (
+              <Table.Tr key={s.id} style={{ opacity: s.active ? 1 : 0.55 }}>
+                <Table.Td fw={500}>{s.name}</Table.Td>
+                <Table.Td className="num">{money(s.price)}</Table.Td>
+                <Table.Td>
+                  <Badge size="sm" variant="light" color={s.active ? 'teal' : 'gray'}>
+                    {s.active ? t('inventory.serviceShown') : t('inventory.serviceHidden')}
+                  </Badge>
+                </Table.Td>
+                {isAdmin && (
+                  <Table.Td>
+                    <Group gap={4} justify="flex-end" wrap="nowrap">
+                      <Tooltip label={t('common.edit')}>
+                        <ActionIcon variant="subtle" onClick={() => setEditing(s)}>
+                          <IconEdit size={16} />
+                        </ActionIcon>
+                      </Tooltip>
+                      <Tooltip label={s.active ? t('inventory.hideService') : t('inventory.showService')}>
+                        <ActionIcon variant="subtle" onClick={() => toggle(s)}>
+                          {s.active ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+                        </ActionIcon>
+                      </Tooltip>
+                      <Tooltip label={t('common.delete')}>
+                        <ActionIcon variant="subtle" color="red" onClick={() => void remove(s)}>
+                          <IconTrash size={16} />
+                        </ActionIcon>
+                      </Tooltip>
+                    </Group>
+                  </Table.Td>
+                )}
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+      <ServiceModal service={editing} onClose={() => setEditing(null)} />
     </Card>
   )
 }
@@ -407,12 +485,14 @@ export default function Inventory(): JSX.Element {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
   const [receiving, setReceiving] = useState<ProductWithStock | null>(null)
+  const tick = useLiveTick()
   const selectedId = params.get('product') ? Number(params.get('product')) : null
   const selected = rows.find((r) => r.id === selectedId) ?? null
 
   const load = useCallback(() => {
     call<ProductWithStock[]>('products:list', { includeInactive: isAdmin }).then(setRows).catch(showError)
-  }, [isAdmin])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, tick])
   useEffect(load, [load])
 
   const filtered = rows.filter((r) => !q || `${r.name} ${r.brand ?? ''} ${r.barcode ?? ''}`.toLowerCase().includes(q.toLowerCase()))

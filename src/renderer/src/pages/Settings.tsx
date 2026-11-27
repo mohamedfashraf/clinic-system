@@ -1,7 +1,7 @@
-import { UpdateCheck } from '../components/AppFooter'
+import { AUTHOR, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Alert,
   Badge,
@@ -23,9 +23,11 @@ import {
   Text,
   TextInput,
   Textarea,
-  Title
+  Title,
+  Anchor,
+  ThemeIcon
 } from '@mantine/core'
-import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers } from 'lucide-react'
+import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, Github as IconGithub, Plus as IconPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useMediaQuery } from '@mantine/hooks'
 import type { AuditEntry, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
@@ -508,6 +510,7 @@ function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Ele
   )
 }
 
+/** "About & updates": app identity, version, build date and the update control. */
 function UpdatesTab(): JSX.Element {
   const { t } = useTranslation()
   const { status } = useSession()
@@ -516,19 +519,48 @@ function UpdatesTab(): JSX.Element {
     call<UpdaterStatus>('updater:status').then(setU).catch(() => {})
     return window.api.on('updater:status', (d) => setU(d as UpdaterStatus))
   }, [])
+  const row = (label: string, value: ReactNode): JSX.Element => (
+    <Group justify="space-between" py={8} style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+      <Text size="sm" c="dimmed">{label}</Text>
+      <Text size="sm" fw={500}>{value}</Text>
+    </Group>
+  )
   return (
-    <Stack>
-      <Group>
-        <Text>{t('settings.version')}:</Text>
-        <Badge size="lg" variant="light">v{status?.version}</Badge>
+    <Stack maw={560}>
+      <Group gap="md" wrap="nowrap">
+        <ThemeIcon size={56} radius="md" color="dark">
+          <IconPlus size={30} strokeWidth={3} />
+        </ThemeIcon>
+        <div>
+          <Text fw={700} size="lg">{t('app.name')}</Text>
+          <Text size="sm" c="dimmed">{t('settings.aboutTagline')}</Text>
+        </div>
       </Group>
-      <UpdateCheck />
+
+      <Card withBorder padding="md">
+        {row(t('settings.version'), <span className="ltr">v{status?.version}</span>)}
+        {row(t('app.built'), <span className="ltr">{__BUILD_DATE__}</span>)}
+        {row(
+          t('settings.madeBy'),
+          <Anchor size="sm" onClick={() => call('app:openAuthor').catch(showError)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <IconGithub size={14} /> {AUTHOR}
+          </Anchor>
+        )}
+        <Group justify="space-between" mt="md" wrap="nowrap">
+          <UpdateCheck />
+          <Anchor size="sm" onClick={() => call('app:openReleases').catch(showError)}>
+            {t('settings.allReleases')}
+          </Anchor>
+        </Group>
+      </Card>
+
       {u.state === 'available' && u.notes && (
         <Card withBorder>
           <Text fw={600} mb={4}>{t('settings.whatsNew')}</Text>
           <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{u.notes}</Text>
         </Card>
       )}
+      <Text size="xs" c="dimmed">{t('settings.autoUpdateNote')}</Text>
     </Stack>
   )
 }
@@ -601,7 +633,7 @@ export default function SettingsPage(): JSX.Element {
           <Tabs.Tab value="users" leftSection={<IconUsers size={16} />}>{t('settings.users')}</Tabs.Tab>
           <Tabs.Tab value="backup" leftSection={<IconDatabaseExport size={16} />}>{t('settings.backup')}</Tabs.Tab>
           <Tabs.Tab value="security" leftSection={<IconShieldLock size={16} />}>{t('settings.security')}</Tabs.Tab>
-          <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.updates')}</Tabs.Tab>
+          <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.aboutUpdates')}</Tabs.Tab>
           <Tabs.Tab value="audit" leftSection={<IconHistory size={16} />}>{t('settings.audit')}</Tabs.Tab>
         </Tabs.List>
         <Card withBorder style={{ flex: 1 }}>

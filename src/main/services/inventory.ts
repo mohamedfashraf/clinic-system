@@ -312,6 +312,17 @@ export function openedExpiring(db: DB, withinDays = 7): (Batch & { product_name:
 
 // ---------- Services (procedures catalog) ----------
 
+/** Delete a service from the catalog. Past invoices keep their own copy of the name and price. */
+export function deleteService(db: DB, user: SessionUser, id: number): void {
+  const s = db.prepare('SELECT name FROM services WHERE id = ?').get(id) as { name: string } | undefined
+  assert(s, 'service_not_found')
+  db.transaction(() => {
+    db.prepare('UPDATE invoice_items SET service_id = NULL WHERE service_id = ?').run(id)
+    db.prepare('DELETE FROM services WHERE id = ?').run(id)
+  })()
+  audit(db, user, 'service_deleted', 'service', id, { name: s.name })
+}
+
 export function listServices(db: DB, includeInactive = false): Service[] {
   return db.prepare(`SELECT * FROM services ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY name`).all() as Service[]
 }

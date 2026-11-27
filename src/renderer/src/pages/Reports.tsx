@@ -1,3 +1,4 @@
+import { useLiveTick } from '../live'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Card, Group, SegmentedControl, SimpleGrid, Stack, Table, Text } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
@@ -34,10 +35,11 @@ export default function Reports(): JSX.Element {
   const [preset, setPreset] = useState('month')
   const [range, setRange] = useState<[string, string]>(presets().month)
   const [d, setD] = useState<ReportData | null>(null)
+  const tick = useLiveTick()
 
   useEffect(() => {
     call<ReportData>('reports:get', { from: range[0], to: range[1] }).then(setD).catch(showError)
-  }, [range])
+  }, [range, tick])
 
   const empty = <Text size="sm" c="dimmed">{t('common.none')}</Text>
 
@@ -178,10 +180,6 @@ export default function Reports(): JSX.Element {
               )}
             </Box>
           </SimpleGrid>
-          <Group>
-            <Text size="xs" c="dimmed">{range[0]} → {range[1]}</Text>
-            <Button size="xs" variant="subtle" onClick={() => setRange([...range])}>{t('common.refresh')}</Button>
-          </Group>
         </>
       )}
     </Stack>

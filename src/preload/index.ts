@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 // The renderer only gets this narrow API: invoke a named channel, and listen to update events.
 const CHANNEL = /^[a-z]+:[A-Za-z]+$/
-const EVENTS = ['updater:status']
+const EVENTS = ['updater:status', 'data:changed']
 
 contextBridge.exposeInMainWorld('api', {
   invoke: (channel: string, payload?: unknown) => {

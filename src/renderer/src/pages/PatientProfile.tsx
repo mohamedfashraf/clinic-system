@@ -1,3 +1,4 @@
+import { useLiveTick } from '../live'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
@@ -129,10 +130,12 @@ export default function PatientProfile(): JSX.Element {
   const [p, setP] = useState<Profile | null>(null)
   const [edit, setEdit] = useState(false)
   const [invoiceId, setInvoiceId] = useState<number | null>(null)
+  const tick = useLiveTick()
 
   const load = useCallback(() => {
     call<Profile>('patients:profile', Number(id)).then(setP).catch(showError)
-  }, [id])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, tick])
   useEffect(load, [load])
 
   if (!p) return <Text>{t('common.loading')}</Text>
