@@ -14,7 +14,8 @@
     "test": "vitest run",
     "build:win": "electron-vite build && electron-builder --win --publish never",
     "release": "electron-vite build && electron-builder --win --publish always",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "recover": "node scripts/dev-recover.mjs"
   },
   "dependencies": {
     "better-sqlite3-multiple-ciphers": "^13.2.0",
