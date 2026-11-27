@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
@@ -22,6 +23,7 @@ export default function Invoices(): JSX.Element {
   const [unpaid, setUnpaid] = useState(false)
   const [page, setPage] = useState(1)
   const [data, setData] = useState<{ rows: Invoice[]; total: number }>({ rows: [], total: 0 })
+  const [loaded, setLoaded] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const tick = useLiveTick()
 
@@ -34,7 +36,10 @@ export default function Invoices(): JSX.Element {
       limit: PAGE,
       offset: (page - 1) * PAGE
     })
-      .then(setData)
+      .then((r) => {
+          setData(r)
+          setLoaded(true)
+        })
       .catch(showError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, range, unpaid, page, tick])
@@ -112,7 +117,8 @@ export default function Invoices(): JSX.Element {
             ))}
           </Table.Tbody>
         </Table>
-        {data.rows.length === 0 && (
+        {!loaded && <ListSkeleton />}
+        {loaded && data.rows.length === 0 && (
           <Text c="dimmed" ta="center" py="lg">
             {t('common.none')}
           </Text>

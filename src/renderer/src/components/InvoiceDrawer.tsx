@@ -1,3 +1,4 @@
+import { ListSkeleton, PageLoader } from './Loading'
 import { L } from './FieldLabel'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -71,6 +72,7 @@ export function ReceiptView({ receiptId, fit = 'width', maxHeight }: { receiptId
   return (
     <div ref={box} style={{ background: 'var(--mantine-color-gray-light)', padding: 16, borderRadius: "var(--mantine-radius-sm)", display: 'flex', justifyContent: 'center' }}>
       <div style={{ position: 'relative', width: paper.w * scale, height: pageH * scale, background: '#fff', boxShadow: '0 2px 12px rgba(0,0,0,.18)' }}>
+        {!html && <PageLoader py={Math.max(40, (pageH * scale) / 2 - 20)} />}
         {html && (
           <iframe
             title="receipt"
@@ -273,7 +275,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
   return (
     <Drawer opened={!!invoiceId} onClose={onClose} size="xl" position="right" title={inv ? `${t('invoice.invoice')} #${inv.number}` : ''}>
       {!d || !inv ? (
-        <Text>{t('common.loading')}</Text>
+        <PageLoader />
       ) : (
         <Stack>
           {inv.status === 'void' && (
