@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { UpdaterStatus } from '@shared/types'
 import { call, showError } from '../api'
 import { useSession } from '../session'
+import { OkText } from './OkText'
 
 export const AUTHOR = 'mohamedfashraf'
 
@@ -58,7 +59,7 @@ export function UpdateCheck(): JSX.Element {
         </Button>
       )}
       {u.state === 'downloading' && <Progress value={u.percent} w={120} size="sm" />}
-      {u.state === 'not-available' && <Text size="xs" c="teal">✓ {t('settings.upToDate')}</Text>}
+      {u.state === 'not-available' && <OkText size="xs">{t('settings.upToDate')}</OkText>}
       {u.state === 'dev' && <Text size="xs" c="dimmed">{t('settings.devMode')}</Text>}
       {u.state === 'error' && (
         // Friendly text; the technical reason is available on hover.

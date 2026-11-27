@@ -123,7 +123,10 @@ function GlobalSearch(): JSX.Element {
       query={q}
       onQueryChange={setQ}
       shortcut={['mod + K']}
-      nothingFound={t('common.none')}
+      nothingFound={q.trim() ? t('common.none') : t('nav.searchHint')}
+      // A light dim instead of the default full-screen blur (the blur made the app stutter).
+      overlayProps={{ blur: 0, backgroundOpacity: 0.3 }}
+      transitionProps={{ transition: 'fade', duration: 100 }}
       searchProps={{ leftSection: <IconSearch size={18} />, placeholder: t('nav.searchPlaceholder') }}
       filter={(_query, actions) => actions}
       actions={rows.map((p) => ({
@@ -143,13 +146,15 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
   const [pwOpen, setPwOpen] = useState(false)
   const loc = useLocation()
+  // The page area is its own scroll box, so in Arabic (RTL) its scrollbar sits on the left.
+  const scroller = useRef<HTMLDivElement>(null)
   // Responsive: icon-only sidebar and smaller header on narrow windows.
   const narrow = useMediaQuery("(max-width: 1100px)") ?? false
   const tiny = useMediaQuery("(max-width: 900px)") ?? false
 
   // Every page opens at the top instead of keeping the previous page's scroll position.
   useEffect(() => {
-    window.scrollTo(0, 0)
+    scroller.current?.scrollTo(0, 0)
   }, [loc.pathname])
 
   const lock = useCallback(() => void logout(), [logout])
@@ -173,7 +178,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const clinicName = settings ? (document.documentElement.lang === 'ar' && settings.clinicNameAr) || settings.clinicName : ''
 
   return (
-    <AppShell header={{ height: 52 }} navbar={{ width: narrow ? 60 : 200, breakpoint: 0 }} padding="sm">
+    <AppShell header={{ height: 52 }} navbar={{ width: narrow ? 60 : 200, breakpoint: 0 }} padding={0}>
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flexShrink: 1 }}>
@@ -247,8 +252,10 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <UpdateBanner />
-        {children}
+        <div ref={scroller} className="page-scroll">
+          <UpdateBanner />
+          {children}
+        </div>
       </AppShell.Main>
       <GlobalSearch />
       <ChangePasswordModal opened={pwOpen} onClose={() => setPwOpen(false)} />

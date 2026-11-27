@@ -96,8 +96,8 @@ export default function Reports(): JSX.Element {
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="day" fontSize={11} />
                     <YAxis fontSize={11} width={70} />
-                    <Tooltip formatter={(v: number) => money(v)} />
-                    <Bar isAnimationActive={false} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
+                    <Tooltip formatter={(v: number) => money(v)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
+                    <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

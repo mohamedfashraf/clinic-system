@@ -1,3 +1,4 @@
+import { OkText } from '../components/OkText'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Group, SimpleGrid, Stack, Table, Text, ThemeIcon, Title } from '@mantine/core'
@@ -59,7 +60,7 @@ export default function Dashboard(): JSX.Element {
   }, [])
 
   if (!d) return <Text>{t('common.loading')}</Text>
-  const good = <Text c="teal" size="sm">{t('dashboard.allGood')}</Text>
+  const good = <OkText>{t('dashboard.allGood')}</OkText>
 
   return (
     <Stack>
@@ -208,8 +209,8 @@ export default function Dashboard(): JSX.Element {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="month" fontSize={12} />
                 <YAxis fontSize={12} width={70} />
-                <Tooltip formatter={(v: number) => money(v)} />
-                <Bar isAnimationActive={false} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[4, 4, 0, 0]} />
+                <Tooltip formatter={(v: number) => money(v)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
+                <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

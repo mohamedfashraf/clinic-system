@@ -369,7 +369,7 @@ export default function NewInvoice(): JSX.Element {
 
         {/* Summary + payment, always visible */}
         <Grid.Col span={{ base: 12, md: 4 }}>
-          <Card withBorder shadow="sm" style={{ position: 'sticky', top: 76 }}>
+          <Card withBorder shadow="sm" style={{ position: 'sticky', top: 0 }}>
             <Stack gap="sm">
               <Text fw={700} size="lg">
                 4. {t('invoice.total')}
