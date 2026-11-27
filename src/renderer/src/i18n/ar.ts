@@ -125,7 +125,10 @@ const ar: Messages = {
     recentSales: 'آخر المبيعات',
     needsAttention: 'يحتاج انتباهك',
     viewAll: 'عرض الكل',
-    twelveMonths: '12 شهراً'
+    twelveMonths: '12 شهراً',
+    showIn: 'عرض المبالغ بـ',
+    allCurrencies: 'كل العملات (بالـ {{base}})',
+    onlyCurrency: 'مبيعات {{currency}} فقط'
   },
   patients: {
     title: 'المرضى',
@@ -185,6 +188,9 @@ const ar: Messages = {
     subtotal: 'المجموع',
     discount: 'الخصم',
     discountAmount: 'مبلغ',
+    currency: 'العملة',
+    rate: 'سعر الصرف',
+    rateNeeded: 'أدخل سعر الصرف اليوم',
     total: 'الإجمالي',
     paidNow: 'المدفوع الآن',
     method: 'طريقة الدفع',

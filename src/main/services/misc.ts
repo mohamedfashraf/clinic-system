@@ -122,8 +122,8 @@ export function exportCsv(db: DB, kind: 'patients' | 'inventory' | 'invoices', f
       .prepare(
         `SELECT p.file_no, p.full_name, p.phone, p.alt_phone, p.gender, p.birth_date, p.national_id, p.address, p.how_heard,
            p.allergies, p.medical_notes, p.created_at,
-           COALESCE((SELECT SUM(total) FROM invoices WHERE patient_id = p.id AND status='active'),0) AS total_invoiced,
-           COALESCE((SELECT SUM(pm.amount) FROM payments pm JOIN invoices i ON i.id = pm.invoice_id WHERE i.patient_id = p.id AND i.status='active'),0) AS total_paid
+           COALESCE((SELECT SUM(total * rate) FROM invoices WHERE patient_id = p.id AND status='active'),0) AS total_invoiced,
+           COALESCE((SELECT SUM(pm.amount * i.rate) FROM payments pm JOIN invoices i ON i.id = pm.invoice_id WHERE i.patient_id = p.id AND i.status='active'),0) AS total_paid
          FROM patients p ORDER BY p.id`
       )
       .all() as Record<string, unknown>[]
@@ -139,7 +139,8 @@ export function exportCsv(db: DB, kind: 'patients' | 'inventory' | 'invoices', f
     rows = db
       .prepare(
         `SELECT i.number, i.date, p.full_name AS patient, p.file_no, i.subtotal, i.discount, i.total,
-           COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id),0) AS paid, i.status, i.area_treated, i.notes
+           COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id),0) AS paid, COALESCE(i.currency, '') AS currency, i.rate,
+           i.status, i.area_treated, i.notes
          FROM invoices i JOIN patients p ON p.id = i.patient_id ORDER BY i.number`
       )
       .all() as Record<string, unknown>[]

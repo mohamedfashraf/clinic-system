@@ -1,3 +1,4 @@
+import { CurrencyPicker } from '../components/CurrencyPicker'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -36,17 +37,19 @@ export default function Reports(): JSX.Element {
   const [preset, setPreset] = useState('month')
   const [range, setRange] = useState<[string, string]>(presets().month)
   const [d, setD] = useState<ReportData | null>(null)
+  const [cur, setCur] = useState('ALL')
   const tick = useLiveTick()
 
   useEffect(() => {
-    call<ReportData>('reports:get', { from: range[0], to: range[1] }).then(setD).catch(showError)
-  }, [range, tick])
+    call<ReportData>('reports:get', { from: range[0], to: range[1], currency: cur }).then(setD).catch(showError)
+  }, [range, tick, cur])
 
   const empty = <Text size="sm" c="dimmed">{t('common.none')}</Text>
 
   return (
     <Stack>
       <PageHeader title={t('reports.title')}>
+        {d && <CurrencyPicker currencies={d.currencies} value={cur} onChange={setCur} />}
         <SegmentedControl
           value={preset}
           onChange={(v) => {
@@ -79,9 +82,9 @@ export default function Reports(): JSX.Element {
         <>
           <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
             {[
-              [t('reports.revenue'), money(d.totals.revenue)],
-              [t('reports.invoiced'), money(d.totals.invoiced)],
-              [t('reports.discounts'), money(d.totals.discounts)],
+              [t('reports.revenue'), money(d.totals.revenue, d.shownCurrency)],
+              [t('reports.invoiced'), money(d.totals.invoiced, d.shownCurrency)],
+              [t('reports.discounts'), money(d.totals.discounts, d.shownCurrency)],
               [t('reports.invoices'), String(d.totals.invoices)],
               [t('reports.stockCost'), money(d.totals.stockCost)]
             ].map(([k, v]) => (
@@ -100,7 +103,7 @@ export default function Reports(): JSX.Element {
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="day" fontSize={11} />
                     <YAxis fontSize={11} width={70} />
-                    <Tooltip formatter={(v: number) => money(v)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
+                    <Tooltip formatter={(v: number) => money(v, d.shownCurrency)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
                     <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -117,7 +120,7 @@ export default function Reports(): JSX.Element {
                       <Table.Tr key={s.name}>
                         <Table.Td>{s.name}</Table.Td>
                         <Table.Td className="num">{qty(s.count)}×</Table.Td>
-                        <Table.Td className="num">{money(s.total)}</Table.Td>
+                        <Table.Td className="num">{money(s.total, d.shownCurrency)}</Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>
@@ -132,7 +135,7 @@ export default function Reports(): JSX.Element {
                       <Table.Tr key={s.name}>
                         <Table.Td>{s.name}</Table.Td>
                         <Table.Td className="num">{qty(s.qty)} {s.unit}</Table.Td>
-                        <Table.Td className="num">{money(s.total)}</Table.Td>
+                        <Table.Td className="num">{money(s.total, d.shownCurrency)}</Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>
@@ -146,7 +149,7 @@ export default function Reports(): JSX.Element {
                     {d.byMethod.map((m) => (
                       <Table.Tr key={m.method}>
                         <Table.Td>{t(`invoice.methods.${m.method}`, m.method)}</Table.Td>
-                        <Table.Td className="num">{money(m.total)}</Table.Td>
+                        <Table.Td className="num">{money(m.total, d.shownCurrency)}</Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>

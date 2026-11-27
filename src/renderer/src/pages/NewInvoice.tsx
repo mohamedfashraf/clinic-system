@@ -28,6 +28,7 @@ import {
 import { DateInput } from '@mantine/dates'
 import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus, Search as IconSearch } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { CURRENCIES } from '@shared/types'
 import type {
   CreateInvoiceResult,
   InvoiceItemInput,
@@ -48,6 +49,10 @@ interface Line extends InvoiceItemInput {
   key: number
   unit?: string
   stock?: number
+  /** Catalog price in the main currency; converted when the sale is in another currency. */
+  basePrice?: number
+  /** The price was typed by hand, so changing the currency/rate leaves it alone. */
+  manual?: boolean
 }
 
 let keySeq = 1
@@ -154,17 +159,30 @@ export default function NewInvoice(): JSX.Element {
     if (!paidTouched) setPaid(total)
   }, [total, paidTouched])
 
+  // Sale currency: main currency by default; a foreign currency needs today's rate (1 unit = N main currency).
+  const base = settings?.currency ?? 'EGP'
+  const [currency, setCurrency] = useState(base)
+  const [rate, setRate] = useState<number | string>(1)
+  const foreign = currency !== base
+  const rateNum = foreign ? Number(rate) || 0 : 1
+  const conv = (p: number): number => (foreign && rateNum > 0 ? Math.round((p / rateNum) * 100) / 100 : p)
+  const m = (n: number): string => money(n, currency)
+  useEffect(() => {
+    setLines((ls) => ls.map((l) => (l.basePrice != null && !l.manual ? { ...l, unitPrice: conv(l.basePrice) } : l)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currency, rateNum])
+
   const paidNum = Math.min(Number(paid) || 0, total)
   const remaining = Math.round((total - paidNum) * 100) / 100
 
   const addService = (s: Service): void =>
-    setLines((l) => [...l, { key: keySeq++, kind: 'service', serviceId: s.id, description: s.name, qty: 1, unitPrice: s.price }])
+    setLines((l) => [...l, { key: keySeq++, kind: 'service', serviceId: s.id, description: s.name, qty: 1, unitPrice: conv(s.price), basePrice: s.price }])
 
   const addProduct = (p: ProductWithStock): void =>
     setLines((l) => {
       const existing = l.find((x) => x.kind === 'product' && x.productId === p.id)
       if (existing) return l.map((x) => (x === existing ? { ...x, qty: Number(x.qty) + 1 } : x))
-      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: 1, unitPrice: p.sell_price, unit: p.unit, stock: p.stock }]
+      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: 1, unitPrice: conv(p.sell_price), basePrice: p.sell_price, unit: p.unit, stock: p.stock }]
     })
 
   const addCustom = (): void => setLines((l) => [...l, { key: keySeq++, kind: 'custom', description: '', qty: 1, unitPrice: 0 }])
@@ -201,7 +219,9 @@ export default function NewInvoice(): JSX.Element {
         nextFollowup: followup,
         receiptLang: lang,
         emailDoctor,
-        performedBy
+        performedBy,
+        currency: foreign ? currency : undefined,
+        rate: foreign ? rateNum : undefined
       })
       setResult(r)
       showOk(t('invoice.created', { number: r.number }))
@@ -226,15 +246,15 @@ export default function NewInvoice(): JSX.Element {
           <Group gap="xl">
             <Stack gap={0} align="center">
               <Text size="sm" c="dimmed">{t('invoice.total')}</Text>
-              <Text fw={700} className="num">{money(total)}</Text>
+              <Text fw={700} className="num">{m(total)}</Text>
             </Stack>
             <Stack gap={0} align="center">
               <Text size="sm" c="dimmed">{t('invoice.paidNow')}</Text>
-              <Text fw={700} c="teal" className="num">{money(paidNum)}</Text>
+              <Text fw={700} c="teal" className="num">{m(paidNum)}</Text>
             </Stack>
             <Stack gap={0} align="center">
               <Text size="sm" c="dimmed">{t('invoice.remaining')}</Text>
-              <Text fw={700} c={remaining > 0 ? 'red' : undefined} className="num">{money(remaining)}</Text>
+              <Text fw={700} c={remaining > 0 ? 'red' : undefined} className="num">{m(remaining)}</Text>
             </Stack>
           </Group>
           {result.receipt && (
@@ -306,9 +326,9 @@ export default function NewInvoice(): JSX.Element {
           error={over ? ' ' : undefined}
         />
         <NumberInput w={100} aria-label={t('common.qty')} placeholder={t('common.qty')} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
-        <NumberInput w={130} aria-label={t('invoice.unitPrice')} placeholder={t('invoice.unitPrice')} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: Number(v) || 0 })} min={0} decimalScale={2} thousandSeparator="," />
+        <NumberInput w={130} aria-label={t('invoice.unitPrice')} placeholder={t('invoice.unitPrice')} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: Number(v) || 0, manual: true })} min={0} decimalScale={2} thousandSeparator="," />
         <Text w={120} pt={8} ta="end" className="num" fw={500}>
-          {money((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}
+          {m((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}
         </Text>
         <ActionIcon variant="subtle" color="red" mt={4} onClick={() => remove(l.key)}>
           <IconTrash size={16} />
@@ -324,7 +344,7 @@ export default function NewInvoice(): JSX.Element {
     )
   }
 
-  const canSubmit = !!patientId && lines.length > 0 && lines.every((l) => l.description && Number(l.qty) > 0)
+  const canSubmit = !!patientId && lines.length > 0 && lines.every((l) => l.description && Number(l.qty) > 0) && (!foreign || rateNum > 0)
 
   return (
     <form
@@ -467,12 +487,43 @@ export default function NewInvoice(): JSX.Element {
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Card withBorder shadow="sm" style={{ position: 'sticky', top: 0 }}>
             <Stack gap="sm">
-              <Text fw={700} size="lg">
-                4. {t('invoice.total')}
-              </Text>
+              <Group justify="space-between" wrap="nowrap">
+                <Text fw={700} size="lg">
+                  4. {t('invoice.total')}
+                </Text>
+                <Select
+                  w={100}
+                  size="xs"
+                  aria-label={t('invoice.currency')}
+                  data={[...CURRENCIES]}
+                  value={currency}
+                  allowDeselect={false}
+                  onChange={(v) => {
+                    const c = v ?? base
+                    setCurrency(c)
+                    setRate(c === base ? 1 : (settings?.rates?.[c] ?? ''))
+                  }}
+                  comboboxProps={{ transitionProps: { duration: 0 } }}
+                />
+              </Group>
+              {foreign && (
+                <NumberInput
+                  label={<L k="invoice.rate" />}
+                  value={rate}
+                  onChange={setRate}
+                  min={0}
+                  decimalScale={4}
+                  hideControls
+                  error={rateNum > 0 ? undefined : t('invoice.rateNeeded')}
+                  leftSection={<Text size="xs" c="dimmed" className="ltr">1 {currency} =</Text>}
+                  leftSectionWidth={70}
+                  rightSection={<Text size="xs" c="dimmed">{base}</Text>}
+                  rightSectionWidth={44}
+                />
+              )}
               <Group justify="space-between">
                 <Text>{t('invoice.subtotal')}</Text>
-                <Text className="num">{money(subtotal)}</Text>
+                <Text className="num">{m(subtotal)}</Text>
               </Group>
               <NumberInput
                 label={<L k="invoice.discount" />}
@@ -483,7 +534,7 @@ export default function NewInvoice(): JSX.Element {
                 decimalScale={2}
                 thousandSeparator=","
                 hideControls
-                description={discountPct && disc > 0 ? `= ${money(disc)}` : undefined}
+                description={discountPct && disc > 0 ? `= ${m(disc)}` : undefined}
                 rightSectionWidth={92}
                 rightSection={
                   <SegmentedControl
@@ -503,7 +554,7 @@ export default function NewInvoice(): JSX.Element {
               <Divider />
               <Group justify="space-between">
                 <Text fw={700} size="lg">{t('invoice.total')}</Text>
-                <Text fw={700} size="lg" className="num">{money(total)}</Text>
+                <Text fw={700} size="lg" className="num">{m(total)}</Text>
               </Group>
               <NumberInput
                 label={<L k="invoice.paidNow" />}
@@ -534,7 +585,7 @@ export default function NewInvoice(): JSX.Element {
               <Group justify="space-between">
                 <Text c={remaining > 0 ? 'red' : 'teal'}>{t('invoice.remaining')}</Text>
                 <Badge size="lg" variant="light" color={remaining > 0 ? 'red' : 'teal'} className="num">
-                  {money(remaining)}
+                  {m(remaining)}
                 </Badge>
               </Group>
               <Divider />

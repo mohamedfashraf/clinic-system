@@ -1,3 +1,4 @@
+import { CurrencyPicker } from '../components/CurrencyPicker'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -105,13 +106,15 @@ export default function Dashboard(): JSX.Element {
   const { isAdmin, user, settings } = useSession()
   const tick = useLiveTick()
   const [d, setD] = useState<DashboardData | null>(null)
+  // 'ALL' = every sale converted to the main currency; or one currency only
+  const [cur, setCur] = useState('ALL')
   const [chart, setChart] = useState<'month' | 'year'>('month')
   const [newPatient, setNewPatient] = useState(false)
   const [invoiceId, setInvoiceId] = useState<number | null>(null)
 
   useEffect(() => {
-    call<DashboardData>('reports:dashboard').then(setD).catch(showError)
-  }, [tick])
+    call<DashboardData>('reports:dashboard', { currency: cur }).then(setD).catch(showError)
+  }, [tick, cur])
 
   if (!d) return <PageLoader />
 
@@ -247,12 +250,18 @@ export default function Dashboard(): JSX.Element {
         </Group>
       </Group>
 
+      {isAdmin && (
+        <Group justify="flex-end" mb={-6}>
+          <CurrencyPicker currencies={d.currencies} value={cur} onChange={setCur} />
+        </Group>
+      )}
+
       {/* Stats: one style for all */}
       <SimpleGrid cols={{ base: 2, md: isAdmin ? 4 : 2 }} spacing="sm">
         {isAdmin && (
           <Stat
             label={t('dashboard.todayRevenue')}
-            value={money(d.todayRevenue)}
+            value={money(d.todayRevenue, d.shownCurrency)}
             icon={<Banknote size={20} />}
             extra={
               <Text size="xs" c="dimmed">
@@ -261,11 +270,11 @@ export default function Dashboard(): JSX.Element {
             }
           />
         )}
-        {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={money(d.monthRevenue)} icon={<Receipt size={20} />} extra={deltaBadge} />}
+        {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={money(d.monthRevenue, d.shownCurrency)} icon={<Receipt size={20} />} extra={deltaBadge} />}
         {isAdmin && (
           <Stat
             label={t('dashboard.outstanding')}
-            value={money(d.outstanding)}
+            value={money(d.outstanding, d.shownCurrency)}
             icon={<Clock size={20} />}
             onClick={() => nav('/patients?owing=1')}
             extra={
@@ -378,12 +387,12 @@ export default function Dashboard(): JSX.Element {
                             {s.date}
                           </Table.Td>
                           <Table.Td className="num" ta="end" fw={600}>
-                            {money(s.total)}
+                            {money(s.total, s.currency)}
                           </Table.Td>
                           <Table.Td ta="end" style={{ whiteSpace: "nowrap" }}>
                             {remaining > 0 ? (
                               <Badge size="sm" variant="light" color="red">
-                                {t('invoice.remaining')} {money(remaining)}
+                                {t('invoice.remaining')} {money(remaining, s.currency)}
                               </Badge>
                             ) : (
                               <Badge size="sm" variant="light" color="teal">
@@ -463,7 +472,7 @@ export default function Dashboard(): JSX.Element {
                       <CartesianGrid strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="label" fontSize={10} interval="preserveStartEnd" />
                       <YAxis fontSize={10} width={52} />
-                      <Tooltip formatter={(v: number) => money(v)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
+                      <Tooltip formatter={(v: number) => money(v, d.shownCurrency)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
                       <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>

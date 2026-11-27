@@ -160,6 +160,10 @@ export const MIGRATIONS: string[] = [
   `,
   /* 2: who performed the visit (assistant / doctor), printed on the receipt */ `
   ALTER TABLE invoices ADD COLUMN performed_by TEXT;
+  `,
+  /* 3: sale currency + exchange rate (older sales: NULL currency = main currency, rate 1) */ `
+  ALTER TABLE invoices ADD COLUMN currency TEXT;
+  ALTER TABLE invoices ADD COLUMN rate REAL NOT NULL DEFAULT 1;
   `
 ]
 

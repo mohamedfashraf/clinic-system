@@ -1,6 +1,9 @@
 // Types shared between the Electron main process and the React renderer.
 
 export type Role = 'admin' | 'staff'
+
+/** Currencies a sale can be made in. The clinic's main currency is Settings.currency (usually EGP). */
+export const CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'KWD', 'QAR', 'JOD'] as const
 export type Lang = 'ar' | 'en'
 
 export interface SessionUser {
@@ -163,6 +166,9 @@ export interface CreateInvoiceInput {
   doctorNotes?: string
   nextFollowup?: string | null
   notes?: string
+  /** Sale currency (default: the clinic's main currency) and how much 1 unit is worth in the main currency. */
+  currency?: string
+  rate?: number
   /** Who did the procedure/sale (shown on the receipt). Defaults to the logged-in user. */
   performedBy?: string
   receiptLang: Lang
@@ -185,6 +191,10 @@ export interface Invoice {
   next_followup: string | null
   notes: string | null
   performed_by: string | null
+  /** null = the clinic's main currency (older sales). */
+  currency: string | null
+  /** Value of 1 unit of `currency` in the main currency (1 for the main currency). */
+  rate: number
   status: 'active' | 'void'
   created_by: number | null
   created_by_name?: string | null
@@ -240,6 +250,7 @@ export interface ReceiptListRow extends Receipt {
   patient_phone: string | null
   amount: number | null
   method: PaymentMethod | null
+  currency: string | null
 }
 
 export interface InvoiceDetail {
@@ -309,8 +320,11 @@ export interface DashboardData {
   lastMonthSamePeriod: number
   /** Collected per day this month (for the small chart). */
   daily: { day: string; revenue: number }[]
-  /** Last 5 sales/visits. */
-  recentSales: { invoice_id: number; number: number; date: string; patient_id: number; patient_name: string; total: number; paid: number; receipt_id: number | null }[]
+  /** Last 5 sales/visits (amounts in each sale's own currency). */
+  recentSales: { invoice_id: number; number: number; date: string; patient_id: number; patient_name: string; total: number; paid: number; currency: string | null; receipt_id: number | null }[]
+  /** Currencies that have sales (for the currency dropdown) and the currency the numbers above are in. */
+  currencies: string[]
+  shownCurrency: string
 }
 
 export interface ReportData {
@@ -321,6 +335,8 @@ export interface ReportData {
   referral: { source: string; count: number }[]
   waste: { name: string; unit: string; qty: number }[]
   totals: { revenue: number; invoiced: number; discounts: number; invoices: number; stockCost: number }
+  currencies: string[]
+  shownCurrency: string
 }
 
 export interface AuditEntry {
@@ -366,6 +382,8 @@ export interface Settings {
   /** Printer for receipts ('' = ask every time) and whether to print without the dialog. */
   printer: string
   printSilent: boolean
+  /** Last exchange rate used per currency (1 unit = N main currency), to prefill the sale screen. */
+  rates: Record<string, number>
 }
 
 export interface BackupHeader {

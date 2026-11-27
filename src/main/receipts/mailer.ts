@@ -43,7 +43,7 @@ export async function sendReceiptEmail(db: DB, receiptId: number): Promise<void>
   const detail = getInvoiceDetail(db, r.invoice_id)
   const payment = detail.payments.find((p) => p.id === r.payment_id) ?? null
   const text = receiptSummary({ detail, settings, lang: r.lang, payment, issuedBy: '' })
-  const total = money(detail.invoice.total, settings.currency, r.lang)
+  const total = money(detail.invoice.total, detail.invoice.currency || settings.currency, r.lang)
   const subject =
     r.lang === 'ar'
       ? `إيصال #${detail.invoice.number} - ${detail.patient.full_name} - ${total}`

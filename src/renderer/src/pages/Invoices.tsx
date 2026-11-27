@@ -103,11 +103,11 @@ export default function Invoices(): JSX.Element {
                 </Table.Td>
                 <Table.Td className="num">{i.date}</Table.Td>
                 <Table.Td fw={500}>{i.patient_name}</Table.Td>
-                <Table.Td className="num">{money(i.total)}</Table.Td>
-                <Table.Td className="num">{money(i.paid)}</Table.Td>
+                <Table.Td className="num">{money(i.total, i.currency)}</Table.Td>
+                <Table.Td className="num">{money(i.paid, i.currency)}</Table.Td>
                 <Table.Td>
                   {i.remaining > 0 ? (
-                    <Badge color="red" variant="light" className="num">{money(i.remaining)}</Badge>
+                    <Badge color="red" variant="light" className="num">{money(i.remaining, i.currency)}</Badge>
                   ) : (
                     <Text size="sm" c="dimmed">—</Text>
                   )}

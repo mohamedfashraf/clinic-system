@@ -315,6 +315,11 @@ function registerIpc(): void {
   // Invoices (visits / purchases) + receipts
   handle<CreateInvoiceInput>('invoices:create', 'user', async (p, u): Promise<CreateInvoiceResult> => {
     const r = invoices.createInvoice(getDb(), u, p)
+    // Remember the exchange rate used, to prefill it next time.
+    if (p.currency && p.rate && p.currency !== getSettings(getDb()).currency) {
+      const s = getSettings(getDb())
+      saveSettings(getDb(), { rates: { ...s.rates, [p.currency]: Number(p.rate) } })
+    }
     const rec = await receiptAfterSave(r.invoiceId, p.receiptLang, r.paymentId, p.emailDoctor)
     return { invoiceId: r.invoiceId, number: r.number, ...rec }
   })
@@ -439,8 +444,8 @@ function registerIpc(): void {
   handle<number>('photos:delete', 'admin', (id, u) => misc.deletePhoto(getDb(), u, photosDir(), id))
 
   // Reports
-  handle('reports:dashboard', 'user', (_p, u) => {
-    const d = reports.dashboard(getDb())
+  handle<{ currency?: string } | undefined>('reports:dashboard', 'user', (p, u) => {
+    const d = reports.dashboard(getDb(), u.role === 'admin' ? p?.currency : null)
     if (u.role !== 'admin') {
       d.todayRevenue = 0
       d.monthRevenue = 0
@@ -451,7 +456,7 @@ function registerIpc(): void {
     }
     return d
   })
-  handle<{ from: string; to: string }>('reports:get', 'admin', (p) => reports.report(getDb(), p.from, p.to))
+  handle<{ from: string; to: string; currency?: string }>('reports:get', 'admin', (p) => reports.report(getDb(), p.from, p.to, p.currency))
   handle<{ limit?: number; offset?: number }>('audit:list', 'admin', (p) => listAudit(getDb(), p?.limit, p?.offset))
 
   // CSV export (admin, password re-check)
