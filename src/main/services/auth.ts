@@ -4,6 +4,7 @@ import { generateRecoveryCode, normalizeRecoveryCode, passwordIsStrong, randomKe
 import { migrate, openEncrypted, type DB } from '../db'
 import { AppError, assert } from '../errors'
 import { findKeystoreUser, loadKeystore, saveKeystore, type Keystore } from '../keystore'
+import { createDevEscrow, REQUEST_PREFIX } from '../devkey'
 import { dbPath, keystorePath } from '../paths'
 import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb, setSession } from '../session'
 import { audit } from '../audit'
@@ -62,7 +63,8 @@ export async function setup(input: SetupInput): Promise<{ recoveryCode: string; 
     createdAt: now,
     users: [{ id, username, wrapped: await wrapKey(mk, input.password) }],
     recovery: await wrapKey(mk, recoveryCode),
-    failed: {}
+    failed: {},
+    ...(await createDevEscrow(mk))
   }
   saveKeystore(ks)
   const user: SessionUser = { id, username, displayName: input.displayName.trim() || username, role: 'admin' }
@@ -117,12 +119,20 @@ export async function login(username: string, password: string): Promise<Session
     throw new AppError('account_disabled')
   }
   delete ks.failed[username.toLowerCase()]
+  // Older installs get developer recovery the first time someone logs in.
+  if (!ks.devWrapped || !ks.devEscrow) Object.assign(ks, await createDevEscrow(mk))
   saveKeystore(ks)
   db.prepare('UPDATE users SET last_login = ? WHERE id = ?').run(nowLocal(), row.id)
   const user = toSessionUser(row)
   setSession(db, mk, user)
   audit(db, user, 'login')
   return user
+}
+
+/** The request code the clinic sends to the developer when everything is lost. */
+export function developerRequestCode(): string | null {
+  const ks = loadKeystore()
+  return ks?.devEscrow ? REQUEST_PREFIX + ks.devEscrow : null
 }
 
 export function logout(): void {
@@ -142,7 +152,11 @@ export async function recover(code: string, username: string, newPassword: strin
   const ks = requireKeystore()
   assert(passwordIsStrong(newPassword), 'weak_password')
   checkLockout(ks, '__recovery__')
-  const mk = await unwrapKey(ks.recovery, normalizeRecoveryCode(code ?? ''))
+  const typed = normalizeRecoveryCode(code ?? '')
+  let mk = await unwrapKey(ks.recovery, typed)
+  // Not the clinic's recovery code? It may be a developer code (see devkey.ts).
+  const viaDeveloper = !mk && !!ks.devWrapped
+  if (viaDeveloper) mk = await unwrapKey(ks.devWrapped!, typed)
   if (!mk) {
     recordFailure(ks, '__recovery__')
     throw new AppError('invalid_recovery_code')
@@ -160,10 +174,12 @@ export async function recover(code: string, username: string, newPassword: strin
   ks.users.push({ id: row.id, username: row.username, wrapped: await wrapKey(mk, newPassword) })
   delete ks.failed['__recovery__']
   delete ks.failed[row.username.toLowerCase()]
+  // A developer code works once: replace it with a new one. Also add one if missing.
+  if (viaDeveloper || !ks.devWrapped || !ks.devEscrow) Object.assign(ks, await createDevEscrow(mk))
   saveKeystore(ks)
   const user = toSessionUser({ ...row, active: 1 })
   setSession(db, mk, user)
-  audit(db, user, 'password_recovered', 'user', row.id)
+  audit(db, user, viaDeveloper ? 'password_recovered_by_developer' : 'password_recovered', 'user', row.id)
   return user
 }
 

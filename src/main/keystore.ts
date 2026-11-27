@@ -18,6 +18,9 @@ export interface Keystore {
   createdAt: string
   users: KeystoreUser[]
   recovery: Wrapped
+  /** Developer recovery: master key wrapped with a developer code, and that code encrypted to the developer's public key. */
+  devWrapped?: Wrapped
+  devEscrow?: string
   failed: Record<string, { count: number; until: number }>
 }
 

@@ -229,6 +229,7 @@ function registerIpc(): void {
     return u
   })
   handle('auth:logout', 'public', () => auth.logout())
+  handle('auth:developerRequest', 'public', () => auth.developerRequestCode())
   handle<{ code: string; username: string; password: string }>('auth:recover', 'public', (p) =>
     auth.recover(p.code, p.username, p.password)
   )

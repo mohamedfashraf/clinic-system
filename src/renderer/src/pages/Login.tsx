@@ -1,8 +1,8 @@
 import { PreAuthFooter } from '../components/AppFooter'
 import { L } from '../components/FieldLabel'
 import { useState } from 'react'
-import { Anchor, Button, Card, Center, Group, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
-import { Lock as IconLock, Stethoscope as IconStethoscope } from 'lucide-react'
+import { Anchor, Button, Card, Center, CopyButton, Group, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Copy, Lock as IconLock, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { call, errorText, showOk } from '../api'
 import { useSession } from '../session'
@@ -18,6 +18,8 @@ export default function Login(): JSX.Element {
   const [pw2, setPw2] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Last resort: a request code the clinic sends to the developer (see src/main/devkey.ts).
+  const [devRequest, setDevRequest] = useState<string | null>(null)
 
   const submit = async (): Promise<void> => {
     setBusy(true)
@@ -94,7 +96,38 @@ export default function Login(): JSX.Element {
               <Button type="submit" loading={busy} disabled={password.length < 8 || password !== pw2}>
                 {t('auth.reset')}
               </Button>
-              <Anchor size="sm" ta="center" onClick={() => { setMode('login'); setError(null) }}>
+              {devRequest === null ? (
+                <Anchor
+                  size="xs"
+                  c="dimmed"
+                  ta="center"
+                  onClick={() => call<string | null>('auth:developerRequest').then((r) => setDevRequest(r ?? '')).catch(() => setDevRequest(''))}
+                >
+                  {t('auth.askDeveloper')}
+                </Anchor>
+              ) : (
+                <Card withBorder padding="sm" bg="var(--mantine-color-gray-light)">
+                  <Stack gap={6}>
+                    <Text size="sm" fw={600}>{t('auth.devTitle')}</Text>
+                    <Text size="xs" c="dimmed">{devRequest ? t('auth.devHint') : t('auth.devUnavailable')}</Text>
+                    {devRequest && (
+                      <>
+                        <Text size="xs" className="ltr" style={{ fontFamily: 'Consolas, monospace', wordBreak: 'break-all', maxHeight: 90, overflowY: 'auto' }}>
+                          {devRequest}
+                        </Text>
+                        <CopyButton value={devRequest}>
+                          {({ copied, copy }) => (
+                            <Button size="xs" variant="default" leftSection={<Copy size={14} />} onClick={copy}>
+                              {copied ? t('common.copied') : t('auth.copyRequest')}
+                            </Button>
+                          )}
+                        </CopyButton>
+                      </>
+                    )}
+                  </Stack>
+                </Card>
+              )}
+              <Anchor size="sm" ta="center" onClick={() => { setMode('login'); setError(null); setDevRequest(null) }}>
                 {t('auth.backToLogin')}
               </Anchor>
             </Stack>

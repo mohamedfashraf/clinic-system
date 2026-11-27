@@ -8,6 +8,7 @@ import { migrate, openEncrypted, rekey, type DB } from '../db'
 import { AppError, assert } from '../errors'
 import { loadKeystore, saveKeystore, type Keystore } from '../keystore'
 import { audit } from '../audit'
+import { createDevEscrow } from '../devkey'
 import { nowLocal, stampForFile } from '../util'
 
 /*
@@ -176,7 +177,7 @@ export async function restoreOnFreshInstall(opts: {
   safeUnlink(tmp)
   const db = openEncrypted(opts.dbFile, mk)
   const recoveryCode = generateRecoveryCode()
-  const ks: Keystore = { version: 1, createdAt: nowLocal(), users: [], recovery: await wrapKey(mk, recoveryCode), failed: {} }
+  const ks: Keystore = { version: 1, createdAt: nowLocal(), users: [], recovery: await wrapKey(mk, recoveryCode), failed: {}, ...(await createDevEscrow(mk)) }
   const userId = reconcileUsers(db, ks, { username: opts.username.trim(), displayName: opts.username.trim() })
   ks.users.push({ id: userId, username: opts.username.trim(), wrapped: await wrapKey(mk, opts.password) })
   audit(db, { id: userId, username: opts.username, displayName: opts.username, role: 'admin' }, 'backup_restored_fresh')
