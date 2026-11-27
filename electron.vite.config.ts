@@ -14,6 +14,7 @@ export default defineConfig({
     resolve: { alias: shared }
   },
   renderer: {
+    define: { __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
     resolve: { alias: { ...shared, '@renderer': resolve(__dirname, 'src/renderer/src') } },
     plugins: [react()]
   }

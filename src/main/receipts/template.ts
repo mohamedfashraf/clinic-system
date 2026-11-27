@@ -31,6 +31,8 @@ const L = {
     issuedBy: 'Done by',
     payments: 'Payment History',
     void: 'VOID',
+    statusPaid: 'Paid in full',
+    statusDue: 'Balance due',
     noPayment: 'No payment',
     methods: { cash: 'Cash', card: 'Card', transfer: 'Bank Transfer', wallet: 'Mobile Wallet', other: 'Other' }
   },
@@ -64,6 +66,8 @@ const L = {
     issuedBy: 'تمت بواسطة',
     payments: 'سجل المدفوعات',
     void: 'ملغاة',
+    statusPaid: 'مدفوع بالكامل',
+    statusDue: 'عليه متبقٍ',
     noPayment: 'لا يوجد دفع',
     methods: { cash: 'نقدي', card: 'بطاقة', transfer: 'تحويل بنكي', wallet: 'محفظة إلكترونية', other: 'أخرى' }
   }
@@ -117,7 +121,7 @@ export function receiptHtml(d: ReceiptData): string {
     list
       .map(
         (it, i) => `<tr>
-          <td class="num">${i + 1}</td>
+          <td class="n">${i + 1}</td>
           <td>${esc(it.description)}</td>
           ${withLot ? `<td class="lot">${esc(it.lot_number ?? '—')}</td>` : ''}
           <td class="num">${qtyStr(it.qty)}${it.unit ? ` <span class="unit">${esc(it.unit)}</span>` : ''}</td>
@@ -132,7 +136,7 @@ export function receiptHtml(d: ReceiptData): string {
       ? ''
       : `<h3>${title}</h3>
       <table class="items">
-        <thead><tr><th>#</th><th>${t.item}</th>${withLot ? `<th>${t.lot}</th>` : ''}<th>${t.qty}</th><th>${t.price}</th><th>${t.total}</th></tr></thead>
+        <thead><tr><th class="n">#</th><th>${t.item}</th>${withLot ? `<th>${t.lot}</th>` : ''}<th>${t.qty}</th><th>${t.price}</th><th>${t.total}</th></tr></thead>
         <tbody>${rows(list, withLot)}</tbody>
       </table>`
 
@@ -155,6 +159,13 @@ export function receiptHtml(d: ReceiptData): string {
           .join('')}</tbody></table>`
       : ''
 
+  const status =
+    invoice.status === 'void'
+      ? `<span class="pill void">${t.void}</span>`
+      : invoice.remaining > 0
+        ? `<span class="pill due">${t.statusDue}: ${m(invoice.remaining)}</span>`
+        : `<span class="pill paid">${t.statusPaid}</span>`
+
   return `<!doctype html>
 <html lang="${d.lang}" dir="${dir}">
 <head>
@@ -162,76 +173,92 @@ export function receiptHtml(d: ReceiptData): string {
 <style>
 ${d.fontsCss}
 * { box-sizing: border-box; }
-body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; color: #1f2933; font-size: 11px; margin: 0; }
-.page { padding: 4px 2px; }
-header { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #111111; padding-bottom: 8px; }
-header img { max-height: 56px; max-width: 120px; object-fit: contain; }
-header .clinic { flex: 1; }
-header h1 { margin: 0; font-size: 18px; color: #111111; }
-header .sub { color: #52606d; font-size: 10px; }
-.title { text-align: center; margin: 10px 0 6px; }
-.title h2 { margin: 0; font-size: 16px; letter-spacing: .5px; }
-.void { color: #c92a2a; font-weight: 700; font-size: 14px; border: 2px solid #c92a2a; display: inline-block; padding: 0 10px; margin-top: 4px; }
-.meta { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; background: #f1f5f9; border-radius: 6px; padding: 8px 10px; }
-.meta b { color: #334e68; }
-h3 { font-size: 12px; margin: 12px 0 4px; color: #111111; }
+:root { --ink: #111111; --muted: #6b7280; --line: #e5e7eb; --soft: #f5f5f5; --green: #15803d; --red: #b91c1c; }
+body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; color: var(--ink); font-size: 10.5px; line-height: 1.45; margin: 0; background: #fff; }
+.page { padding: 2px; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand img { max-height: 46px; max-width: 110px; object-fit: contain; }
+.brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+.brand .sub { color: var(--muted); font-size: 9.5px; }
+.doc { text-align: end; white-space: nowrap; }
+.doc .title { font-size: 15px; font-weight: 700; letter-spacing: .3px; }
+.doc .no { font-size: 11px; font-weight: 600; }
+.doc .date { color: var(--muted); font-size: 9.5px; }
+.party { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.party .lbl { color: var(--muted); font-size: 9px; }
+.party .name { font-size: 12.5px; font-weight: 700; }
+.party .sub { color: var(--muted); font-size: 9.5px; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 10px; white-space: nowrap; }
+.pill.paid { color: var(--green); background: #ecfdf3; border: 1px solid #bbf7d0; }
+.pill.due { color: var(--red); background: #fef2f2; border: 1px solid #fecaca; }
+.pill.void { color: #fff; background: var(--red); }
+h3 { font-size: 10px; font-weight: 700; margin: 12px 0 4px; color: var(--muted); letter-spacing: .4px; }
 table { width: 100%; border-collapse: collapse; }
-table.items th { background: #111111; color: #fff; font-weight: 600; padding: 4px 6px; text-align: start; }
-table.items td { padding: 4px 6px; border-bottom: 1px solid #e4e7eb; }
-table.items tr:nth-child(even) td { background: #f8fafc; }
-table.small td { padding: 2px 6px; font-size: 10px; }
+table.items th { background: var(--soft); color: var(--ink); font-weight: 600; font-size: 9.5px; padding: 5px 6px; text-align: start; border-bottom: 1px solid var(--line); }
+table.items td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.items th.n, table.items td.n { width: 18px; color: var(--muted); }
+table.small td { padding: 3px 6px; font-size: 9.5px; }
 .num { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.lot { font-family: Consolas, monospace; font-size: 10px; }
-.unit { color: #7b8794; font-size: 9px; }
-.summary { margin-top: 10px; display: flex; justify-content: flex-end; }
-.summary table { width: 62%; }
-.summary td { padding: 3px 6px; }
-.summary .total td { border-top: 2px solid #1f2933; font-weight: 700; font-size: 12px; }
-.summary .paid td { color: #2b8a3e; font-weight: 700; font-size: 12px; background: #f1f3f5; }
-.summary .due td { color: #c92a2a; font-weight: 700; }
-.extra { margin-top: 10px; line-height: 1.7; }
-footer { margin-top: 16px; border-top: 1px dashed #9aa5b1; padding-top: 6px; color: #52606d; font-size: 10px; display: flex; justify-content: space-between; }
+.lot { font-family: Consolas, monospace; font-size: 9.5px; color: #374151; }
+.unit { color: var(--muted); font-size: 8.5px; }
+.bottom { display: flex; gap: 16px; align-items: flex-start; margin-top: 10px; }
+.notes { flex: 1; line-height: 1.7; font-size: 10px; }
+.notes b { color: var(--muted); font-weight: 600; }
+.sum { width: 56%; }
+.sum td { padding: 3px 8px; }
+.sum .total td { background: var(--ink); color: #fff; font-weight: 700; font-size: 12px; padding: 6px 8px; }
+.sum .paid td { color: var(--green); font-weight: 700; }
+.sum .due td { color: var(--red); font-weight: 700; }
+.sum .muted td { color: var(--muted); font-size: 9.5px; }
+footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9.5px; display: flex; justify-content: space-between; gap: 12px; }
 </style>
 </head>
 <body><div class="page">
-<header>
-  ${s.clinicLogo ? `<img src="${esc(s.clinicLogo)}">` : ''}
-  <div class="clinic">
-    <h1>${esc(clinicName)}</h1>
-    <div class="sub">${esc(s.clinicAddress)}${s.clinicAddress && s.clinicPhone ? ' • ' : ''}${esc(s.clinicPhone)}</div>
+<header class="top">
+  <div class="brand">
+    ${s.clinicLogo ? `<img src="${esc(s.clinicLogo)}">` : ''}
+    <div>
+      <h1>${esc(clinicName)}</h1>
+      <div class="sub">${esc(s.clinicAddress)}${s.clinicAddress && s.clinicPhone ? ' · ' : ''}<bdi>${esc(s.clinicPhone)}</bdi></div>
+    </div>
+  </div>
+  <div class="doc">
+    <div class="title">${receiptTitle(d.lang, isLater)}</div>
+    <div class="no">${t.no}: ${esc(receiptNo)}${isLater ? ` · ${t.invoiceNo}: ${invoice.number}` : ''}</div>
+    <div class="date">${t.date}: <bdi>${esc((d.payment?.at ?? invoice.created_at).slice(0, 16))}</bdi></div>
   </div>
 </header>
-<div class="title">
-  <h2>${receiptTitle(d.lang, isLater)}</h2>
-  ${invoice.status === 'void' ? `<div class="void">${t.void}</div>` : ''}
-</div>
-<div class="meta">
-  <div><b>${t.no}:</b> ${esc(receiptNo)}</div>
-  <div><b>${t.date}:</b> ${esc((d.payment?.at ?? invoice.created_at).slice(0, 16))}</div>
-  <div><b>${t.patient}:</b> ${esc(patient.full_name)}</div>
-  <div><b>${t.fileNo}:</b> ${esc(patient.file_no ?? '—')}</div>
-  ${patient.phone ? `<div><b>${t.phone}:</b> <span dir="ltr">${esc(patient.phone)}</span></div>` : ''}
-  ${isLater ? `<div><b>${t.invoiceNo}:</b> ${invoice.number}</div>` : ''}
+<div class="party">
+  <div>
+    <div class="lbl">${t.patient}</div>
+    <div class="name">${esc(patient.full_name)}</div>
+    <div class="sub">${t.fileNo}: ${esc(patient.file_no ?? '—')}${patient.phone ? ` · ${t.phone}: <bdi dir="ltr">${esc(patient.phone)}</bdi>` : ''}</div>
+  </div>
+  ${status}
 </div>
 ${table(t.services, services, false)}
 ${table(t.products, products, true)}
-<div class="summary"><table>
-  ${sumRow(t.subtotal, m(invoice.subtotal))}
-  ${invoice.discount > 0 ? sumRow(t.discount, '- ' + m(invoice.discount)) : ''}
-  ${sumRow(t.grandTotal, m(invoice.total), 'total')}
-  ${sumRow(`${t.paidNow}${d.payment ? ` (${t.methods[d.payment.method] ?? esc(d.payment.method)})` : ''}`, d.payment ? m(paidNow) : t.noPayment, 'paid')}
-  ${sumRow(t.totalPaid, m(invoice.paid))}
-  ${sumRow(t.remaining, m(invoice.remaining), invoice.remaining > 0 ? 'due' : '')}
-  ${sumRow(t.balance, m(d.detail.patientBalance), d.detail.patientBalance > 0 ? 'due' : '')}
-</table></div>
+<div class="bottom">
+  <div class="notes">${extra}</div>
+  <table class="sum">
+    ${sumRow(t.subtotal, m(invoice.subtotal))}
+    ${invoice.discount > 0 ? sumRow(t.discount, '- ' + m(invoice.discount)) : ''}
+    ${sumRow(t.grandTotal, m(invoice.total), 'total')}
+    ${sumRow(`${t.paidNow}${d.payment ? ` (${t.methods[d.payment.method] ?? esc(d.payment.method)})` : ''}`, d.payment ? m(paidNow) : t.noPayment, 'paid')}
+    ${invoice.paid !== paidNow ? sumRow(t.totalPaid, m(invoice.paid)) : ''}
+    ${sumRow(t.remaining, m(invoice.remaining), invoice.remaining > 0 ? 'due' : '')}
+    ${d.detail.patientBalance !== invoice.remaining ? sumRow(t.balance, m(d.detail.patientBalance), 'muted') : ''}
+  </table>
+</div>
 ${history}
-${extra ? `<div class="extra">${extra}</div>` : ''}
 <footer>
   <span>${t.issuedBy}: <bdi>${esc(d.issuedBy)}</bdi></span>
   <span>${esc(s.receiptFooter)}</span>
 </footer>
 </div></body></html>`
 }
+
 
 /** Short plain-text summary used in the email body and the WhatsApp message. */
 export function receiptSummary(d: Omit<ReceiptData, 'fontsCss'>): string {

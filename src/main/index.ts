@@ -503,9 +503,12 @@ function registerIpc(): void {
 
   // Updates
   handle('updater:status', 'public', () => getUpdaterStatus())
-  handle('updater:check', 'user', () => checkForUpdates())
-  handle('updater:download', 'user', () => downloadUpdate())
-  handle('updater:install', 'user', () => installUpdate())
+  // Updates are available on the first screen too (before setup/login); they never touch patient data.
+  handle('updater:check', 'public', () => checkForUpdates())
+  handle('updater:download', 'public', () => downloadUpdate())
+  handle('updater:install', 'public', () => installUpdate())
+  // Fixed link only (the renderer cannot open arbitrary URLs).
+  handle('app:openAuthor', 'public', () => shell.openExternal('https://github.com/mohamedfashraf'))
 }
 
 app.whenReady().then(() => {

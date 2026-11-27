@@ -1,7 +1,7 @@
 import type { Messages } from './en'
 
 const ar: Messages = {
-  app: { name: 'إدارة العيادة' },
+  app: { name: 'إدارة العيادة', built: 'تاريخ الإصدار' },
   common: {
     save: 'حفظ',
     cancel: 'إلغاء',

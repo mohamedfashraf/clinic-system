@@ -1,5 +1,5 @@
 import { L } from './FieldLabel'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ActionIcon,
@@ -34,24 +34,58 @@ import { useSession } from '../session'
 export const METHODS: PaymentMethod[] = ['cash', 'card', 'transfer', 'wallet', 'other']
 
 /** The receipt rendered inside the app (same template as the PDF), on a paper-like sheet. */
-export function ReceiptView({ receiptId, height = 640 }: { receiptId: number; height?: number }): JSX.Element {
+// Paper sizes at 96 dpi, with the same 0.4in margins used when printing the PDF.
+const PAPER = { A5: { w: 559, h: 794 }, A4: { w: 794, h: 1123 } }
+
+/**
+ * The receipt drawn as a real sheet of paper (same template as the PDF), scaled to fit.
+ * fit="page": the whole page fits the available height (used in the View dialog).
+ * fit="width": fits the width; the page scrolls normally (used after saving a sale).
+ */
+export function ReceiptView({ receiptId, fit = 'width', maxHeight }: { receiptId: number; fit?: 'page' | 'width'; maxHeight?: number }): JSX.Element {
+  const { settings } = useSession()
+  const paper = PAPER[settings?.receiptPaper ?? 'A5']
   const [html, setHtml] = useState<string | null>(null)
+  const [pageH, setPageH] = useState(520)
+  const [boxW, setBoxW] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     setHtml(null)
-    call<string>('receipts:html', receiptId).then(setHtml).catch(showError)
+    call<string>('receipts:html', receiptId)
+      .then((h) => setHtml(h.replace('</head>', '<style>html,body{overflow:hidden}body{padding:38px}</style></head>')))
+      .catch(showError)
   }, [receiptId])
+
+  useEffect(() => {
+    if (!box.current) return
+    const ro = new ResizeObserver((e) => setBoxW(e[0].contentRect.width))
+    ro.observe(box.current)
+    return () => ro.disconnect()
+  }, [])
+
+  const byWidth = boxW ? (boxW - 32) / paper.w : 1
+  const byHeight = maxHeight ? (maxHeight - 32) / pageH : Infinity
+  const scale = Math.max(0.55, Math.min(1.4, byWidth, fit === 'page' ? byHeight : Infinity))
+
   return (
-    <div style={{ background: 'var(--mantine-color-gray-light)', padding: 12, borderRadius: 6, display: 'flex', justifyContent: 'center' }}>
-      {html ? (
-        <iframe
-          title="receipt"
-          srcDoc={html}
-          sandbox=""
-          style={{ width: 560, maxWidth: '100%', height, border: 0, background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,.15)' }}
-        />
-      ) : (
-        <div style={{ height }} />
-      )}
+    <div ref={box} style={{ background: 'var(--mantine-color-gray-light)', padding: 16, borderRadius: 6, display: 'flex', justifyContent: 'center' }}>
+      <div style={{ position: 'relative', width: paper.w * scale, height: pageH * scale, background: '#fff', boxShadow: '0 2px 12px rgba(0,0,0,.18)' }}>
+        {html && (
+          <iframe
+            title="receipt"
+            srcDoc={html}
+            sandbox="allow-same-origin"
+            scrolling="no"
+            onLoad={(e) => {
+              const doc = e.currentTarget.contentDocument
+              // Sheet is as tall as the receipt itself (not a mostly-empty full page), so text stays readable.
+              if (doc) setPageH(Math.max(320, doc.body.scrollHeight))
+            }}
+            style={{ position: 'absolute', top: 0, left: 0, width: paper.w, height: pageH, border: 0, transform: `scale(${scale})`, transformOrigin: 'top left' }}
+          />
+        )}
+      </div>
     </div>
   )
 }
@@ -75,8 +109,8 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
       <Button size="xs" leftSection={<IconEye size={14} />} onClick={() => setViewing(true)}>
         {t('invoice.viewReceipt')}
       </Button>
-      <Modal opened={viewing} onClose={() => setViewing(false)} size={620} title={t('invoice.viewReceipt')} centered>
-        <ReceiptView receiptId={receipt.id} height={Math.min(760, window.innerHeight - 220)} />
+      <Modal opened={viewing} onClose={() => setViewing(false)} size={Math.min(820, window.innerWidth - 60)} title={t('invoice.viewReceipt')} centered>
+        <ReceiptView receiptId={receipt.id} fit="page" maxHeight={window.innerHeight - 190} />
         <Group justify="center" mt="sm" gap="xs">
           <Button size="xs" variant="default" leftSection={<IconFileTypePdf size={14} />} onClick={run('receipts:open')}>
             {t('invoice.openPdf')} / {t('common.print')}

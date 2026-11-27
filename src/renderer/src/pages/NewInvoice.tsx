@@ -210,7 +210,7 @@ export default function NewInvoice(): JSX.Element {
           </Group>
           {result.receipt && (
             <div style={{ width: '100%' }}>
-              <ReceiptView receiptId={result.receipt.id} height={620} />
+              <ReceiptView receiptId={result.receipt.id} fit="width" />
             </div>
           )}
         </Stack>
