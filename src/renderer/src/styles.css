@@ -52,3 +52,9 @@ body {
 .cm-fade { display: inline-block; animation: cm-fade 0.3s ease; }
 @keyframes cm-spin { to { transform: rotate(360deg) } }
 .cm-spin { animation: cm-spin 0.9s linear infinite; }
+
+/* A card that ends with a table: no extra padding under the last row,
+   so the space below the last row matches the space above it. */
+.mantine-Card-root:has(> table:last-child) {
+  padding-bottom: 0;
+}
