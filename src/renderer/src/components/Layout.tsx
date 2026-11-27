@@ -146,6 +146,11 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const narrow = useMediaQuery("(max-width: 1100px)") ?? false
   const tiny = useMediaQuery("(max-width: 900px)") ?? false
 
+  // Every page opens at the top instead of keeping the previous page's scroll position.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [loc.pathname])
+
   const lock = useCallback(() => void logout(), [logout])
   useAutoLock(settings?.autoLockMinutes ?? 15, lock)
 
@@ -220,7 +225,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       <AppShell.Navbar p="xs">
         <AppShell.Section grow>
           {links.map((l) => (
-            <Tooltip key={l.to} label={l.label} position={document.documentElement.dir === "rtl" ? "left" : "right"} disabled={!narrow} withArrow>
+            <Tooltip key={l.to} label={l.label} position={document.documentElement.dir === "rtl" ? "left" : "right"} disabled={!narrow} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
               <NavLink
                 component={RouterLink}
                 to={l.to}

@@ -118,6 +118,8 @@ export function PatientPicker({
       searchValue={search}
       onSearchChange={setSearch}
       nothingFoundMessage={t('common.none')}
+      // No open/close animation: avoids the list flashing in the wrong place when leaving the page.
+      comboboxProps={{ transitionProps: { duration: 0 } }}
       data={rows.map((p) => ({
         value: String(p.id),
         label: `${p.full_name}${p.file_no ? ` (#${p.file_no})` : ''}${p.phone ? ` — ${p.phone}` : ''}`

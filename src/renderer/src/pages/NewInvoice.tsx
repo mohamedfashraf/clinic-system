@@ -272,7 +272,6 @@ export default function NewInvoice(): JSX.Element {
                       setPatientId(id)
                       setPatient(p)
                     }}
-                    autoFocus={!patientId}
                   />
                 </div>
                 <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={() => setNewPatient(true)}>

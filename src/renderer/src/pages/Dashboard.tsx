@@ -209,7 +209,7 @@ export default function Dashboard(): JSX.Element {
                 <XAxis dataKey="month" fontSize={12} />
                 <YAxis fontSize={12} width={70} />
                 <Tooltip formatter={(v: number) => money(v)} />
-                <Bar dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[4, 4, 0, 0]} />
+                <Bar isAnimationActive={false} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
