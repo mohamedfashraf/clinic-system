@@ -6,11 +6,12 @@ Repo: https://github.com/mohamedfashraf/clinic-system (public). Releases feed th
 ## After finishing ANY task: ask about dist and a release
 
 When a task that changes the app is done, tested and committed, **always ask the user** (one question,
-e.g. with AskUserQuestion) whether to:
-1. **Rebuild `dist/`**: the local installer `dist/Clinic-Manager-Setup-<version>.exe`, and/or
-2. **Publish a GitHub release**, which updates the installed apps.
+e.g. with AskUserQuestion) whether to **release it**: rebuild `dist/` AND publish the same version as a
+GitHub release, which updates the installed apps.
 
-Do not do either without the user's yes. If they say yes, follow the steps below.
+**Rule: `dist/` and GitHub Releases always go together.** `dist/` must never contain a version that is not
+also published on GitHub. Never rebuild `dist/` on its own: if the user asks for dist, also tag and publish
+that version (steps 1–6 below). Do not release without the user's yes.
 
 ## Release steps (version bump → dist → GitHub release)
 
