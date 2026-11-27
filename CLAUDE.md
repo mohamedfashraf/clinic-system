@@ -41,16 +41,19 @@ launches Electron (`env -u ELECTRON_RUN_AS_NODE ...`).
    ```bash
    git tag -a v0.1.X -m "Clinic Manager 0.1.X" && git push origin v0.1.X
    ```
-   The workflow creates ONE draft release, builds and uploads the installer, `latest.yml` and `.blockmap`,
-   checks that all three are present, then publishes the release. It takes about 7 minutes.
+   The workflow builds the installer without uploading (`npm run build:win`), then creates the release with
+   `gh release create TAG dist/*.exe dist/*.blockmap dist/latest.yml` in ONE command and checks that
+   latest.yml downloads. (electron-builder's own parallel upload split releases in two, so it is not used.)
+   It takes about 7 minutes.
 6. **Verify the release** once the workflow finishes:
    - there is exactly one release for the tag, and it is not a draft
    - `https://github.com/mohamedfashraf/clinic-system/releases/download/v0.1.X/latest.yml` returns 200
    - installed apps then show "Update available" (on the login screen footer, or after login)
 
 ## Things to know
-- Old releases v0.1.0 and v0.1.1 were each split into two releases with the same tag. That bug is fixed
-  in the workflow. The extra releases hold only a `.blockmap` and can be deleted on GitHub.
+- Old releases v0.1.0, v0.1.1 (published) and v0.1.4 (2 drafts, never published) were split into two releases
+  with the same tag by electron-builder's parallel upload. Fixed: the workflow now uploads with one `gh` command.
+  Never reuse a tag that already has a (draft) release; use the next version.
 - User data lives in `%APPDATA%\Clinic Manager` and is never touched by updates or rebuilds.
 - UI style: black/charcoal (no blue), compact controls, every input has an ⓘ help tooltip (`src/renderer/src/i18n/help.ts`),
   Lucide icons only. All UI text in both `i18n/en.ts` and `i18n/ar.ts`.

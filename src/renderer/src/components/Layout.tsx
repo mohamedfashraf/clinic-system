@@ -1,4 +1,4 @@
-import { AppCredit } from './AppFooter'
+import { AppCredit, UpdateCheck } from './AppFooter'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -61,6 +61,7 @@ export function LangSwitch(): JSX.Element {
   )
 }
 
+/** After login: a slim bar at the top while an update is found, downloading, or ready. */
 function UpdateBanner(): JSX.Element | null {
   const { t } = useTranslation()
   const [s, setS] = useState<UpdaterStatus>({ state: 'idle' })
@@ -72,36 +73,17 @@ function UpdateBanner(): JSX.Element | null {
       setHidden(false)
     })
   }, [])
-  if (hidden) return null
-  if (s.state === 'available')
-    return (
-      <Alert color="blue" withCloseButton onClose={() => setHidden(true)} title={t('settings.updateAvailable', { version: s.version })}>
-        {s.notes && (
-          <Text size="sm" mb="xs" style={{ whiteSpace: 'pre-wrap' }} lineClamp={4}>
-            {s.notes}
-          </Text>
-        )}
-        <Button size="xs" leftSection={<IconDownload size={14} />} onClick={() => call('updater:download').catch(showError)}>
-          {t('settings.download')}
-        </Button>
-      </Alert>
-    )
-  if (s.state === 'downloading')
-    return (
-      <Alert color="blue">
-        <Text size="sm">{t('settings.downloading', { percent: s.percent })}</Text>
-        <Progress value={s.percent} mt={6} />
-      </Alert>
-    )
-  if (s.state === 'downloaded')
-    return (
-      <Alert color="teal" withCloseButton onClose={() => setHidden(true)} title={t('settings.updateReady', { version: s.version })}>
-        <Button size="xs" color="teal" onClick={() => call('updater:install').catch(showError)}>
-          {t('settings.restartInstall')}
-        </Button>
-      </Alert>
-    )
-  return null
+  if (hidden || !['available', 'downloading', 'downloaded'].includes(s.state)) return null
+  return (
+    <Alert color="gray" variant="light" mb="sm" py={8} withCloseButton onClose={() => setHidden(true)}>
+      <Group justify="space-between" wrap="nowrap" gap="sm">
+        <Text size="sm" fw={600}>
+          {s.state === 'downloaded' ? t('settings.updateReady', { version: s.version }) : t('settings.newVersionFound')}
+        </Text>
+        <UpdateCheck />
+      </Group>
+    </Alert>
+  )
 }
 
 function GlobalSearch(): JSX.Element {

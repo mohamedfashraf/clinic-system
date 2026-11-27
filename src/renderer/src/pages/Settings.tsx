@@ -1,3 +1,4 @@
+import { UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState } from 'react'
@@ -521,27 +522,7 @@ function UpdatesTab(): JSX.Element {
         <Text>{t('settings.version')}:</Text>
         <Badge size="lg" variant="light">v{status?.version}</Badge>
       </Group>
-      <Group>
-        <Button leftSection={<IconRefresh size={16} />} loading={u.state === 'checking'} onClick={() => call<UpdaterStatus>('updater:check').then(setU).catch(showError)}>
-          {t('settings.checkUpdates')}
-        </Button>
-        {u.state === 'available' && (
-          <Button color="blue" leftSection={<IconCloudDownload size={16} />} onClick={() => call('updater:download').catch(showError)}>
-            {t('settings.download')} v{u.version}
-          </Button>
-        )}
-        {u.state === 'downloaded' && (
-          <Button color="teal" onClick={() => call('updater:install').catch(showError)}>{t('settings.restartInstall')}</Button>
-        )}
-      </Group>
-      {u.state === 'dev' && <Text c="dimmed" size="sm">{t('settings.devMode')}</Text>}
-      {u.state === 'not-available' && <OkText>{t('settings.upToDate')}</OkText>}
-      {u.state === 'downloading' && <Text size="sm">{t('settings.downloading', { percent: u.percent })}</Text>}
-      {u.state === 'error' && (
-        <Text c="orange.8" size="sm" title={u.message}>
-          {t('settings.updateError')}
-        </Text>
-      )}
+      <UpdateCheck />
       {u.state === 'available' && u.notes && (
         <Card withBorder>
           <Text fw={600} mb={4}>{t('settings.whatsNew')}</Text>

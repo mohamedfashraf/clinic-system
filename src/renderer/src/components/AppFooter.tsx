@@ -27,38 +27,89 @@ export function AppCredit({ compact }: { compact?: boolean }): JSX.Element {
   )
 }
 
-/** Check / download / install updates; works before any account exists. */
+const mb = (bytes: number): string => (bytes / 1048576).toFixed(1)
+
+/**
+ * Check for updates. When an update is found it downloads by itself: the button turns into a
+ * progress bar (MB downloaded / total MB and speed), then into "Restart to update".
+ * Works before any account exists.
+ */
 export function UpdateCheck(): JSX.Element {
   const { t } = useTranslation()
   const [u, setU] = useState<UpdaterStatus>({ state: 'idle' })
+  const [version, setVersion] = useState('')
+
   useEffect(() => {
     call<UpdaterStatus>('updater:status').then(setU).catch(() => {})
     return window.api.on('updater:status', (d) => setU(d as UpdaterStatus))
   }, [])
 
+  // Found an update: remember its version and start downloading right away.
+  useEffect(() => {
+    if (u.state === 'available') {
+      setVersion(u.version)
+      call('updater:download').catch(showError)
+    }
+    if (u.state === 'downloaded') setVersion(u.version)
+  }, [u])
+
+  if (u.state === 'downloading') {
+    const pct = Math.max(0, Math.min(100, u.percent))
+    return (
+      <Box
+        px="sm"
+        py={5}
+        w={300}
+        style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 999, background: 'var(--mantine-color-body)' }}
+      >
+        <Group gap={8} wrap="nowrap">
+          <Download size={15} className="cm-bounce" style={{ flexShrink: 0 }} />
+          <Box style={{ flex: 1, minWidth: 0 }}>
+            <Group justify="space-between" gap={4} wrap="nowrap">
+              <Text size="xs" fw={600} truncate>
+                {t('settings.downloadingVersion', { version: version || '' })}
+              </Text>
+              <Text size="xs" fw={700} className="num">
+                {Math.floor(pct)}%
+              </Text>
+            </Group>
+            <Progress value={pct} size={5} radius="xl" animated striped mt={3} transitionDuration={300} />
+            <Text size="10px" c="dimmed" className="num ltr" mt={2} ta="center">
+              {mb(u.transferred)} / {mb(u.total || 0)} MB{u.bytesPerSecond > 0 ? ` · ${mb(u.bytesPerSecond)} MB/s` : ''}
+            </Text>
+          </Box>
+        </Group>
+      </Box>
+    )
+  }
+
+  if (u.state === 'downloaded') {
+    return (
+      <Button
+        size="xs"
+        radius="xl"
+        color="teal"
+        className="cm-pulse"
+        leftSection={<RotateCcw size={14} />}
+        onClick={() => call('updater:install').catch(showError)}
+      >
+        {t('settings.restartToUpdate', { version })}
+      </Button>
+    )
+  }
+
   return (
     <Group gap="xs" wrap="nowrap">
-      {u.state === 'available' ? (
-        <Button size="xs" leftSection={<Download size={14} />} onClick={() => call('updater:download').catch(showError)}>
-          {t('settings.download')} v{u.version}
-        </Button>
-      ) : u.state === 'downloaded' ? (
-        <Button size="xs" color="teal" leftSection={<RotateCcw size={14} />} onClick={() => call('updater:install').catch(showError)}>
-          {t('settings.restartInstall')}
-        </Button>
-      ) : (
-        <Button
-          size="xs"
-          variant="default"
-          leftSection={<RefreshCw size={14} />}
-          loading={u.state === 'checking'}
-          disabled={u.state === 'downloading'}
-          onClick={() => call<UpdaterStatus>('updater:check').then(setU).catch(showError)}
-        >
-          {t('settings.checkUpdates')}
-        </Button>
-      )}
-      {u.state === 'downloading' && <Progress value={u.percent} w={120} size="sm" />}
+      <Button
+        size="xs"
+        variant="default"
+        radius="xl"
+        leftSection={<RefreshCw size={14} />}
+        loading={u.state === 'checking' || u.state === 'available'}
+        onClick={() => call<UpdaterStatus>('updater:check').then(setU).catch(showError)}
+      >
+        {t('settings.checkUpdates')}
+      </Button>
       {u.state === 'not-available' && <OkText size="xs">{t('settings.upToDate')}</OkText>}
       {u.state === 'dev' && <Text size="xs" c="dimmed">{t('settings.devMode')}</Text>}
       {u.state === 'error' && (
