@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Anchor, Box, Button, Group, Progress, Text, Tooltip } from '@mantine/core'
-import { Github, RefreshCw, Download, RotateCcw } from 'lucide-react'
+import { CircleCheck, Download, Github, RefreshCw, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { UpdaterStatus } from '@shared/types'
 import { call, showError } from '../api'
 import { useSession } from '../session'
-import { OkText } from './OkText'
 
 export const AUTHOR = 'mohamedfashraf'
 
@@ -53,6 +52,15 @@ export function UpdateCheck(): JSX.Element {
     if (u.state === 'downloaded') setVersion(u.version)
   }, [u])
 
+  // "Up to date" shows inside the button for a few seconds, then it goes back to "Check for updates".
+  const [upToDate, setUpToDate] = useState(false)
+  useEffect(() => {
+    if (u.state !== 'not-available') return
+    setUpToDate(true)
+    const h = setTimeout(() => setUpToDate(false), 4000)
+    return () => clearTimeout(h)
+  }, [u])
+
   if (u.state === 'downloading') {
     const pct = Math.max(0, Math.min(100, u.percent))
     return (
@@ -63,7 +71,7 @@ export function UpdateCheck(): JSX.Element {
         style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: "var(--mantine-radius-sm)", background: 'var(--mantine-color-body)' }}
       >
         <Group gap={8} wrap="nowrap">
-          <Download size={15} className="cm-bounce" style={{ flexShrink: 0 }} />
+          <Download size={15} style={{ flexShrink: 0 }} />
           <Box style={{ flex: 1, minWidth: 0 }}>
             <Group justify="space-between" gap={4} wrap="nowrap">
               <Text size="xs" fw={600} truncate>
@@ -98,19 +106,31 @@ export function UpdateCheck(): JSX.Element {
     )
   }
 
+  const checking = u.state === 'checking' || u.state === 'available'
   return (
     <Group gap="xs" wrap="nowrap">
       <Button
         size="xs"
-        variant="default"
-
-        leftSection={<RefreshCw size={14} />}
-        loading={u.state === 'checking' || u.state === 'available'}
-        onClick={() => call<UpdaterStatus>('updater:check').then(setU).catch(showError)}
+        className="cm-upd"
+        variant={upToDate ? 'light' : 'default'}
+        color={upToDate ? 'teal' : undefined}
+        leftSection={
+          upToDate ? (
+            <CircleCheck key="ok" size={14} className="cm-pop" />
+          ) : (
+            <RefreshCw key="check" size={14} className={checking ? 'cm-spin' : undefined} />
+          )
+        }
+        onClick={() => {
+          if (checking) return
+          setUpToDate(false)
+          call<UpdaterStatus>('updater:check').then(setU).catch(showError)
+        }}
       >
-        {t('settings.checkUpdates')}
+        <span key={upToDate ? 'ok' : 'check'} className="cm-fade">
+          {upToDate ? t('settings.upToDate') : t('settings.checkUpdates')}
+        </span>
       </Button>
-      {u.state === 'not-available' && <OkText size="xs">{t('settings.upToDate')}</OkText>}
       {u.state === 'dev' && <Text size="xs" c="dimmed">{t('settings.devMode')}</Text>}
       {u.state === 'error' && (
         // Friendly text; the technical reason is available on hover.
