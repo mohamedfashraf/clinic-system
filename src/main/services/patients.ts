@@ -42,8 +42,8 @@ export function patientBalance(db: DB, patientId: number): number {
 export function searchPatients(
   db: DB,
   q: string,
-  opts: { limit?: number; offset?: number; withBalance?: boolean } = {}
-): { rows: PatientListRow[]; total: number } {
+  opts: { limit?: number; offset?: number; withBalance?: boolean; owingOnly?: boolean } = {}
+): { rows: PatientListRow[]; total: number; totalOwed: number } {
   const raw = (q ?? '').trim()
   const term = `%${raw}%`
   // Phone search ignores spaces, dashes, "+" and the country code: "010 1234-5678", "+20 10…" all match.
@@ -53,7 +53,8 @@ export function searchPatients(
   digits = digits.replace(/^0+/, '')
   const cleanPhone = (col: string): string => `replace(replace(replace(replace(${col}, ' ', ''), '-', ''), '+', ''), '(', '')`
   const phoneMatch = digits.length >= 3 ? ` OR ${cleanPhone('p.phone')} LIKE @d OR ${cleanPhone('p.alt_phone')} LIKE @d` : ''
-  const where = `WHERE p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.national_id LIKE @t${phoneMatch}`
+  const owing = opts.owingOnly ? ` AND (${BALANCE_SQL}) > 0.001` : ''
+  const where = `WHERE (p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.national_id LIKE @t${phoneMatch})${owing}`
   const params = { t: term, d: `%${digits}%` }
   const total = (db.prepare(`SELECT count(*) AS c FROM patients p ${where}`).get(params) as { c: number }).c
   const rows = db
@@ -61,12 +62,15 @@ export function searchPatients(
       `SELECT p.*, ${BALANCE_SQL} AS balance,
         (SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active') AS last_visit
        FROM patients p ${where}
-       ORDER BY COALESCE((SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id), p.created_at) DESC
+       ORDER BY ${opts.owingOnly ? 'balance DESC' : 'COALESCE((SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id), p.created_at) DESC'}
        LIMIT @limit OFFSET @offset`
     )
     .all({ ...params, limit: opts.limit ?? 50, offset: opts.offset ?? 0 }) as PatientListRow[]
   for (const r of rows) r.balance = round2(r.balance)
-  return { rows, total }
+  const totalOwed = opts.owingOnly
+    ? round2((db.prepare(`SELECT COALESCE(SUM(${BALANCE_SQL}), 0) AS s FROM patients p ${where}`).get(params) as { s: number }).s)
+    : 0
+  return { rows, total, totalOwed }
 }
 
 /** The file number the next new patient will get (shown greyed out in the form). */

@@ -29,7 +29,9 @@ export function defaultSettings(): Settings {
       doctorEmail: '',
       autoSend: true
     },
-    lastAutoBackup: null
+    lastAutoBackup: null,
+    printer: '',
+    printSilent: false
   }
 }
 

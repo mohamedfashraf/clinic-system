@@ -113,7 +113,8 @@ const en = {
     noAppointments: 'No appointments today',
     allGood: 'All good',
     left: 'left',
-    useBefore: 'use before'
+    useBefore: 'use before',
+    seeWhoOwes: 'See who owes →'
   },
   patients: {
     title: 'Patients',
@@ -146,7 +147,12 @@ const en = {
     openProfile: 'Patient file',
     whatsapp: 'WhatsApp',
     referral: { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', google: 'Google', friend: 'Friend / family', doctor: 'Doctor referral', other: 'Other' },
-    age: 'Age'
+    age: 'Age',
+    allPatients: 'All patients',
+    owing: 'Owes money',
+    totalOwed: 'Total owed',
+    sendReminder: 'Send payment reminder on WhatsApp',
+    balanceReminder: 'Hello {{name}}, a friendly reminder from {{clinic}}: your remaining balance is {{amount}}. Thank you.'
   },
   invoice: {
     newTitle: 'New visit / sale',
@@ -167,6 +173,7 @@ const en = {
     inStock: 'In stock: {{qty}} {{unit}}',
     subtotal: 'Subtotal',
     discount: 'Discount',
+    discountAmount: 'Amount',
     total: 'Total',
     paidNow: 'Paid now',
     method: 'Payment method',
@@ -342,6 +349,10 @@ const en = {
     receiptLang: 'Default receipt language',
     paper: 'Paper size',
     footer: 'Receipt footer text',
+    printer: 'Receipt printer',
+    printerAsk: 'Ask every time',
+    printerDefault: 'default',
+    printSilent: 'Print without asking (one click)',
     receiptsDir: 'Receipts folder',
     receiptsDirHint: 'Tip: choose a folder inside OneDrive / Google Drive so the doctor can see receipts on the phone.',
     choose: 'Choose…',
@@ -465,6 +476,7 @@ const en = {
     open_failed: 'Could not open the file: {{message}}',
     invalid_date: 'Invalid date/time',
     unsupported_image: 'Only JPG, PNG or WEBP images',
+    print_failed: 'Printing failed: {{message}}',
     image_too_large: 'Image is too large',
     photo_not_found: 'Photo not found',
     file_not_found: 'File not found',

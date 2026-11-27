@@ -25,7 +25,7 @@ import {
   Tooltip
 } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { MessageCircle as IconBrandWhatsapp, Banknote as IconCash, Ellipsis as IconDots, Eye as IconEye, FileDown as IconFileTypePdf, Folder as IconFolder, Mail as IconMail, Save as IconDeviceFloppy, Plus as IconPlus, Ban as IconBan } from 'lucide-react'
+import { MessageCircle as IconBrandWhatsapp, Banknote as IconCash, Ellipsis as IconDots, Eye as IconEye, FileDown as IconFileTypePdf, Folder as IconFolder, Mail as IconMail, Save as IconDeviceFloppy, Plus as IconPlus, Ban as IconBan, Printer as IconPrinter } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { InvoiceDetail, Lang, PaymentMethod, Receipt } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -114,8 +114,11 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
       <Modal opened={viewing} onClose={() => setViewing(false)} size={Math.min(820, window.innerWidth - 60)} title={t('invoice.viewReceipt')} centered>
         <ReceiptView receiptId={receipt.id} fit="page" maxHeight={window.innerHeight - 190} />
         <Group justify="center" mt="sm" gap="xs">
+          <Button size="xs" leftSection={<IconPrinter size={14} />} onClick={run('receipts:print')}>
+            {t('common.print')}
+          </Button>
           <Button size="xs" variant="default" leftSection={<IconFileTypePdf size={14} />} onClick={run('receipts:open')}>
-            {t('invoice.openPdf')} / {t('common.print')}
+            {t('invoice.openPdf')}
           </Button>
           <Button size="xs" variant="default" leftSection={<IconMail size={14} />} onClick={run('receipts:email', t('invoice.emailSent'))}>
             {t('invoice.sendEmail')}
@@ -125,6 +128,11 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
           </Button>
         </Group>
       </Modal>
+      <Tooltip label={t('common.print')}>
+        <ActionIcon variant="default" size="md" onClick={run('receipts:print')}>
+          <IconPrinter size={16} />
+        </ActionIcon>
+      </Tooltip>
       <Tooltip label={t('invoice.openPdf')}>
         <ActionIcon variant="default" size="md" onClick={run('receipts:open')}>
           <IconFileTypePdf size={16} />

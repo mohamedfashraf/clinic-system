@@ -115,7 +115,8 @@ const ar: Messages = {
     noAppointments: 'لا توجد مواعيد اليوم',
     allGood: 'كل شيء جيد',
     left: 'متبقٍ',
-    useBefore: 'استخدم قبل'
+    useBefore: 'استخدم قبل',
+    seeWhoOwes: 'عرض من عليهم مبالغ ←'
   },
   patients: {
     title: 'المرضى',
@@ -148,7 +149,12 @@ const ar: Messages = {
     openProfile: 'ملف المريض',
     whatsapp: 'واتساب',
     referral: { facebook: 'فيسبوك', instagram: 'إنستجرام', tiktok: 'تيك توك', google: 'جوجل', friend: 'صديق / قريب', doctor: 'إحالة طبيب', other: 'أخرى' },
-    age: 'العمر'
+    age: 'العمر',
+    allPatients: 'كل المرضى',
+    owing: 'عليهم مبالغ',
+    totalOwed: 'إجمالي المستحق',
+    sendReminder: 'إرسال تذكير بالدفع على واتساب',
+    balanceReminder: 'مرحباً {{name}}، تذكير ودي من {{clinic}}: المبلغ المتبقي عليك {{amount}}. شكراً لك.'
   },
   invoice: {
     newTitle: 'زيارة / بيع جديد',
@@ -169,6 +175,7 @@ const ar: Messages = {
     inStock: 'بالمخزون: {{qty}} {{unit}}',
     subtotal: 'المجموع',
     discount: 'الخصم',
+    discountAmount: 'مبلغ',
     total: 'الإجمالي',
     paidNow: 'المدفوع الآن',
     method: 'طريقة الدفع',
@@ -344,6 +351,10 @@ const ar: Messages = {
     receiptLang: 'لغة الإيصال الافتراضية',
     paper: 'حجم الورق',
     footer: 'نص أسفل الإيصال',
+    printer: 'طابعة الإيصالات',
+    printerAsk: 'السؤال في كل مرة',
+    printerDefault: 'الافتراضية',
+    printSilent: 'الطباعة مباشرة بدون سؤال (ضغطة واحدة)',
     receiptsDir: 'مجلد الإيصالات',
     receiptsDirHint: 'نصيحة: اختر مجلداً داخل OneDrive أو Google Drive ليتمكن الطبيب من رؤية الإيصالات على هاتفه.',
     choose: 'اختيار…',
@@ -467,6 +478,7 @@ const ar: Messages = {
     open_failed: 'تعذر فتح الملف: {{message}}',
     invalid_date: 'تاريخ/وقت غير صحيح',
     unsupported_image: 'صور JPG أو PNG أو WEBP فقط',
+    print_failed: 'فشلت الطباعة: {{message}}',
     image_too_large: 'الصورة كبيرة جداً',
     photo_not_found: 'الصورة غير موجودة',
     file_not_found: 'الملف غير موجود',
