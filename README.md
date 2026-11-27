@@ -1,0 +1,46 @@
+# Clinic Manager
+
+A Windows desktop app for a plastic surgery clinic: patients, visits/purchases, product
+inventory (with lots, expiry and "open a new box"), PDF receipts in Arabic or English,
+appointments, before/after photos and reports. Everything is stored **encrypted on the clinic PC**.
+
+## Features
+- **Login** with username/password, Doctor (admin) and Staff roles, lockout after 5 wrong tries, auto-lock when idle.
+- **Forgot password**: a recovery code is shown once at setup (print it!). It resets the password offline.
+- **Encrypted database** (SQLCipher, AES-256). Photos are encrypted too.
+- **Inventory by box**: receive boxes with lot and expiry, open a box, and sales use the opened box first
+  (then auto-open the nearest-expiry box). Each patient's record shows which lot was used.
+- **Receipts**: on every sale or payment a PDF receipt (Arabic or English) with the products used,
+  paid now, remaining and patient balance. View it in the app, open/print it, email it to the doctor
+  automatically (Gmail app password), or send it on WhatsApp.
+- **Export / import** the whole database as an encrypted `.clinicbak` file protected by a **separate export password**.
+- **Automatic daily backups**, plus backups before every update and import.
+- **Auto-update** from GitHub Releases.
+- Arabic (RTL) / English, dark mode, Ctrl+K patient search, USB barcode scanner support.
+
+## Development
+```bash
+npm install
+npm run dev          # run the app with hot reload
+npm test             # unit tests
+npm run typecheck
+npm run build && npm run smoke   # end-to-end test of the real app (writes to .smoke-data)
+```
+> Running from VS Code's terminal? It sets `ELECTRON_RUN_AS_NODE=1`, which stops Electron from
+> opening a window. Run `npm run dev` from a normal terminal, or unset that variable first.
+
+## Releasing an update
+1. Bump `"version"` in `package.json` (e.g. `0.2.0`).
+2. Commit, then `git tag v0.2.0 && git push --follow-tags`.
+3. GitHub Actions (`.github/workflows/release.yml`) builds `Clinic-Manager-Setup-0.2.0.exe` and publishes the release.
+4. Installed apps see "Version 0.2.0 is available" and update with one click (a database backup is taken first).
+
+Build the installer locally with `npm run build:win` (output in `dist/`).
+
+The installer is not code-signed, so on first install Windows SmartScreen shows
+"Unknown publisher". Click **More info → Run anyway**.
+
+## Where the data lives
+`%APPDATA%\Clinic Manager\` holds `clinic.db` (encrypted), `keystore.json` (encrypted keys only), `photos\` and `backups\`.
+Receipts go to `Documents\Clinic Manager\Receipts` by default (changeable in Settings, e.g. to a OneDrive folder).
+Uninstalling or updating never deletes this data.

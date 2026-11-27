@@ -1,0 +1,110 @@
+import { BrowserWindow } from 'electron'
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { randomUUID } from 'crypto'
+import type { Lang, Receipt, SessionUser } from '@shared/types'
+import type { DB } from '../db'
+import { assert } from '../errors'
+import { resourcePath } from '../paths'
+import { nowLocal, safeFileName } from '../util'
+import { getInvoiceDetail } from '../services/invoices'
+import { getSettings } from '../services/settings'
+import { receiptHtml } from './template'
+
+let fontsCss: string | null = null
+function getFontsCss(): string {
+  if (fontsCss) return fontsCss
+  const face = (file: string, weight: number, range: string): string => {
+    try {
+      const b64 = readFileSync(resourcePath('fonts', file)).toString('base64')
+      return `@font-face{font-family:'Cairo';font-weight:${weight};src:url(data:font/woff2;base64,${b64}) format('woff2');unicode-range:${range};}`
+    } catch {
+      return ''
+    }
+  }
+  const ar = 'U+0600-06FF,U+0750-077F,U+0870-089F,U+08A0-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFF'
+  const la = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
+  fontsCss = [
+    face('cairo-arabic-400-normal.woff2', 400, ar),
+    face('cairo-arabic-700-normal.woff2', 700, ar),
+    face('cairo-latin-400-normal.woff2', 400, la),
+    face('cairo-latin-700-normal.woff2', 700, la)
+  ].join('\n')
+  return fontsCss
+}
+
+async function withHiddenWindow<T>(html: string, fn: (win: BrowserWindow) => Promise<T>): Promise<T> {
+  const tmp = join(tmpdir(), `cm-${randomUUID()}.html`)
+  writeFileSync(tmp, html, 'utf8')
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
+  try {
+    await win.loadFile(tmp)
+    await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)')
+    return await fn(win)
+  } finally {
+    win.destroy()
+    try {
+      unlinkSync(tmp)
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/** Render HTML to a PDF buffer in a hidden, sandboxed window. */
+export function htmlToPdf(html: string, pageSize: 'A4' | 'A5' = 'A5'): Promise<Buffer> {
+  return withHiddenWindow(html, (win) =>
+    win.webContents.printToPDF({ pageSize, printBackground: true, margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 } })
+  )
+}
+
+/** Show the system print dialog for an HTML page (used for the recovery code, so it is never saved to disk as a file). */
+export function printHtml(html: string): Promise<void> {
+  return withHiddenWindow(
+    html,
+    (win) => new Promise<void>((resolve) => win.webContents.print({ printBackground: true }, () => resolve()))
+  )
+}
+
+export function fontsCssForPrint(): string {
+  return getFontsCss()
+}
+
+/**
+ * Create the PDF receipt for an invoice, in Arabic or English.
+ * paymentId: which payment the receipt is for (undefined = first payment of the invoice).
+ */
+export async function generateReceipt(
+  db: DB,
+  user: SessionUser,
+  invoiceId: number,
+  lang: Lang,
+  paymentId?: number | null
+): Promise<Receipt> {
+  const detail = getInvoiceDetail(db, invoiceId)
+  const settings = getSettings(db)
+  const payment =
+    paymentId === undefined || paymentId === null
+      ? (detail.payments[0] ?? null)
+      : (detail.payments.find((p) => p.id === paymentId) ?? null)
+  if (paymentId) assert(payment, 'payment_not_found')
+
+  const html = receiptHtml({ detail, settings, lang, payment, issuedBy: user.displayName, fontsCss: getFontsCss() })
+  const pdf = await htmlToPdf(html, settings.receiptPaper)
+
+  const date = detail.invoice.date
+  const dir = join(settings.receiptsDir, date.slice(0, 4), date.slice(5, 7))
+  mkdirSync(dir, { recursive: true })
+  const payIdx = payment ? detail.payments.findIndex((p) => p.id === payment.id) : -1
+  const suffix = payIdx > 0 ? `-p${payIdx + 1}` : ''
+  const file = join(dir, `receipt-${detail.invoice.number}${suffix}-${safeFileName(detail.patient.full_name)}-${lang}.pdf`)
+  writeFileSync(file, pdf)
+
+  const id = Number(
+    db
+      .prepare('INSERT INTO receipts(invoice_id, payment_id, lang, file_path, created_at) VALUES (?,?,?,?,?)')
+      .run(invoiceId, payment?.id ?? null, lang, file, nowLocal()).lastInsertRowid
+  )
+  return db.prepare('SELECT * FROM receipts WHERE id = ?').get(id) as Receipt
+}

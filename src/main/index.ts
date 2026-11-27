@@ -1,0 +1,473 @@
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
+import { copyFileSync, existsSync, readFileSync, statSync } from 'fs'
+import { extname, join } from 'path'
+import type { AppStatus, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, Settings } from '@shared/types'
+import { handle, setAllowedOrigin } from './ipc'
+import { AppError, assert } from './errors'
+import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb } from './session'
+import { dbPath, keystorePath, photosDir } from './paths'
+import { loadKeystore, saveKeystore } from './keystore'
+import { openEncrypted } from './db'
+import { listAudit } from './audit'
+import * as auth from './services/auth'
+import * as patients from './services/patients'
+import * as inv from './services/inventory'
+import * as invoices from './services/invoices'
+import * as reports from './services/reports'
+import * as misc from './services/misc'
+import * as backup from './services/backup'
+import { getPublicSettings, getSettings, saveSettings } from './services/settings'
+import { fontsCssForPrint, generateReceipt, printHtml } from './receipts/pdf'
+import { pendingEmailCount, processEmailQueue, queueReceiptEmail, sendReceiptEmail } from './receipts/mailer'
+import { receiptHtml, receiptSummary } from './receipts/template'
+import { checkForUpdates, downloadUpdate, getUpdaterStatus, initUpdater, installUpdate } from './updater'
+import { nowLocal } from './util'
+
+const isDev = !app.isPackaged && !!process.env['ELECTRON_RENDERER_URL']
+let mainWindow: BrowserWindow | null = null
+
+// For automated tests / trying things out: keep all data in a separate folder.
+if (process.env['CLINIC_DATA_DIR']) {
+  app.setPath('userData', process.env['CLINIC_DATA_DIR'])
+  app.setPath('documents', join(process.env['CLINIC_DATA_DIR'], 'documents'))
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+}
+
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  }
+})
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 1024,
+    minHeight: 680,
+    show: false,
+    title: 'Clinic Manager',
+    autoHideMenuBar: true,
+    backgroundColor: '#f8f9fa',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  })
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.maximize()
+    mainWindow?.show()
+  })
+  // No pop-ups or navigation away from the app.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (!isAllowedUrl(url)) e.preventDefault()
+  })
+  mainWindow.on('closed', () => (mainWindow = null))
+
+  if (isDev) mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']!)
+  else mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+function isAllowedUrl(url: string): boolean {
+  if (isDev) return url.startsWith(process.env['ELECTRON_RENDERER_URL']!)
+  return url.startsWith('file://')
+}
+
+// ---------- helpers ----------
+
+function parentWin(): BrowserWindow | undefined {
+  return mainWindow ?? undefined
+}
+
+function withoutCosts<T extends { cost_price?: number; cost?: number }>(rows: T[]): T[] {
+  if (currentUser()?.role === 'admin') return rows
+  return rows.map((r) => ({ ...r, cost_price: 0, cost: 0 }))
+}
+
+function whatsappNumber(raw: string): string {
+  let d = (raw ?? '').replace(/\D/g, '')
+  if (d.startsWith('00')) d = d.slice(2)
+  else if (d.startsWith('0')) d = (getSettings(getDb()).countryCode || '20') + d.slice(1)
+  return d
+}
+
+async function openWhatsapp(phone: string, text: string): Promise<void> {
+  const n = whatsappNumber(phone)
+  assert(n.length >= 8, 'invalid_phone')
+  try {
+    await shell.openExternal(`whatsapp://send?phone=${n}&text=${encodeURIComponent(text)}`)
+  } catch {
+    await shell.openExternal(`https://wa.me/${n}?text=${encodeURIComponent(text)}`)
+  }
+}
+
+function backupDir(): string {
+  return getSettings(getDb()).backupDir
+}
+
+function dailyBackupIfDue(): void {
+  if (!hasOpenDb()) return
+  const db = getDb()
+  const s = getSettings(db)
+  const last = s.lastAutoBackup ? new Date(s.lastAutoBackup.replace(' ', 'T')).getTime() : 0
+  if (Date.now() - last < 20 * 60 * 60 * 1000) return
+  try {
+    backup.snapshot(db, s.backupDir, 'daily', keystorePath())
+    backup.pruneBackups(s.backupDir)
+    saveSettings(db, { lastAutoBackup: nowLocal() })
+  } catch (e) {
+    console.error('daily backup failed', e)
+  }
+}
+
+async function receiptAfterSave(
+  invoiceId: number,
+  lang: Lang,
+  paymentId: number | null | undefined,
+  emailDoctor: boolean
+): Promise<{ receipt: CreateInvoiceResult['receipt']; receiptError?: string }> {
+  const db = getDb()
+  try {
+    const receipt = await generateReceipt(db, currentUser()!, invoiceId, lang, paymentId)
+    if (emailDoctor && getSettings(db).email.enabled) {
+      queueReceiptEmail(db, receipt.id)
+      void processEmailQueue(db)
+    }
+    return { receipt }
+  } catch (e) {
+    console.error('receipt failed', e)
+    return { receipt: null, receiptError: e instanceof AppError ? e.code : String((e as Error).message) }
+  }
+}
+
+function receiptRow(id: number): { file_path: string; invoice_id: number; lang: Lang; payment_id: number | null } {
+  const r = getDb().prepare('SELECT * FROM receipts WHERE id = ?').get(id) as
+    | { file_path: string; invoice_id: number; lang: Lang; payment_id: number | null }
+    | undefined
+  assert(r, 'receipt_not_found')
+  return r
+}
+
+// ---------- IPC ----------
+
+function registerIpc(): void {
+  // App / session
+  handle('app:status', 'public', (): AppStatus => ({ isSetup: auth.isSetup(), user: currentUser(), version: app.getVersion() }))
+
+  handle<auth.SetupInput>('auth:setup', 'public', (p) => auth.setup(p))
+  handle<{ username: string; password: string }>('auth:login', 'public', async (p) => {
+    const u = await auth.login(p.username, p.password)
+    dailyBackupIfDue()
+    void processEmailQueue(getDb())
+    return u
+  })
+  handle('auth:logout', 'public', () => auth.logout())
+  handle<{ code: string; username: string; password: string }>('auth:recover', 'public', (p) =>
+    auth.recover(p.code, p.username, p.password)
+  )
+  handle<{ oldPassword: string; newPassword: string }>('auth:changePassword', 'user', (p) =>
+    auth.changeOwnPassword(p.oldPassword, p.newPassword)
+  )
+  handle<{ password: string }>('auth:regenerateRecovery', 'admin', (p) => auth.regenerateRecoveryCode(p.password))
+  handle<{ code: string; clinic: string; title: string; note: string }>('auth:printRecovery', 'user', (p) =>
+    printHtml(`<!doctype html><html><head><meta charset="utf-8"><style>${fontsCssForPrint()}
+      body{font-family:Cairo,sans-serif;text-align:center;padding:40px}
+      .code{font-family:Consolas,monospace;font-size:26px;letter-spacing:2px;border:2px dashed #333;padding:18px;margin:24px auto;display:inline-block}
+      </style></head><body><h2>${p.clinic.replace(/</g, '')}</h2><h3>${p.title.replace(/</g, '')}</h3>
+      <div class="code">${p.code.replace(/[^A-Z0-9-]/g, '')}</div><p>${p.note.replace(/</g, '')}</p>
+      <p>${new Date().toLocaleString()}</p></body></html>`)
+  )
+
+  // Users (admin)
+  handle('users:list', 'admin', () => auth.listUsers())
+  handle<auth.UserInput>('users:create', 'admin', (p) => auth.createUser(p))
+  handle<{ id: number; displayName?: string; role?: 'admin' | 'staff'; active?: boolean }>('users:update', 'admin', (p) =>
+    auth.updateUser(p.id, p)
+  )
+  handle<{ id: number; password: string }>('users:resetPassword', 'admin', (p) => auth.resetUserPassword(p.id, p.password))
+
+  // Settings
+  handle('settings:get', 'user', () => getPublicSettings(getDb()))
+  handle<Partial<Settings>>('settings:save', 'admin', (p) => {
+    const { lastAutoBackup: _l, ...rest } = p
+    void _l
+    saveSettings(getDb(), rest)
+    return getPublicSettings(getDb())
+  })
+  handle<{ title?: string }>('settings:chooseDir', 'admin', async (p) => {
+    const r = await dialog.showOpenDialog(parentWin()!, { title: p?.title, properties: ['openDirectory', 'createDirectory'] })
+    return r.canceled ? null : r.filePaths[0]
+  })
+  handle('settings:chooseLogo', 'admin', async () => {
+    const r = await dialog.showOpenDialog(parentWin()!, { filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'] }], properties: ['openFile'] })
+    if (r.canceled) return null
+    const f = r.filePaths[0]
+    assert(statSync(f).size <= 1024 * 1024, 'image_too_large')
+    const ext = extname(f).toLowerCase().slice(1)
+    const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`
+    return `data:${mime};base64,${readFileSync(f).toString('base64')}`
+  })
+
+  // Patients
+  handle<{ q: string; limit?: number; offset?: number }>('patients:search', 'user', (p) =>
+    patients.searchPatients(getDb(), p.q, p)
+  )
+  handle<number>('patients:profile', 'user', (id) => patients.getPatientProfile(getDb(), id))
+  handle<number>('patients:get', 'user', (id) => patients.getPatient(getDb(), id))
+  handle<Parameters<typeof patients.createPatient>[2]>('patients:create', 'user', (p, u) => patients.createPatient(getDb(), u, p))
+  handle<{ id: number; data: Parameters<typeof patients.updatePatient>[3] }>('patients:update', 'user', (p, u) =>
+    patients.updatePatient(getDb(), u, p.id, p.data)
+  )
+  handle<number>('patients:delete', 'admin', (id, u) => patients.deletePatient(getDb(), u, id))
+
+  // Products & stock
+  handle<{ includeInactive?: boolean }>('products:list', 'user', (p) => withoutCosts(inv.listProducts(getDb(), p ?? {})))
+  handle<Parameters<typeof inv.createProduct>[2]>('products:create', 'admin', (p, u) => inv.createProduct(getDb(), u, p))
+  handle<{ id: number; data: Parameters<typeof inv.updateProduct>[3] }>('products:update', 'admin', (p, u) =>
+    inv.updateProduct(getDb(), u, p.id, p.data)
+  )
+  handle<string>('products:byBarcode', 'user', (code) => inv.findByBarcode(getDb(), code))
+  handle<number>('products:batches', 'user', (id) => withoutCosts(inv.listBatches(getDb(), id)))
+  handle<number>('products:movements', 'user', (id) => inv.listMovements(getDb(), id))
+  handle<Parameters<typeof inv.receiveStock>[2]>('products:receive', 'user', (p, u) => {
+    if (u.role !== 'admin') delete p.costPerBox
+    return inv.receiveStock(getDb(), u, p)
+  })
+  handle<number>('products:openBox', 'user', (id, u) => inv.openBox(getDb(), u, id))
+  handle<{ id: number; note: string }>('products:discard', 'admin', (p, u) => inv.discardBatch(getDb(), u, p.id, p.note))
+  handle<{ id: number; qty: number; note: string }>('products:adjust', 'admin', (p, u) => inv.adjustBatch(getDb(), u, p.id, p.qty, p.note))
+
+  // Services catalog
+  handle<{ includeInactive?: boolean }>('services:list', 'user', (p) => inv.listServices(getDb(), !!p?.includeInactive))
+  handle<Parameters<typeof inv.saveService>[2]>('services:save', 'admin', (p, u) => inv.saveService(getDb(), u, p))
+
+  // Invoices (visits / purchases) + receipts
+  handle<CreateInvoiceInput>('invoices:create', 'user', async (p, u): Promise<CreateInvoiceResult> => {
+    const r = invoices.createInvoice(getDb(), u, p)
+    const rec = await receiptAfterSave(r.invoiceId, p.receiptLang, r.paymentId, p.emailDoctor)
+    return { invoiceId: r.invoiceId, number: r.number, ...rec }
+  })
+  handle<number>('invoices:get', 'user', (id) => invoices.getInvoiceDetail(getDb(), id))
+  handle<Parameters<typeof invoices.listInvoices>[1]>('invoices:list', 'user', (p) => invoices.listInvoices(getDb(), p ?? {}))
+  handle<{ invoiceId: number; amount: number; method: PaymentMethod; note?: string; lang: Lang; emailDoctor: boolean }>(
+    'invoices:addPayment',
+    'user',
+    async (p, u) => {
+      const paymentId = invoices.addPayment(getDb(), u, p.invoiceId, p.amount, p.method, p.note)
+      return { paymentId, ...(await receiptAfterSave(p.invoiceId, p.lang, paymentId, p.emailDoctor)) }
+    }
+  )
+  handle<{ id: number; reason: string }>('invoices:void', 'admin', (p, u) => invoices.voidInvoice(getDb(), u, p.id, p.reason))
+
+  handle<{ invoiceId: number; lang: Lang; paymentId?: number | null }>('receipts:generate', 'user', (p, u) =>
+    generateReceipt(getDb(), u, p.invoiceId, p.lang, p.paymentId)
+  )
+  handle<number>('receipts:open', 'user', async (id) => {
+    const r = receiptRow(id)
+    assert(existsSync(r.file_path), 'receipt_file_missing')
+    const err = await shell.openPath(r.file_path)
+    if (err) throw new AppError('open_failed', { message: err })
+  })
+  handle<number>('receipts:show', 'user', (id) => {
+    const r = receiptRow(id)
+    assert(existsSync(r.file_path), 'receipt_file_missing')
+    shell.showItemInFolder(r.file_path)
+  })
+  handle<number>('receipts:saveAs', 'user', async (id) => {
+    const r = receiptRow(id)
+    assert(existsSync(r.file_path), 'receipt_file_missing')
+    const res = await dialog.showSaveDialog(parentWin()!, { defaultPath: r.file_path.split(/[\\/]/).pop(), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+    if (res.canceled || !res.filePath) return false
+    copyFileSync(r.file_path, res.filePath)
+    return true
+  })
+  // In-app preview: the same HTML the PDF is printed from.
+  handle<number>('receipts:html', 'user', (id, u) => {
+    const db = getDb()
+    const r = receiptRow(id)
+    const detail = invoices.getInvoiceDetail(db, r.invoice_id)
+    const payment = detail.payments.find((x) => x.id === r.payment_id) ?? null
+    return receiptHtml({
+      detail,
+      settings: getSettings(db),
+      lang: r.lang,
+      payment,
+      issuedBy: detail.invoice.created_by_name ?? u.displayName,
+      fontsCss: fontsCssForPrint()
+    })
+  })
+  handle<number>('receipts:email', 'user', (id) => sendReceiptEmail(getDb(), id))
+  handle<number>('receipts:whatsapp', 'user', async (id) => {
+    const db = getDb()
+    const r = receiptRow(id)
+    const s = getSettings(db)
+    assert(s.doctorWhatsapp, 'doctor_whatsapp_missing')
+    const detail = invoices.getInvoiceDetail(db, r.invoice_id)
+    const payment = detail.payments.find((x) => x.id === r.payment_id) ?? null
+    await openWhatsapp(s.doctorWhatsapp, receiptSummary({ detail, settings: s, lang: r.lang, payment, issuedBy: '' }))
+    if (existsSync(r.file_path)) shell.showItemInFolder(r.file_path)
+  })
+  handle<{ phone: string; text: string }>('app:whatsapp', 'user', (p) => openWhatsapp(p.phone, p.text))
+  handle('email:pending', 'user', () => pendingEmailCount(getDb()))
+  handle('email:test', 'admin', async () => {
+    const { testEmail } = await import('./receipts/mailer')
+    return testEmail(getDb())
+  })
+
+  // Appointments
+  handle<{ from: string; to: string }>('appointments:list', 'user', (p) => misc.listAppointments(getDb(), p.from, p.to))
+  handle<Parameters<typeof misc.saveAppointment>[2]>('appointments:save', 'user', (p, u) => misc.saveAppointment(getDb(), u, p))
+  handle<number>('appointments:delete', 'user', (id, u) => misc.deleteAppointment(getDb(), u, id))
+
+  // Photos
+  handle<{ patientId: number; kind: 'before' | 'after' | 'other'; caption?: string; takenAt?: string }>(
+    'photos:add',
+    'user',
+    async (p, u) => {
+      const r = await dialog.showOpenDialog(parentWin()!, {
+        filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'] }],
+        properties: ['openFile', 'multiSelections']
+      })
+      if (r.canceled) return []
+      return misc.addPhotos(getDb(), u, getMasterKey(), photosDir(), p.patientId, r.filePaths, p.kind, p.caption ?? null, p.takenAt ?? null)
+    }
+  )
+  handle<number>('photos:get', 'user', (id) => misc.getPhotoDataUrl(getDb(), getMasterKey(), photosDir(), id))
+  handle<number>('photos:delete', 'admin', (id, u) => misc.deletePhoto(getDb(), u, photosDir(), id))
+
+  // Reports
+  handle('reports:dashboard', 'user', (_p, u) => {
+    const d = reports.dashboard(getDb())
+    if (u.role !== 'admin') {
+      d.todayRevenue = 0
+      d.monthRevenue = 0
+      d.outstanding = 0
+      d.monthly = []
+    }
+    return d
+  })
+  handle<{ from: string; to: string }>('reports:get', 'admin', (p) => reports.report(getDb(), p.from, p.to))
+  handle<{ limit?: number; offset?: number }>('audit:list', 'admin', (p) => listAudit(getDb(), p?.limit, p?.offset))
+
+  // CSV export (admin, password re-check)
+  handle<{ kind: 'patients' | 'inventory' | 'invoices'; password: string }>('export:csv', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    const res = await dialog.showSaveDialog(parentWin()!, {
+      defaultPath: `${p.kind}-${new Date().toISOString().slice(0, 10)}.csv`,
+      filters: [{ name: 'CSV (Excel)', extensions: ['csv'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    const n = misc.exportCsv(getDb(), p.kind, res.filePath)
+    backup.auditBackup(getDb(), u, 'csv_exported', { kind: p.kind, rows: n })
+    return n
+  })
+
+  // Backup: export / import with a separate password
+  handle<{ password: string; exportPassword: string }>('backup:export', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    const db = getDb()
+    const s = getSettings(db)
+    const res = await dialog.showSaveDialog(parentWin()!, {
+      defaultPath: `clinic-backup-${new Date().toISOString().slice(0, 10)}.clinicbak`,
+      filters: [{ name: 'Clinic backup', extensions: ['clinicbak'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    const header = await backup.exportBackup(db, getMasterKey(), res.filePath, p.exportPassword, {
+      appVersion: app.getVersion(),
+      clinicName: s.clinicName
+    })
+    backup.auditBackup(db, u, 'backup_exported', { file: res.filePath, counts: header.counts })
+    return { file: res.filePath, header }
+  })
+  handle('backup:pickFile', 'public', async () => {
+    const r = await dialog.showOpenDialog(parentWin()!, { filters: [{ name: 'Clinic backup', extensions: ['clinicbak'] }], properties: ['openFile'] })
+    if (r.canceled) return null
+    return { file: r.filePaths[0], header: backup.readBackupHeader(r.filePaths[0]) }
+  })
+  handle<{ file: string; password: string; exportPassword: string }>('backup:import', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    const db = getDb()
+    const mk = Buffer.from(getMasterKey())
+    const tmp = await backup.decryptBackupTo(p.file, p.exportPassword, mk) // fails here if the export password is wrong
+    const safety = backup.snapshot(db, backupDir(), 'preimport', keystorePath())
+    backup.auditBackup(db, u, 'backup_import_started', { file: p.file, safety })
+    clearSession()
+    copyFileSync(tmp, dbPath())
+    const fresh = openEncrypted(dbPath(), mk)
+    const ks = loadKeystore()!
+    backup.reconcileUsers(fresh, ks, { username: u.username, displayName: u.displayName })
+    backup.auditBackup(fresh, u, 'backup_imported', { file: p.file })
+    fresh.close()
+    saveKeystore(ks)
+    mk.fill(0)
+    return { safety }
+  })
+  handle<{ file: string; exportPassword: string; username: string; password: string }>('backup:restoreFresh', 'public', async (p) => {
+    assert(!auth.isSetup(), 'already_setup')
+    const r = await backup.restoreOnFreshInstall({ ...p, dbFile: dbPath() })
+    r.mk.fill(0)
+    return { recoveryCode: r.recoveryCode }
+  })
+  handle('backup:listAuto', 'admin', () => backup.listAutoBackups(backupDir()))
+  handle('backup:runNow', 'admin', () => {
+    const db = getDb()
+    const f = backup.snapshot(db, backupDir(), 'daily', keystorePath())
+    backup.pruneBackups(backupDir())
+    saveSettings(db, { lastAutoBackup: nowLocal() })
+    return f
+  })
+  handle<{ path: string; password: string }>('backup:restoreAuto', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    const list = backup.listAutoBackups(backupDir())
+    const b = list.find((x) => x.path === p.path)
+    assert(b, 'file_not_found')
+    backup.snapshot(getDb(), backupDir(), 'prerestore', keystorePath())
+    backup.auditBackup(getDb(), u, 'auto_backup_restored', { file: b.name })
+    clearSession()
+    copyFileSync(b.path, dbPath())
+    copyFileSync(b.path.replace(/\.db$/, '.keystore.json'), keystorePath())
+    setTimeout(() => {
+      app.relaunch()
+      app.exit(0)
+    }, 300)
+  })
+
+  // Updates
+  handle('updater:status', 'public', () => getUpdaterStatus())
+  handle('updater:check', 'user', () => checkForUpdates())
+  handle('updater:download', 'user', () => downloadUpdate())
+  handle('updater:install', 'user', () => installUpdate())
+}
+
+app.whenReady().then(() => {
+  if (!isDev) Menu.setApplicationMenu(null)
+  setAllowedOrigin(isAllowedUrl)
+  registerIpc()
+  createWindow()
+  initUpdater(() => {
+    if (hasOpenDb()) backup.snapshot(getDb(), backupDir(), 'preupdate', keystorePath())
+  })
+
+  // Background jobs: retry queued emails and take the daily backup.
+  setInterval(() => {
+    if (hasOpenDb()) void processEmailQueue(getDb())
+  }, 5 * 60 * 1000)
+  setInterval(dailyBackupIfDue, 60 * 60 * 1000)
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('before-quit', () => clearSession())
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

@@ -1,0 +1,129 @@
+import { useEffect } from 'react'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import {
+  Button,
+  Card,
+  Center,
+  NavLink,
+  NumberInput,
+  Select,
+  Table,
+  Tabs,
+  TextInput,
+  type MantineColorsTuple,
+  createTheme,
+  DirectionProvider,
+  Loader,
+  localStorageColorSchemeManager,
+  MantineProvider,
+  useDirection
+} from '@mantine/core'
+import { DatesProvider } from '@mantine/dates'
+import { Notifications } from '@mantine/notifications'
+import { ModalsProvider } from '@mantine/modals'
+import { useTranslation } from 'react-i18next'
+import { SessionProvider, useSession } from './session'
+import Layout from './components/Layout'
+import Setup from './pages/Setup'
+import Login from './pages/Login'
+import Dashboard from './pages/Dashboard'
+import Patients from './pages/Patients'
+import PatientProfile from './pages/PatientProfile'
+import NewInvoice from './pages/NewInvoice'
+import Invoices from './pages/Invoices'
+import Inventory from './pages/Inventory'
+import Appointments from './pages/Appointments'
+import Reports from './pages/Reports'
+import SettingsPage from './pages/Settings'
+
+// Black / charcoal accent. In dark mode a charcoal shade is used, and
+// autoContrast picks readable text on buttons in both modes.
+const ink: MantineColorsTuple = ['#f5f5f5', '#e8e8e8', '#cfcfcf', '#b4b4b4', '#9c9c9c', '#8a8a8a', '#6e6e6e', '#4a4a4a', '#2b2b2b', '#111111']
+
+// Compact, dense UI: smaller controls, tighter tables and cards.
+const theme = createTheme({
+  colors: { ink },
+  primaryColor: 'ink',
+  primaryShade: { light: 9, dark: 7 },
+  autoContrast: true,
+  fontFamily: 'Cairo, "Segoe UI", Tahoma, sans-serif',
+  headings: {
+    fontFamily: 'Cairo, "Segoe UI", Tahoma, sans-serif',
+    sizes: { h2: { fontSize: '1.35rem' }, h3: { fontSize: '1.15rem' } }
+  },
+  defaultRadius: 'sm',
+  components: {
+    Button: Button.extend({ defaultProps: { size: 'sm' } }),
+    Table: Table.extend({ defaultProps: { verticalSpacing: 6, horizontalSpacing: 'sm', fz: 'sm' } }),
+    Card: Card.extend({ defaultProps: { padding: 'sm' } }),
+    TextInput: TextInput.extend({ defaultProps: { size: 'sm' } }),
+    NumberInput: NumberInput.extend({ defaultProps: { size: 'sm' } }),
+    Select: Select.extend({ defaultProps: { size: 'sm' } }),
+    Tabs: Tabs.extend({ defaultProps: { color: 'ink' } }),
+    NavLink: NavLink.extend({ styles: { root: { paddingBlock: 6 } } })
+  }
+})
+
+const colorSchemeManager = localStorageColorSchemeManager({ key: 'cm.color-scheme' })
+
+function DirectionSync(): null {
+  const { i18n } = useTranslation()
+  const { setDirection } = useDirection()
+  useEffect(() => {
+    setDirection(i18n.language === 'ar' ? 'rtl' : 'ltr')
+  }, [i18n.language, setDirection])
+  return null
+}
+
+function Gate(): JSX.Element {
+  const { status, user, isAdmin } = useSession()
+  if (!status)
+    return (
+      <Center h="100vh">
+        <Loader />
+      </Center>
+    )
+  if (!status.isSetup) return <Setup />
+  if (!user) return <Login />
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/patients" element={<Patients />} />
+        <Route path="/patients/:id" element={<PatientProfile />} />
+        <Route path="/new" element={<NewInvoice />} />
+        <Route path="/invoices" element={<Invoices />} />
+        <Route path="/inventory" element={<Inventory />} />
+        <Route path="/appointments" element={<Appointments />} />
+        {isAdmin && <Route path="/reports" element={<Reports />} />}
+        {isAdmin && <Route path="/settings" element={<SettingsPage />} />}
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+    </Layout>
+  )
+}
+
+function Providers(): JSX.Element {
+  const { i18n } = useTranslation()
+  return (
+    <DirectionProvider initialDirection={i18n.language === 'ar' ? 'rtl' : 'ltr'} detectDirection={false}>
+      <MantineProvider theme={theme} colorSchemeManager={colorSchemeManager} defaultColorScheme="light">
+        <DirectionSync />
+        <DatesProvider settings={{ locale: i18n.language, firstDayOfWeek: 6 }}>
+          <ModalsProvider>
+            <Notifications position="bottom-center" limit={3} />
+            <SessionProvider>
+              <HashRouter>
+                <Gate />
+              </HashRouter>
+            </SessionProvider>
+          </ModalsProvider>
+        </DatesProvider>
+      </MantineProvider>
+    </DirectionProvider>
+  )
+}
+
+export default function App(): JSX.Element {
+  return <Providers />
+}

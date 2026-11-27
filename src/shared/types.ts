@@ -1,0 +1,371 @@
+// Types shared between the Electron main process and the React renderer.
+
+export type Role = 'admin' | 'staff'
+export type Lang = 'ar' | 'en'
+
+export interface SessionUser {
+  id: number
+  username: string
+  displayName: string
+  role: Role
+}
+
+export interface ApiOk<T> {
+  ok: true
+  data: T
+}
+export interface ApiErr {
+  ok: false
+  error: string
+  params?: Record<string, string | number>
+  message?: string
+}
+export type ApiResult<T> = ApiOk<T> | ApiErr
+
+export interface AppStatus {
+  isSetup: boolean
+  user: SessionUser | null
+  version: string
+}
+
+export interface User {
+  id: number
+  username: string
+  display_name: string
+  role: Role
+  active: number
+  created_at: string
+  last_login: string | null
+}
+
+export interface Patient {
+  id: number
+  file_no: string | null
+  full_name: string
+  phone: string | null
+  alt_phone: string | null
+  gender: string | null
+  birth_date: string | null
+  national_id: string | null
+  address: string | null
+  how_heard: string | null
+  allergies: string | null
+  medical_notes: string | null
+  created_at: string
+  updated_at: string | null
+}
+
+export interface PatientListRow extends Patient {
+  balance: number
+  last_visit: string | null
+}
+
+export type PatientInput = Omit<Patient, 'id' | 'created_at' | 'updated_at'>
+
+export interface Product {
+  id: number
+  name: string
+  brand: string | null
+  category: string | null
+  unit: string
+  units_per_box: number
+  sell_price: number
+  cost_price: number
+  min_stock_alert: number
+  expires_after_opening_days: number | null
+  barcode: string | null
+  active: number
+  created_at: string
+}
+
+export interface ProductWithStock extends Product {
+  stock: number
+  sealed_boxes: number
+  opened_boxes: number
+  next_expiry: string | null
+}
+
+export type ProductInput = Omit<Product, 'id' | 'created_at' | 'active'> & { active?: number }
+
+export type BatchStatus = 'sealed' | 'opened' | 'finished' | 'discarded'
+
+export interface Batch {
+  id: number
+  product_id: number
+  lot_number: string | null
+  expiry_date: string | null
+  supplier: string | null
+  received_at: string
+  cost: number
+  qty_total: number
+  qty_remaining: number
+  status: BatchStatus
+  opened_at: string | null
+  opened_by: number | null
+  opened_by_name?: string | null
+  closed_at: string | null
+  note: string | null
+}
+
+export interface StockMovement {
+  id: number
+  batch_id: number | null
+  product_id: number
+  type: string
+  qty: number
+  invoice_id: number | null
+  invoice_number?: number | null
+  patient_id: number | null
+  patient_name?: string | null
+  user_id: number | null
+  user_name?: string | null
+  lot_number?: string | null
+  note: string | null
+  at: string
+}
+
+export interface ReceiveStockInput {
+  productId: number
+  boxes: number
+  lotNumber?: string
+  expiryDate?: string | null
+  supplier?: string
+  costPerBox?: number
+  unitsPerBox?: number
+  note?: string
+}
+
+export interface Service {
+  id: number
+  name: string
+  price: number
+  active: number
+}
+
+export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'wallet' | 'other'
+
+export interface InvoiceItemInput {
+  kind: 'service' | 'product' | 'custom'
+  serviceId?: number | null
+  productId?: number | null
+  description?: string
+  qty: number
+  unitPrice: number
+}
+
+export interface CreateInvoiceInput {
+  patientId: number
+  date?: string
+  items: InvoiceItemInput[]
+  discount: number
+  payment: { amount: number; method: PaymentMethod }
+  areaTreated?: string
+  doctorNotes?: string
+  nextFollowup?: string | null
+  notes?: string
+  receiptLang: Lang
+  emailDoctor: boolean
+}
+
+export interface Invoice {
+  id: number
+  number: number
+  patient_id: number
+  patient_name?: string
+  date: string
+  subtotal: number
+  discount: number
+  total: number
+  paid: number
+  remaining: number
+  area_treated: string | null
+  doctor_notes: string | null
+  next_followup: string | null
+  notes: string | null
+  status: 'active' | 'void'
+  created_by: number | null
+  created_by_name?: string | null
+  created_at: string
+  void_reason: string | null
+}
+
+export interface InvoiceItem {
+  id: number
+  invoice_id: number
+  kind: 'service' | 'product' | 'custom'
+  service_id: number | null
+  product_id: number | null
+  batch_id: number | null
+  description: string
+  qty: number
+  unit: string | null
+  unit_price: number
+  line_total: number
+  lot_number: string | null
+}
+
+export interface Payment {
+  id: number
+  invoice_id: number
+  patient_id: number
+  amount: number
+  method: PaymentMethod
+  at: string
+  user_id: number | null
+  user_name?: string | null
+  note: string | null
+}
+
+export interface Receipt {
+  id: number
+  invoice_id: number
+  payment_id: number | null
+  lang: Lang
+  file_path: string
+  created_at: string
+  emailed_at: string | null
+  email_error: string | null
+}
+
+export interface InvoiceDetail {
+  invoice: Invoice
+  patient: Patient
+  items: InvoiceItem[]
+  payments: Payment[]
+  receipts: Receipt[]
+  patientBalance: number
+}
+
+export interface CreateInvoiceResult {
+  invoiceId: number
+  number: number
+  receipt: Receipt | null
+  receiptError?: string
+}
+
+export interface Appointment {
+  id: number
+  patient_id: number
+  patient_name?: string
+  patient_phone?: string | null
+  start_at: string
+  duration_min: number
+  type: string | null
+  status: 'scheduled' | 'done' | 'cancelled' | 'no_show'
+  notes: string | null
+}
+
+export type AppointmentInput = Omit<Appointment, 'id' | 'patient_name' | 'patient_phone'>
+
+export interface Photo {
+  id: number
+  patient_id: number
+  kind: 'before' | 'after' | 'other'
+  taken_at: string
+  caption: string | null
+  mime: string
+  created_at: string
+}
+
+export interface PatientProfile {
+  patient: Patient
+  balance: number
+  totalSpent: number
+  invoices: Invoice[]
+  productsUsed: (InvoiceItem & { date: string; invoice_number: number })[]
+  photos: Photo[]
+  appointments: Appointment[]
+}
+
+export interface DashboardData {
+  todayRevenue: number
+  todayInvoices: number
+  monthRevenue: number
+  outstanding: number
+  patientsCount: number
+  newPatientsMonth: number
+  todayAppointments: Appointment[]
+  lowStock: ProductWithStock[]
+  expiring: (Batch & { product_name: string; unit: string })[]
+  openedExpiring: (Batch & { product_name: string; unit: string; open_expiry: string })[]
+  followups: { invoice_id: number; patient_id: number; patient_name: string; phone: string | null; next_followup: string }[]
+  monthly: { month: string; revenue: number }[]
+}
+
+export interface ReportData {
+  revenueByDay: { day: string; revenue: number }[]
+  byMethod: { method: string; total: number }[]
+  topServices: { name: string; count: number; total: number }[]
+  productUsage: { name: string; unit: string; qty: number; total: number }[]
+  referral: { source: string; count: number }[]
+  waste: { name: string; unit: string; qty: number }[]
+  totals: { revenue: number; invoiced: number; discounts: number; invoices: number; stockCost: number }
+}
+
+export interface AuditEntry {
+  id: number
+  user_id: number | null
+  username: string | null
+  action: string
+  entity: string | null
+  entity_id: number | null
+  details: string | null
+  at: string
+}
+
+export interface EmailSettings {
+  enabled: boolean
+  host: string
+  port: number
+  secure: boolean
+  user: string
+  pass: string
+  from: string
+  doctorEmail: string
+  autoSend: boolean
+}
+
+export interface Settings {
+  clinicName: string
+  clinicNameAr: string
+  clinicAddress: string
+  clinicPhone: string
+  clinicLogo: string | null
+  currency: string
+  autoLockMinutes: number
+  receiptDefaultLang: Lang
+  receiptPaper: 'A4' | 'A5'
+  receiptFooter: string
+  receiptsDir: string
+  backupDir: string
+  doctorWhatsapp: string
+  countryCode: string
+  email: EmailSettings
+  lastAutoBackup: string | null
+}
+
+export interface BackupHeader {
+  format: 'clinicbak'
+  version: number
+  createdAt: string
+  appVersion: string
+  clinicName: string
+  counts: { patients: number; invoices: number; products: number }
+}
+
+export interface AutoBackup {
+  name: string
+  path: string
+  createdAt: string
+  size: number
+}
+
+export type UpdaterStatus =
+  | { state: 'idle' }
+  | { state: 'checking' }
+  | { state: 'available'; version: string; notes: string }
+  | { state: 'not-available'; version: string }
+  | { state: 'downloading'; percent: number }
+  | { state: 'downloaded'; version: string }
+  | { state: 'error'; message: string }
+  | { state: 'dev' }

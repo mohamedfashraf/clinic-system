@@ -1,0 +1,275 @@
+import { existsSync } from 'fs'
+import type { Lang, Role, SessionUser, User } from '@shared/types'
+import { generateRecoveryCode, normalizeRecoveryCode, passwordIsStrong, randomKey, unwrapKey, wrapKey } from '../crypto'
+import { migrate, openEncrypted, type DB } from '../db'
+import { AppError, assert } from '../errors'
+import { findKeystoreUser, loadKeystore, saveKeystore, type Keystore } from '../keystore'
+import { dbPath, keystorePath } from '../paths'
+import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb, setSession } from '../session'
+import { audit } from '../audit'
+import { nowLocal } from '../util'
+import { saveSettings } from './settings'
+
+const MAX_ATTEMPTS = 5
+
+export function isSetup(): boolean {
+  return existsSync(keystorePath()) && existsSync(dbPath())
+}
+
+function requireKeystore(): Keystore {
+  const ks = loadKeystore()
+  if (!ks) throw new AppError('not_setup')
+  return ks
+}
+
+function validUsername(u: string): boolean {
+  return /^[\p{L}\p{N}._-]{3,32}$/u.test(u)
+}
+
+function toSessionUser(row: User): SessionUser {
+  return { id: row.id, username: row.username, displayName: row.display_name, role: row.role }
+}
+
+export interface SetupInput {
+  clinicName: string
+  username: string
+  displayName: string
+  password: string
+  language: Lang
+}
+
+/** First run: create the master key, encrypted DB, admin account and recovery code. */
+export async function setup(input: SetupInput): Promise<{ recoveryCode: string; user: SessionUser }> {
+  assert(!isSetup(), 'already_setup')
+  const username = input.username.trim()
+  assert(validUsername(username), 'invalid_username')
+  assert(passwordIsStrong(input.password), 'weak_password')
+
+  const mk = randomKey()
+  const db = openEncrypted(dbPath(), mk)
+  migrate(db)
+  const now = nowLocal()
+  const id = Number(
+    db
+      .prepare('INSERT INTO users(username, display_name, role, active, created_at, last_login) VALUES (?,?,?,?,?,?)')
+      .run(username, input.displayName.trim() || username, 'admin', 1, now, now).lastInsertRowid
+  )
+  saveSettings(db, { clinicName: input.clinicName.trim() || 'Clinic', receiptDefaultLang: input.language })
+
+  const recoveryCode = generateRecoveryCode()
+  const ks: Keystore = {
+    version: 1,
+    createdAt: now,
+    users: [{ id, username, wrapped: await wrapKey(mk, input.password) }],
+    recovery: await wrapKey(mk, recoveryCode),
+    failed: {}
+  }
+  saveKeystore(ks)
+  const user: SessionUser = { id, username, displayName: input.displayName.trim() || username, role: 'admin' }
+  setSession(db, mk, user)
+  audit(db, user, 'setup')
+  return { recoveryCode, user }
+}
+
+function checkLockout(ks: Keystore, username: string): void {
+  const f = ks.failed[username.toLowerCase()]
+  if (f && f.until > Date.now()) {
+    throw new AppError('locked_out', { seconds: Math.ceil((f.until - Date.now()) / 1000) })
+  }
+}
+
+function recordFailure(ks: Keystore, username: string): void {
+  const key = username.toLowerCase()
+  const f = ks.failed[key] ?? { count: 0, until: 0 }
+  f.count += 1
+  if (f.count >= MAX_ATTEMPTS) {
+    // 30s, 60s, 120s ... up to 15 minutes
+    const delay = Math.min(30_000 * 2 ** (f.count - MAX_ATTEMPTS), 15 * 60_000)
+    f.until = Date.now() + delay
+  }
+  ks.failed[key] = f
+  saveKeystore(ks)
+}
+
+/** Open the DB with the master key (if not already open) and load the user row. */
+function openWith(mk: Buffer): DB {
+  if (hasOpenDb()) return getDb()
+  const db = openEncrypted(dbPath(), mk)
+  migrate(db)
+  return db
+}
+
+export async function login(username: string, password: string): Promise<SessionUser> {
+  const ks = requireKeystore()
+  username = (username ?? '').trim()
+  checkLockout(ks, username)
+  const entry = findKeystoreUser(ks, username)
+  const mk = entry ? await unwrapKey(entry.wrapped, password ?? '') : null
+  if (!entry || !mk) {
+    recordFailure(ks, username)
+    throw new AppError('invalid_credentials')
+  }
+  clearSession()
+  const db = openWith(mk)
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(entry.id) as User | undefined
+  if (!row || !row.active) {
+    db.close()
+    throw new AppError('account_disabled')
+  }
+  delete ks.failed[username.toLowerCase()]
+  saveKeystore(ks)
+  db.prepare('UPDATE users SET last_login = ? WHERE id = ?').run(nowLocal(), row.id)
+  const user = toSessionUser(row)
+  setSession(db, mk, user)
+  audit(db, user, 'login')
+  return user
+}
+
+export function logout(): void {
+  const user = currentUser()
+  if (user && hasOpenDb()) {
+    try {
+      audit(getDb(), user, 'logout')
+    } catch {
+      /* ignore */
+    }
+  }
+  clearSession()
+}
+
+/** Forgot password: the recovery code unlocks the master key, then a new password is set. */
+export async function recover(code: string, username: string, newPassword: string): Promise<SessionUser> {
+  const ks = requireKeystore()
+  assert(passwordIsStrong(newPassword), 'weak_password')
+  checkLockout(ks, '__recovery__')
+  const mk = await unwrapKey(ks.recovery, normalizeRecoveryCode(code ?? ''))
+  if (!mk) {
+    recordFailure(ks, '__recovery__')
+    throw new AppError('invalid_recovery_code')
+  }
+  clearSession()
+  const db = openWith(mk)
+  const row = db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(username.trim()) as User | undefined
+  if (!row) {
+    db.close()
+    throw new AppError('user_not_found')
+  }
+  // Recovering re-enables the account (e.g. the only admin was disabled by mistake).
+  db.prepare('UPDATE users SET active = 1, last_login = ? WHERE id = ?').run(nowLocal(), row.id)
+  ks.users = ks.users.filter((u) => u.id !== row.id)
+  ks.users.push({ id: row.id, username: row.username, wrapped: await wrapKey(mk, newPassword) })
+  delete ks.failed['__recovery__']
+  delete ks.failed[row.username.toLowerCase()]
+  saveKeystore(ks)
+  const user = toSessionUser({ ...row, active: 1 })
+  setSession(db, mk, user)
+  audit(db, user, 'password_recovered', 'user', row.id)
+  return user
+}
+
+/** Re-check the logged-in user's password (used before export/import and other sensitive actions). */
+export async function verifyPassword(password: string): Promise<void> {
+  const user = currentUser()
+  assert(user, 'not_logged_in')
+  const ks = requireKeystore()
+  checkLockout(ks, user.username)
+  const entry = ks.users.find((u) => u.id === user.id)
+  const mk = entry ? await unwrapKey(entry.wrapped, password ?? '') : null
+  if (!mk) {
+    recordFailure(ks, user.username)
+    throw new AppError('wrong_password')
+  }
+  mk.fill(0)
+}
+
+export async function changeOwnPassword(oldPassword: string, newPassword: string): Promise<void> {
+  await verifyPassword(oldPassword)
+  assert(passwordIsStrong(newPassword), 'weak_password')
+  const user = currentUser()!
+  await setUserPassword(user.id, user.username, newPassword)
+  audit(getDb(), user, 'password_changed', 'user', user.id)
+}
+
+async function setUserPassword(id: number, username: string, password: string): Promise<void> {
+  const ks = requireKeystore()
+  ks.users = ks.users.filter((u) => u.id !== id)
+  ks.users.push({ id, username, wrapped: await wrapKey(getMasterKey(), password) })
+  delete ks.failed[username.toLowerCase()]
+  saveKeystore(ks)
+}
+
+export async function regenerateRecoveryCode(password: string): Promise<string> {
+  await verifyPassword(password)
+  const ks = requireKeystore()
+  const code = generateRecoveryCode()
+  ks.recovery = await wrapKey(getMasterKey(), code)
+  saveKeystore(ks)
+  audit(getDb(), currentUser(), 'recovery_code_regenerated')
+  return code
+}
+
+// ---------- User management (admin) ----------
+
+export function listUsers(): User[] {
+  return getDb().prepare('SELECT * FROM users ORDER BY role, username').all() as User[]
+}
+
+export interface UserInput {
+  username: string
+  displayName: string
+  role: Role
+  password: string
+}
+
+export async function createUser(input: UserInput): Promise<number> {
+  const db = getDb()
+  const username = input.username.trim()
+  assert(validUsername(username), 'invalid_username')
+  assert(passwordIsStrong(input.password), 'weak_password')
+  assert(['admin', 'staff'].includes(input.role), 'invalid_role')
+  const exists = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(username)
+  assert(!exists, 'username_taken')
+  const id = Number(
+    db
+      .prepare('INSERT INTO users(username, display_name, role, active, created_at) VALUES (?,?,?,1,?)')
+      .run(username, input.displayName.trim() || username, input.role, nowLocal()).lastInsertRowid
+  )
+  await setUserPassword(id, username, input.password)
+  audit(db, currentUser(), 'user_created', 'user', id, { username, role: input.role })
+  return id
+}
+
+function activeAdminCount(db: DB, excludeId?: number): number {
+  return (
+    db
+      .prepare("SELECT count(*) AS c FROM users WHERE role = 'admin' AND active = 1 AND id != ?")
+      .get(excludeId ?? -1) as { c: number }
+  ).c
+}
+
+export function updateUser(id: number, patch: { displayName?: string; role?: Role; active?: boolean }): void {
+  const db = getDb()
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined
+  assert(row, 'user_not_found')
+  const role = patch.role ?? row.role
+  const active = patch.active === undefined ? row.active : patch.active ? 1 : 0
+  if (row.role === 'admin' && (role !== 'admin' || !active)) {
+    assert(activeAdminCount(db, id) > 0, 'last_admin')
+  }
+  db.prepare('UPDATE users SET display_name = ?, role = ?, active = ? WHERE id = ?').run(
+    patch.displayName?.trim() || row.display_name,
+    role,
+    active,
+    id
+  )
+  audit(db, currentUser(), 'user_updated', 'user', id, patch)
+}
+
+export async function resetUserPassword(id: number, newPassword: string): Promise<void> {
+  const db = getDb()
+  assert(passwordIsStrong(newPassword), 'weak_password')
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined
+  assert(row, 'user_not_found')
+  await setUserPassword(row.id, row.username, newPassword)
+  audit(db, currentUser(), 'user_password_reset', 'user', id)
+}

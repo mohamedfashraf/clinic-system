@@ -1,0 +1,171 @@
+import Database from 'better-sqlite3-multiple-ciphers'
+
+export type DB = Database.Database
+
+/** Open (or create) an SQLCipher-encrypted database with a raw 32-byte key. Throws if the key is wrong. */
+export function openEncrypted(file: string, key: Buffer): DB {
+  const db = new Database(file)
+  try {
+    applyKey(db, key)
+    db.prepare('SELECT count(*) FROM sqlite_master').get()
+  } catch (e) {
+    db.close()
+    throw e
+  }
+  db.pragma('foreign_keys = ON')
+  return db
+}
+
+export function applyKey(db: DB, key: Buffer): void {
+  db.pragma(`cipher='sqlcipher'`)
+  db.pragma(`key="x'${key.toString('hex')}'"`)
+}
+
+export function rekey(db: DB, key: Buffer): void {
+  db.pragma(`rekey="x'${key.toString('hex')}'"`)
+}
+
+/** Versioned schema migrations. Never edit an existing entry; append a new one. */
+export const MIGRATIONS: string[] = [
+  /* 1 */ `
+  CREATE TABLE users(
+    id INTEGER PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('admin','staff')),
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    last_login TEXT
+  );
+  CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE patients(
+    id INTEGER PRIMARY KEY,
+    file_no TEXT UNIQUE,
+    full_name TEXT NOT NULL,
+    phone TEXT, alt_phone TEXT, gender TEXT, birth_date TEXT, national_id TEXT,
+    address TEXT, how_heard TEXT, allergies TEXT, medical_notes TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT
+  );
+  CREATE INDEX idx_patients_name ON patients(full_name);
+  CREATE INDEX idx_patients_phone ON patients(phone);
+  CREATE TABLE products(
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL, brand TEXT, category TEXT,
+    unit TEXT NOT NULL DEFAULT 'unit',
+    units_per_box REAL NOT NULL DEFAULT 1,
+    sell_price REAL NOT NULL DEFAULT 0,
+    cost_price REAL NOT NULL DEFAULT 0,
+    min_stock_alert REAL NOT NULL DEFAULT 0,
+    expires_after_opening_days INTEGER,
+    barcode TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE batches(
+    id INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    lot_number TEXT, expiry_date TEXT, supplier TEXT,
+    received_at TEXT NOT NULL,
+    cost REAL NOT NULL DEFAULT 0,
+    qty_total REAL NOT NULL,
+    qty_remaining REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'sealed' CHECK(status IN ('sealed','opened','finished','discarded')),
+    opened_at TEXT, opened_by INTEGER, closed_at TEXT, note TEXT
+  );
+  CREATE INDEX idx_batches_product ON batches(product_id, status);
+  CREATE TABLE stock_movements(
+    id INTEGER PRIMARY KEY,
+    batch_id INTEGER REFERENCES batches(id),
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    type TEXT NOT NULL,
+    qty REAL NOT NULL,
+    invoice_id INTEGER, patient_id INTEGER, user_id INTEGER, note TEXT,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX idx_moves_product ON stock_movements(product_id, at);
+  CREATE TABLE services(id INTEGER PRIMARY KEY, name TEXT NOT NULL, price REAL NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE invoices(
+    id INTEGER PRIMARY KEY,
+    number INTEGER NOT NULL UNIQUE,
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    date TEXT NOT NULL,
+    subtotal REAL NOT NULL, discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL,
+    area_treated TEXT, doctor_notes TEXT, next_followup TEXT, notes TEXT,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','void')),
+    created_by INTEGER, created_at TEXT NOT NULL,
+    voided_at TEXT, voided_by INTEGER, void_reason TEXT
+  );
+  CREATE INDEX idx_invoices_patient ON invoices(patient_id);
+  CREATE INDEX idx_invoices_date ON invoices(date);
+  CREATE TABLE invoice_items(
+    id INTEGER PRIMARY KEY,
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+    kind TEXT NOT NULL,
+    service_id INTEGER, product_id INTEGER, batch_id INTEGER,
+    description TEXT NOT NULL,
+    qty REAL NOT NULL, unit TEXT, unit_price REAL NOT NULL, line_total REAL NOT NULL,
+    lot_number TEXT
+  );
+  CREATE INDEX idx_items_invoice ON invoice_items(invoice_id);
+  CREATE TABLE payments(
+    id INTEGER PRIMARY KEY,
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+    patient_id INTEGER NOT NULL,
+    amount REAL NOT NULL, method TEXT NOT NULL,
+    at TEXT NOT NULL, user_id INTEGER, note TEXT
+  );
+  CREATE INDEX idx_payments_invoice ON payments(invoice_id);
+  CREATE TABLE receipts(
+    id INTEGER PRIMARY KEY,
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+    payment_id INTEGER,
+    lang TEXT NOT NULL, file_path TEXT NOT NULL,
+    created_at TEXT NOT NULL, emailed_at TEXT, email_error TEXT
+  );
+  CREATE TABLE email_queue(
+    id INTEGER PRIMARY KEY,
+    receipt_id INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    sent_at TEXT
+  );
+  CREATE TABLE appointments(
+    id INTEGER PRIMARY KEY,
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    start_at TEXT NOT NULL,
+    duration_min INTEGER NOT NULL DEFAULT 30,
+    type TEXT,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    notes TEXT
+  );
+  CREATE INDEX idx_appt_start ON appointments(start_at);
+  CREATE TABLE photos(
+    id INTEGER PRIMARY KEY,
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    kind TEXT NOT NULL DEFAULT 'other',
+    taken_at TEXT NOT NULL,
+    caption TEXT,
+    file TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE audit_log(
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER, username TEXT,
+    action TEXT NOT NULL, entity TEXT, entity_id INTEGER, details TEXT,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX idx_audit_at ON audit_log(at);
+  `
+]
+
+export function migrate(db: DB): void {
+  const current = db.pragma('user_version', { simple: true }) as number
+  for (let v = current; v < MIGRATIONS.length; v++) {
+    db.transaction(() => {
+      db.exec(MIGRATIONS[v])
+      db.pragma(`user_version = ${v + 1}`)
+    })()
+  }
+}

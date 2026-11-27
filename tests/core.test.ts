@@ -1,0 +1,198 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+
+const { dir } = vi.hoisted(() => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fs = require('fs') as typeof import('fs')
+  const os = require('os') as typeof import('os')
+  const path = require('path') as typeof import('path')
+  return { dir: fs.mkdtempSync(path.join(os.tmpdir(), 'cm-test-')) }
+})
+vi.mock('electron', () => ({
+  app: { getPath: () => dir, getAppPath: () => process.cwd(), getVersion: () => '0.0.0-test' }
+}))
+
+import { generateRecoveryCode, normalizeRecoveryCode, randomKey, unwrapKey, wrapKey, encryptBuffer, decryptBuffer } from '../src/main/crypto'
+import { migrate, openEncrypted, type DB } from '../src/main/db'
+import { createPatient } from '../src/main/services/patients'
+import { createProduct, listBatches, listProducts, openBox, receiveStock } from '../src/main/services/inventory'
+import { addPayment, createInvoice, getInvoiceDetail, voidInvoice } from '../src/main/services/invoices'
+import { decryptBackupTo, exportBackup, readBackupHeader } from '../src/main/services/backup'
+import { receiptHtml } from '../src/main/receipts/template'
+import { defaultSettings } from '../src/main/services/settings'
+import type { SessionUser } from '../src/shared/types'
+
+const user: SessionUser = { id: 1, username: 'doc', displayName: 'Dr. Test', role: 'admin' }
+let n = 0
+function freshDb(): { db: DB; key: Buffer; file: string } {
+  const key = randomKey()
+  const file = join(dir, `t${n++}.db`)
+  const db = openEncrypted(file, key)
+  migrate(db)
+  db.prepare("INSERT INTO users(id, username, display_name, role, created_at) VALUES (1,'doc','Dr. Test','admin','now')").run()
+  return { db, key, file }
+}
+
+describe('crypto', () => {
+  it('wraps and unwraps the master key; wrong secret fails', async () => {
+    const mk = randomKey()
+    const w = await wrapKey(mk, 'correct horse')
+    expect((await unwrapKey(w, 'correct horse'))!.equals(mk)).toBe(true)
+    expect(await unwrapKey(w, 'wrong')).toBeNull()
+  })
+
+  it('recovery code normalizes from sloppy input', async () => {
+    const code = generateRecoveryCode()
+    expect(code).toMatch(/^([A-Z2-9]{4}-){5}[A-Z2-9]{4}$/)
+    const mk = randomKey()
+    const w = await wrapKey(mk, code)
+    const typed = code.toLowerCase().replace(/-/g, ' ')
+    expect((await unwrapKey(w, normalizeRecoveryCode(typed)))!.equals(mk)).toBe(true)
+  })
+
+  it('encrypts photo buffers', () => {
+    const k = randomKey()
+    const b = Buffer.from('image-bytes')
+    expect(decryptBuffer(k, encryptBuffer(k, b)).toString()).toBe('image-bytes')
+  })
+
+  it('database file is unreadable without the key', () => {
+    const { db, file } = freshDb()
+    db.close()
+    expect(() => openEncrypted(file, randomKey())).toThrow()
+    expect(readFileSync(file).subarray(0, 15).toString()).not.toBe('SQLite format 3')
+  })
+})
+
+describe('inventory & invoices', () => {
+  let db: DB
+  let patientId: number
+  let productId: number
+  beforeEach(() => {
+    db = freshDb().db
+    patientId = createPatient(db, user, { full_name: 'سارة أحمد', phone: '01000000000' } as never)
+    productId = createProduct(db, user, { name: 'Botox', unit: 'unit', units_per_box: 100, sell_price: 10 } as never)
+  })
+
+  it('uses opened box first, then auto-opens the nearest expiry', () => {
+    receiveStock(db, user, { productId, boxes: 1, lotNumber: 'LATE', expiryDate: '2099-12-31' })
+    receiveStock(db, user, { productId, boxes: 1, lotNumber: 'SOON', expiryDate: '2098-01-01' })
+    const late = listBatches(db, productId).find((b) => b.lot_number === 'LATE')!
+    openBox(db, user, late.id)
+
+    const r = createInvoice(db, user, {
+      patientId,
+      items: [{ kind: 'product', productId, qty: 150, unitPrice: 10 }],
+      discount: 0,
+      payment: { amount: 500, method: 'cash' },
+      receiptLang: 'ar',
+      emailDoctor: false
+    })
+    const d = getInvoiceDetail(db, r.invoiceId)
+    // 100 from the opened LATE box, 50 from SOON (auto-opened)
+    expect(d.items.map((i) => [i.lot_number, i.qty])).toEqual([
+      ['LATE', 100],
+      ['SOON', 50]
+    ])
+    expect(d.invoice.total).toBe(1500)
+    expect(d.invoice.paid).toBe(500)
+    expect(d.invoice.remaining).toBe(1000)
+    const batches = listBatches(db, productId)
+    expect(batches.find((b) => b.lot_number === 'LATE')!.status).toBe('finished')
+    expect(batches.find((b) => b.lot_number === 'SOON')!.status).toBe('opened')
+    expect(listProducts(db)[0].stock).toBe(50)
+  })
+
+  it('refuses to sell more than in stock and leaves nothing behind', () => {
+    receiveStock(db, user, { productId, boxes: 1 })
+    expect(() =>
+      createInvoice(db, user, {
+        patientId,
+        items: [{ kind: 'product', productId, qty: 101, unitPrice: 10 }],
+        discount: 0,
+        payment: { amount: 0, method: 'cash' },
+        receiptLang: 'en',
+        emailDoctor: false
+      })
+    ).toThrow('insufficient_stock')
+    expect((db.prepare('SELECT count(*) c FROM invoices').get() as { c: number }).c).toBe(0)
+    expect(listProducts(db)[0].stock).toBe(100)
+  })
+
+  it('skips expired boxes', () => {
+    receiveStock(db, user, { productId, boxes: 1, lotNumber: 'OLD', expiryDate: '2000-01-01' })
+    expect(() =>
+      createInvoice(db, user, {
+        patientId,
+        items: [{ kind: 'product', productId, qty: 1, unitPrice: 10 }],
+        discount: 0,
+        payment: { amount: 0, method: 'cash' },
+        receiptLang: 'en',
+        emailDoctor: false
+      })
+    ).toThrow('insufficient_stock')
+  })
+
+  it('payments, overpayment guard, and void returns stock', () => {
+    receiveStock(db, user, { productId, boxes: 1 })
+    const r = createInvoice(db, user, {
+      patientId,
+      items: [
+        { kind: 'service', description: 'Consultation', qty: 1, unitPrice: 300 },
+        { kind: 'product', productId, qty: 20, unitPrice: 10 }
+      ],
+      discount: 50,
+      payment: { amount: 200, method: 'cash' },
+      receiptLang: 'en',
+      emailDoctor: false
+    })
+    expect(() => addPayment(db, user, r.invoiceId, 1000, 'card')).toThrow('payment_exceeds')
+    addPayment(db, user, r.invoiceId, 250, 'card')
+    expect(getInvoiceDetail(db, r.invoiceId).invoice.remaining).toBe(0)
+    expect(listProducts(db)[0].stock).toBe(80)
+    voidInvoice(db, user, r.invoiceId, 'mistake')
+    expect(listProducts(db)[0].stock).toBe(100)
+    expect(getInvoiceDetail(db, r.invoiceId).patientBalance).toBe(0)
+  })
+
+  it('renders an Arabic receipt with products, lot, and payment summary', () => {
+    receiveStock(db, user, { productId, boxes: 1, lotNumber: 'LOT-77' })
+    const r = createInvoice(db, user, {
+      patientId,
+      items: [{ kind: 'product', productId, qty: 30, unitPrice: 10 }],
+      discount: 0,
+      payment: { amount: 100, method: 'cash' },
+      receiptLang: 'ar',
+      emailDoctor: false
+    })
+    const detail = getInvoiceDetail(db, r.invoiceId)
+    const html = receiptHtml({ detail, settings: defaultSettings(), lang: 'ar', payment: detail.payments[0], issuedBy: 'Dr', fontsCss: '' })
+    expect(html).toContain('dir="rtl"')
+    expect(html).toContain('المنتجات المستخدمة')
+    expect(html).toContain('LOT-77')
+    expect(html).toContain('المدفوع الآن')
+    expect(html).toContain('200.00') // remaining
+    expect(html).toContain('سارة أحمد')
+  })
+})
+
+describe('backup export / import', () => {
+  it('round-trips with the export password and rejects a wrong one', async () => {
+    const { db, key } = freshDb()
+    createPatient(db, user, { full_name: 'Patient One' } as never)
+    const out = join(dir, 'b.clinicbak')
+    const header = await exportBackup(db, key, out, 'export-pass-123', { appVersion: '1', clinicName: 'Test Clinic' })
+    expect(header.counts.patients).toBe(1)
+    expect(readBackupHeader(out).clinicName).toBe('Test Clinic')
+    expect(readFileSync(out).includes(Buffer.from('Patient One'))).toBe(false)
+
+    await expect(decryptBackupTo(out, 'wrong-password', randomKey())).rejects.toThrow('wrong_export_password')
+
+    const newKey = randomKey()
+    const tmp = await decryptBackupTo(out, 'export-pass-123', newKey)
+    const restored = openEncrypted(tmp, newKey)
+    expect((restored.prepare('SELECT full_name FROM patients').get() as { full_name: string }).full_name).toBe('Patient One')
+    restored.close()
+  })
+})

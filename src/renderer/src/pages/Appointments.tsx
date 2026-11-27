@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { ActionIcon, Badge, Button, Card, Group, Menu, Modal, NumberInput, SegmentedControl, Stack, Table, Text, TextInput, Textarea } from '@mantine/core'
+import { DateInput, TimeInput } from '@mantine/dates'
+import { IconBrandWhatsapp, IconChevronLeft, IconChevronRight, IconDots, IconPlus, IconTrash, IconEdit } from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+import type { Appointment } from '@shared/types'
+import { call, showError } from '../api'
+import { addDays, parseYmd, today, ymd } from '../format'
+import { useSession } from '../session'
+import { PageHeader, PatientPicker, confirmAction } from '../components/common'
+
+const STATUS_COLOR: Record<string, string> = { scheduled: 'blue', done: 'teal', cancelled: 'gray', no_show: 'red' }
+
+interface FormState {
+  id?: number
+  patient_id: number | null
+  date: string
+  time: string
+  duration_min: number
+  type: string
+  notes: string
+  status: Appointment['status']
+}
+
+export default function Appointments(): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const nav = useNavigate()
+  const [params] = useSearchParams()
+  const { settings } = useSession()
+  const [day, setDay] = useState(today())
+  const [view, setView] = useState<'day' | 'week'>('day')
+  const [rows, setRows] = useState<Appointment[]>([])
+  const [form, setForm] = useState<FormState | null>(null)
+
+  const load = useCallback(() => {
+    const to = view === 'day' ? day : addDays(day, 6)
+    call<Appointment[]>('appointments:list', { from: day, to }).then(setRows).catch(showError)
+  }, [day, view])
+  useEffect(load, [load])
+
+  const blank = (patientId: number | null = null): FormState => ({ patient_id: patientId, date: day, time: '10:00', duration_min: 30, type: '', notes: '', status: 'scheduled' })
+
+  useEffect(() => {
+    const p = params.get('patient')
+    if (p) setForm(blank(Number(p)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params])
+
+  const save = async (): Promise<void> => {
+    if (!form?.patient_id) return
+    try {
+      await call('appointments:save', {
+        id: form.id,
+        patient_id: form.patient_id,
+        start_at: `${form.date} ${form.time}`,
+        duration_min: form.duration_min,
+        type: form.type,
+        notes: form.notes,
+        status: form.status
+      })
+      setForm(null)
+      load()
+    } catch (e) {
+      showError(e)
+    }
+  }
+
+  const setStatus = (a: Appointment, status: Appointment['status']): void => {
+    call('appointments:save', { ...a, status }).then(load).catch(showError)
+  }
+
+  const remind = (a: Appointment): void => {
+    if (!a.patient_phone) return
+    call('app:whatsapp', {
+      phone: a.patient_phone,
+      text: t('appointments.reminderText', {
+        name: a.patient_name,
+        clinic: (i18n.language === 'ar' && settings?.clinicNameAr) || settings?.clinicName,
+        date: a.start_at.slice(0, 10),
+        time: a.start_at.slice(11, 16)
+      })
+    }).catch(showError)
+  }
+
+  const dayLabel = parseYmd(day)!.toLocaleDateString(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const isRtl = i18n.language === 'ar'
+
+  return (
+    <>
+      <PageHeader title={t('appointments.title')}>
+        <Button leftSection={<IconPlus size={18} />} onClick={() => setForm(blank())}>
+          {t('appointments.add')}
+        </Button>
+      </PageHeader>
+      <Card withBorder>
+        <Group justify="space-between" mb="md">
+          <Group gap="xs">
+            <ActionIcon variant="default" onClick={() => setDay(addDays(day, view === 'day' ? -1 : -7))}>
+              {isRtl ? <IconChevronRight size={18} /> : <IconChevronLeft size={18} />}
+            </ActionIcon>
+            <Button variant={day === today() ? 'filled' : 'default'} onClick={() => setDay(today())}>
+              {t('appointments.today')}
+            </Button>
+            <ActionIcon variant="default" onClick={() => setDay(addDays(day, view === 'day' ? 1 : 7))}>
+              {isRtl ? <IconChevronLeft size={18} /> : <IconChevronRight size={18} />}
+            </ActionIcon>
+            <DateInput value={parseYmd(day)} onChange={(d) => d && setDay(ymd(d as Date)!)} valueFormat="YYYY-MM-DD" w={140} />
+            <Text fw={600}>{dayLabel}</Text>
+          </Group>
+          <SegmentedControl value={view} onChange={(v) => setView(v as 'day' | 'week')} data={[{ value: 'day', label: t('appointments.day') }, { value: 'week', label: t('appointments.week') }]} />
+        </Group>
+        <Table highlightOnHover>
+          <Table.Tbody>
+            {rows.map((a) => (
+              <Table.Tr key={a.id} style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}>
+                <Table.Td w={view === 'week' ? 150 : 80} className="num" fw={600}>
+                  {view === 'week' ? a.start_at : a.start_at.slice(11, 16)}
+                </Table.Td>
+                <Table.Td className="clickable-row" onClick={() => nav(`/patients/${a.patient_id}`)}>
+                  <Text fw={500}>{a.patient_name}</Text>
+                  <Text size="xs" c="dimmed" className="ltr" span>{a.patient_phone}</Text>
+                </Table.Td>
+                <Table.Td>{a.type}</Table.Td>
+                <Table.Td c="dimmed">{a.duration_min}′</Table.Td>
+                <Table.Td c="dimmed">{a.notes}</Table.Td>
+                <Table.Td>
+                  <Menu>
+                    <Menu.Target>
+                      <Badge color={STATUS_COLOR[a.status]} variant="light" style={{ cursor: 'pointer' }}>
+                        {t(`appointments.status.${a.status}`)}
+                      </Badge>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      {(['scheduled', 'done', 'no_show', 'cancelled'] as const).map((s) => (
+                        <Menu.Item key={s} onClick={() => setStatus(a, s)}>{t(`appointments.status.${s}`)}</Menu.Item>
+                      ))}
+                    </Menu.Dropdown>
+                  </Menu>
+                </Table.Td>
+                <Table.Td w={120}>
+                  <Group gap={4} wrap="nowrap">
+                    {a.patient_phone && (
+                      <ActionIcon variant="light" color="green" onClick={() => remind(a)} title={t('appointments.reminder')}>
+                        <IconBrandWhatsapp size={16} />
+                      </ActionIcon>
+                    )}
+                    <Button size="compact-xs" variant="light" onClick={() => nav(`/new?patient=${a.patient_id}`)}>
+                      <IconPlus size={14} />
+                    </Button>
+                    <Menu>
+                      <Menu.Target>
+                        <ActionIcon variant="subtle"><IconDots size={16} /></ActionIcon>
+                      </Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Item
+                          leftSection={<IconEdit size={14} />}
+                          onClick={() => setForm({ id: a.id, patient_id: a.patient_id, date: a.start_at.slice(0, 10), time: a.start_at.slice(11, 16), duration_min: a.duration_min, type: a.type ?? '', notes: a.notes ?? '', status: a.status })}
+                        >
+                          {t('common.edit')}
+                        </Menu.Item>
+                        <Menu.Item
+                          color="red"
+                          leftSection={<IconTrash size={14} />}
+                          onClick={async () => {
+                            if (await confirmAction({ title: t('common.delete'), message: `${a.patient_name} — ${a.start_at}`, danger: true })) {
+                              call('appointments:delete', a.id).then(load).catch(showError)
+                            }
+                          }}
+                        >
+                          {t('common.delete')}
+                        </Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
+                  </Group>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+        {rows.length === 0 && (
+          <Stack align="center" py="xl">
+            <Text c="dimmed">{t('dashboard.noAppointments')}</Text>
+            <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => setForm(blank())}>{t('appointments.add')}</Button>
+          </Stack>
+        )}
+      </Card>
+
+      <Modal opened={!!form} onClose={() => setForm(null)} title={form?.id ? t('appointments.edit') : t('appointments.add')}>
+        {form && (
+          <form onSubmit={(e) => { e.preventDefault(); void save() }}>
+            <Stack>
+              <PatientPicker label={t('invoice.patient')} value={form.patient_id} onChange={(id) => setForm({ ...form, patient_id: id })} autoFocus={!form.patient_id} />
+              <Group grow>
+                <DateInput label={t('common.date')} value={parseYmd(form.date)} onChange={(d) => d && setForm({ ...form, date: ymd(d as Date)! })} valueFormat="YYYY-MM-DD" />
+                <TimeInput label={t('appointments.time')} value={form.time} onChange={(e) => setForm({ ...form, time: e.currentTarget.value })} />
+                <NumberInput label={t('appointments.duration')} value={form.duration_min} onChange={(v) => setForm({ ...form, duration_min: Number(v) || 30 })} min={5} step={15} />
+              </Group>
+              <TextInput label={t('appointments.type')} value={form.type} onChange={(e) => setForm({ ...form, type: e.currentTarget.value })} />
+              <Textarea label={t('common.notes')} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.currentTarget.value })} autosize minRows={2} />
+              <Button type="submit" disabled={!form.patient_id}>{t('common.save')}</Button>
+            </Stack>
+          </form>
+        )}
+      </Modal>
+    </>
+  )
+}
