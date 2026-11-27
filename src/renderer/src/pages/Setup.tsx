@@ -80,8 +80,8 @@ export default function Setup(): JSX.Element {
   }
 
   return (
-    <Center h="100vh" p="sm" bg="var(--mantine-color-gray-light)">
-      <Stack align="center" gap={0} w="100%" mah="calc(100vh - 120px)">
+    <Center h="100vh" p="sm" pb={52} bg="var(--mantine-color-gray-light)">
+      <Stack align="center" gap={0} w="100%" mah="calc(100vh - 80px)">
       {/* Compact card that always fits the window; scrolls inside only on very small screens. */}
       <Card shadow="md" radius="md" p="lg" w={680} maw="100%" mah="100%" style={{ overflowY: "auto" }}>
         <Group justify="space-between" mb="sm" wrap="nowrap">
@@ -200,8 +200,8 @@ export default function Setup(): JSX.Element {
           </Stepper.Step>
         </Stepper>
       </Card>
-      <PreAuthFooter />
       </Stack>
+      <PreAuthFooter />
     </Center>
   )
 }

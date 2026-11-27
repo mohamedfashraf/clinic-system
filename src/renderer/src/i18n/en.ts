@@ -376,6 +376,7 @@ const en = {
     autoLock: 'Auto-lock after inactivity (minutes, 0 = never)',
     version: 'Version',
     checkUpdates: 'Check for updates',
+    updateError: 'Could not check for updates right now. Check the internet connection and try again later.',
     upToDate: 'You have the latest version',
     devMode: 'Updates are disabled in development mode',
     updateAvailable: 'Version {{version}} is available',
