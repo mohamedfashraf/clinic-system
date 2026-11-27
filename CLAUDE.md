@@ -55,5 +55,6 @@ launches Electron (`env -u ELECTRON_RUN_AS_NODE ...`).
   with the same tag by electron-builder's parallel upload. Fixed: the workflow now uploads with one `gh` command.
   Never reuse a tag that already has a (draft) release; use the next version.
 - User data lives in `%APPDATA%\Clinic Manager` and is never touched by updates or rebuilds.
+- Planned (not built): multi-PC / remote access design is in `docs/NETWORK_PLAN.md`. Read it before working on networking.
 - UI style: black/charcoal (no blue), compact controls, every input has an ⓘ help tooltip (`src/renderer/src/i18n/help.ts`),
   Lucide icons only. All UI text in both `i18n/en.ts` and `i18n/ar.ts`.
