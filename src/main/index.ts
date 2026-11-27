@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
-import { copyFileSync, existsSync, readFileSync, statSync } from 'fs'
+import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron'
+import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
 import type { AppStatus, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, Settings } from '@shared/types'
 import { handle, setAllowedOrigin } from './ipc'
@@ -43,12 +43,66 @@ app.on('second-instance', () => {
   }
 })
 
+// ---------- window size: fits the screen, remembers where the user left it ----------
+
+interface WinState {
+  x?: number
+  y?: number
+  width: number
+  height: number
+  maximized: boolean
+}
+const winStateFile = (): string => join(app.getPath('userData'), 'window-state.json')
+
+function loadWinState(): WinState {
+  const area = screen.getPrimaryDisplay().workAreaSize
+  // Default: a comfortable window (not full screen), at most 80% of the screen.
+  const def: WinState = {
+    width: Math.min(1180, Math.round(area.width * 0.8)),
+    height: Math.min(760, Math.round(area.height * 0.85)),
+    maximized: false
+  }
+  try {
+    const s = JSON.parse(readFileSync(winStateFile(), 'utf8')) as WinState
+    // Only reuse a saved position if it is still on a connected screen.
+    const visible =
+      s.x !== undefined &&
+      s.y !== undefined &&
+      screen.getAllDisplays().some((d) => {
+        const b = d.workArea
+        return s.x! >= b.x - 50 && s.y! >= b.y - 50 && s.x! < b.x + b.width - 100 && s.y! < b.y + b.height - 100
+      })
+    return {
+      width: Math.max(800, Math.min(s.width, area.width)),
+      height: Math.max(560, Math.min(s.height, area.height)),
+      x: visible ? s.x : undefined,
+      y: visible ? s.y : undefined,
+      maximized: !!s.maximized
+    }
+  } catch {
+    return def
+  }
+}
+
+function saveWinState(win: BrowserWindow): void {
+  try {
+    const b = win.getNormalBounds()
+    writeFileSync(winStateFile(), JSON.stringify({ ...b, maximized: win.isMaximized() }))
+  } catch {
+    /* ignore */
+  }
+}
+
 function createWindow(): void {
+  const st = loadWinState()
   mainWindow = new BrowserWindow({
-    width: 1360,
-    height: 860,
-    minWidth: 1024,
-    minHeight: 680,
+    width: st.width,
+    height: st.height,
+    x: st.x,
+    y: st.y,
+    center: st.x === undefined,
+    minWidth: 800,
+    minHeight: 560,
     show: false,
     title: 'Clinic Manager',
     autoHideMenuBar: true,
@@ -62,9 +116,10 @@ function createWindow(): void {
     }
   })
   mainWindow.once('ready-to-show', () => {
-    mainWindow?.maximize()
+    if (st.maximized) mainWindow?.maximize()
     mainWindow?.show()
   })
+  mainWindow.on('close', () => mainWindow && saveWinState(mainWindow))
   // No pop-ups or navigation away from the app.
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   mainWindow.webContents.on('will-navigate', (e, url) => {

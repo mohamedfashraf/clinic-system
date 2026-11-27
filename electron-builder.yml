@@ -28,4 +28,6 @@ nsis:
   deleteAppDataOnUninstall: false
 publish:
   - provider: github
+    owner: mohamedfashraf
+    repo: clinic-system
     releaseType: release

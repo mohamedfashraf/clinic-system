@@ -40,6 +40,7 @@ import {
   IconUsers
 } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
+import { useMediaQuery } from '@mantine/hooks'
 import type { AuditEntry, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { useSession, type PublicSettings } from '../session'
@@ -596,6 +597,7 @@ export default function SettingsPage(): JSX.Element {
   const { settings, setSettings } = useSession()
   const [s, setS] = useState<PublicSettings | null>(settings)
   const [dirty, setDirty] = useState(false)
+  const narrow = useMediaQuery("(max-width: 1000px)") ?? false
   useEffect(() => {
     if (!dirty) setS(settings)
   }, [settings, dirty])
@@ -621,8 +623,8 @@ export default function SettingsPage(): JSX.Element {
   return (
     <>
       <Title order={2} mb="md">{t('settings.title')}</Title>
-      <Tabs defaultValue="clinic" orientation="vertical" variant="pills">
-        <Tabs.List mx="md" miw={200}>
+      <Tabs defaultValue="clinic" orientation={narrow ? "horizontal" : "vertical"} variant="pills">
+        <Tabs.List mx={narrow ? 0 : "md"} mb={narrow ? "sm" : 0} miw={narrow ? undefined : 190}>
           <Tabs.Tab value="clinic" leftSection={<IconBuildingHospital size={16} />}>{t('settings.clinic')}</Tabs.Tab>
           <Tabs.Tab value="receipts" leftSection={<IconReceipt size={16} />}>{t('settings.receipts')}</Tabs.Tab>
           <Tabs.Tab value="users" leftSection={<IconUsers size={16} />}>{t('settings.users')}</Tabs.Tab>

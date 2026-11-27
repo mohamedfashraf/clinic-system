@@ -56,5 +56,10 @@
   "allowScripts": {
     "electron@37.10.3": true,
     "esbuild@0.25.12": true
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mohamedfashraf/clinic-system.git"
+  },
+  "homepage": "https://github.com/mohamedfashraf/clinic-system"
 }

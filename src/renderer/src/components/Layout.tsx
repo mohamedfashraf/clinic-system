@@ -17,6 +17,7 @@ import {
   useMantineColorScheme
 } from '@mantine/core'
 import { Spotlight, spotlight } from '@mantine/spotlight'
+import { useMediaQuery } from '@mantine/hooks'
 import {
   IconBox,
   IconCalendar,
@@ -158,6 +159,9 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
   const [pwOpen, setPwOpen] = useState(false)
   const loc = useLocation()
+  // Responsive: icon-only sidebar and smaller header on narrow windows.
+  const narrow = useMediaQuery("(max-width: 1100px)") ?? false
+  const tiny = useMediaQuery("(max-width: 900px)") ?? false
 
   const lock = useCallback(() => void logout(), [logout])
   useAutoLock(settings?.autoLockMinutes ?? 15, lock)
@@ -180,17 +184,18 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const clinicName = settings ? (document.documentElement.lang === 'ar' && settings.clinicNameAr) || settings.clinicName : ''
 
   return (
-    <AppShell header={{ height: 52 }} navbar={{ width: 200, breakpoint: 0 }} padding="sm">
+    <AppShell header={{ height: 52 }} navbar={{ width: narrow ? 60 : 200, breakpoint: 0 }} padding="sm">
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group gap="sm" wrap="nowrap">
+          <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flexShrink: 1 }}>
             {settings?.clinicLogo && <img src={settings.clinicLogo} style={{ height: 36, maxWidth: 90, objectFit: 'contain' }} />}
-            <Text fw={700} size="lg">
+            <Text fw={700} size="lg" truncate="end" maw={tiny ? 160 : 320}>
               {clinicName || t('app.name')}
             </Text>
           </Group>
           <TextInput
-            w={360}
+            style={{ flex: 1, maxWidth: 380, minWidth: 120 }}
+            mx="sm"
             readOnly
             leftSection={<IconSearch size={16} />}
             placeholder={t('nav.searchPlaceholder')}
@@ -206,8 +211,8 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             </Tooltip>
             <Menu position="bottom-end" shadow="md">
               <Menu.Target>
-                <Button variant="subtle" leftSection={<Avatar size="sm" color="dark">{user?.displayName.slice(0, 1)}</Avatar>}>
-                  {user?.displayName}
+                <Button variant="subtle" px={tiny ? 4 : undefined} leftSection={<Avatar size="sm" color="dark">{user?.displayName.slice(0, 1)}</Avatar>}>
+                  {tiny ? null : user?.displayName}
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
@@ -232,16 +237,19 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       <AppShell.Navbar p="xs">
         <AppShell.Section grow>
           {links.map((l) => (
-            <NavLink
-              key={l.to}
-              component={RouterLink}
-              to={l.to}
-              label={l.label}
-              leftSection={<l.icon size={18} stroke={1.6} />}
-              active={l.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(l.to)}
-              variant="filled"
-              style={{ borderRadius: 6, marginBottom: 1 }}
-            />
+            <Tooltip key={l.to} label={l.label} position={document.documentElement.dir === "rtl" ? "left" : "right"} disabled={!narrow} withArrow>
+              <NavLink
+                component={RouterLink}
+                to={l.to}
+                label={narrow ? null : l.label}
+                aria-label={l.label}
+                leftSection={<l.icon size={18} stroke={1.6} />}
+                active={l.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(l.to)}
+                variant="filled"
+                style={{ borderRadius: 6, marginBottom: 1, justifyContent: narrow ? "center" : undefined }}
+                styles={narrow ? { section: { marginInline: 0 } } : undefined}
+              />
+            </Tooltip>
           ))}
         </AppShell.Section>
         <AppShell.Section>
