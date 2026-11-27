@@ -16,7 +16,17 @@ import {
   Loader,
   localStorageColorSchemeManager,
   MantineProvider,
-  useDirection
+  useDirection,
+  Badge,
+  Progress,
+  SegmentedControl,
+  Avatar,
+  ThemeIcon,
+  Chip,
+  Modal,
+  Tooltip,
+  Notification,
+  Stepper
 } from '@mantine/core'
 import { DatesProvider } from '@mantine/dates'
 import { Notifications } from '@mantine/notifications'
@@ -55,12 +65,23 @@ const theme = createTheme({
   components: {
     Button: Button.extend({ defaultProps: { size: 'sm' } }),
     Table: Table.extend({ defaultProps: { verticalSpacing: 6, horizontalSpacing: 'sm', fz: 'sm' } }),
-    Card: Card.extend({ defaultProps: { padding: 'sm' } }),
     TextInput: TextInput.extend({ defaultProps: { size: 'sm' } }),
     NumberInput: NumberInput.extend({ defaultProps: { size: 'sm' } }),
     Select: Select.extend({ defaultProps: { size: 'sm' } }),
     Tabs: Tabs.extend({ defaultProps: { color: 'ink' } }),
-    NavLink: NavLink.extend({ styles: { root: { paddingBlock: 6 } } })
+    NavLink: NavLink.extend({ styles: { root: { paddingBlock: 6 } } }),
+    // Same corner radius as buttons everywhere: no rounded "pill" shapes.
+    Badge: Badge.extend({ defaultProps: { radius: 'sm' } }),
+    Progress: Progress.extend({ defaultProps: { radius: 'sm' } }),
+    SegmentedControl: SegmentedControl.extend({ defaultProps: { radius: 'sm' } }),
+    Avatar: Avatar.extend({ defaultProps: { radius: 'sm' } }),
+    ThemeIcon: ThemeIcon.extend({ defaultProps: { radius: 'sm' } }),
+    Chip: Chip.extend({ defaultProps: { radius: 'sm' } }),
+    Card: Card.extend({ defaultProps: { padding: 'sm', radius: 'sm' } }),
+    Modal: Modal.extend({ defaultProps: { radius: 'sm' } }),
+    Tooltip: Tooltip.extend({ defaultProps: { radius: 'sm' } }),
+    Notification: Notification.extend({ defaultProps: { radius: 'sm' } }),
+    Stepper: Stepper.extend({ defaultProps: { radius: 'sm' } })
   }
 })
 

@@ -28,7 +28,7 @@ function Stat({ label, value, icon, color, sub }: { label: string; value: ReactN
             </Text>
           )}
         </div>
-        <ThemeIcon size={36} radius="md" variant="light" color={color}>
+        <ThemeIcon size={36} radius="sm" variant="light" color={color}>
           {icon}
         </ThemeIcon>
       </Group>

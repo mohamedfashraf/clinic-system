@@ -67,7 +67,7 @@ function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Eleme
       <div>
         <Text size="sm" fw={500} mb={4}>{t('settings.logo')}</Text>
         <Group>
-          {s.clinicLogo && <img src={s.clinicLogo} style={{ height: 64, maxWidth: 200, objectFit: 'contain', border: '1px solid var(--mantine-color-gray-3)', borderRadius: 8, padding: 4 }} />}
+          {s.clinicLogo && <img src={s.clinicLogo} style={{ height: 64, maxWidth: 200, objectFit: 'contain', border: '1px solid var(--mantine-color-gray-3)', borderRadius: "var(--mantine-radius-sm)", padding: 4 }} />}
           <Button
             variant="light"
             onClick={async () => {
@@ -528,7 +528,7 @@ function UpdatesTab(): JSX.Element {
   return (
     <Stack maw={560}>
       <Group gap="md" wrap="nowrap">
-        <ThemeIcon size={56} radius="md" color="dark">
+        <ThemeIcon size={56} radius="sm" color="dark">
           <IconPlus size={30} strokeWidth={3} />
         </ThemeIcon>
         <div>

@@ -69,7 +69,7 @@ export function ReceiptView({ receiptId, fit = 'width', maxHeight }: { receiptId
   const scale = Math.max(0.55, Math.min(1.4, byWidth, fit === 'page' ? byHeight : Infinity))
 
   return (
-    <div ref={box} style={{ background: 'var(--mantine-color-gray-light)', padding: 16, borderRadius: 6, display: 'flex', justifyContent: 'center' }}>
+    <div ref={box} style={{ background: 'var(--mantine-color-gray-light)', padding: 16, borderRadius: "var(--mantine-radius-sm)", display: 'flex', justifyContent: 'center' }}>
       <div style={{ position: 'relative', width: paper.w * scale, height: pageH * scale, background: '#fff', boxShadow: '0 2px 12px rgba(0,0,0,.18)' }}>
         {html && (
           <iframe
