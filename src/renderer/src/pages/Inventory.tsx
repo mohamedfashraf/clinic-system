@@ -169,7 +169,7 @@ function ReceiveForm({ product, onClose, onSaved }: { product: ProductWithStock 
   )
 }
 
-const STATUS_COLOR: Record<string, string> = { opened: 'teal', sealed: 'blue', finished: 'gray', discarded: 'red' }
+const STATUS_COLOR: Record<string, string> = { opened: 'teal', sealed: 'dark', finished: 'gray', discarded: 'red' }
 
 function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
   product: ProductWithStock | null
@@ -244,13 +244,15 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
         <Table.Td>
           <Badge color={STATUS_COLOR[b.status]} variant={b.status === 'opened' ? 'filled' : 'light'}>{t(`inventory.${b.status}`)}</Badge>
         </Table.Td>
-        <Table.Td className="ltr">{b.lot_number ?? '—'}</Table.Td>
+        <Table.Td className="ltr">{b.lot_number ?? <Text size="sm" c="dimmed">{t('inventory.noLot')}</Text>}</Table.Td>
         <Table.Td>
           {b.expiry_date ? (
             <Text size="sm" c={exp !== null && exp < 0 ? 'red' : exp !== null && exp < 60 ? 'orange' : undefined}>
               {b.expiry_date}
             </Text>
-          ) : '—'}
+          ) : (
+            <Text size="sm" c="dimmed">{t('inventory.noExpiry')}</Text>
+          )}
         </Table.Td>
         <Table.Td className="num">{qty(b.qty_remaining)} / {qty(b.qty_total)}</Table.Td>
         <Table.Td>
@@ -288,12 +290,19 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
         <Stack>
           <Group justify="space-between">
             <Group>
-              <ThemeIcon size={38} variant="light" color={product.stock <= product.min_stock_alert ? 'orange' : 'teal'}>
-                <IconBox />
+              <ThemeIcon size={38} variant="light" color="dark">
+                <IconBox size={20} />
               </ThemeIcon>
               <div>
-                <Text size="lg" fw={700} className="num">{qty(product.stock)} {t(`inventory.units.${product.unit}`, product.unit)}</Text>
-                <Text size="sm" c="dimmed">{product.brand} · {money(product.sell_price)} / {t(`inventory.units.${product.unit}`, product.unit)}</Text>
+                <Group gap={8}>
+                  <Text size="lg" fw={700} className="num">{qty(product.stock)} {t(`inventory.units.${product.unit}`, product.unit)}</Text>
+                  {product.min_stock_alert > 0 && product.stock <= product.min_stock_alert && (
+                    <Badge size="sm" variant="light" color="orange">{t('dashboard.lowStock')}</Badge>
+                  )}
+                </Group>
+                <Text size="sm" c="dimmed">
+                  {[product.brand, `${money(product.sell_price)} / ${t(`inventory.units.${product.unit}`, product.unit)}`].filter(Boolean).join(' · ')}
+                </Text>
               </div>
             </Group>
             <Group>
@@ -314,6 +323,16 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
                 </Stack>
               ) : (
                 <Table>
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th w={100}>{t('common.status')}</Table.Th>
+                      <Table.Th>{t('inventory.lot')}</Table.Th>
+                      <Table.Th>{t('inventory.expiry')}</Table.Th>
+                      <Table.Th>{t('inventory.remaining')}</Table.Th>
+                      <Table.Th>{t('inventory.boxInfo')}</Table.Th>
+                      <Table.Th />
+                    </Table.Tr>
+                  </Table.Thead>
                   <Table.Tbody>{active.map(row)}</Table.Tbody>
                 </Table>
               )}
