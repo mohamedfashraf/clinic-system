@@ -44,3 +44,6 @@ The installer is not code-signed, so on first install Windows SmartScreen shows
 `%APPDATA%\Clinic Manager\` holds `clinic.db` (encrypted), `keystore.json` (encrypted keys only), `photos\` and `backups\`.
 Receipts go to `Documents\Clinic Manager\Receipts` by default (changeable in Settings, e.g. to a OneDrive folder).
 Uninstalling or updating never deletes this data.
+
+## Roadmap
+- **Clinic network:** several clinic PCs share the same data live, and the doctor can connect from home over Tailscale. No cloud. See [docs/NETWORK_PLAN.md](docs/NETWORK_PLAN.md).
