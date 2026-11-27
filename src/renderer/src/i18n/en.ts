@@ -52,6 +52,7 @@ const en = {
     lock: 'Lock',
     logout: 'Log out',
     changePassword: 'Change password',
+    searchHint: 'Type a name, phone number or file number',
     searchPlaceholder: 'Search patients… (Ctrl+K)'
   },
   auth: {
@@ -109,7 +110,7 @@ const en = {
     followups: 'Follow-ups (±7 days)',
     monthly: 'Revenue — last 12 months',
     noAppointments: 'No appointments today',
-    allGood: 'All good ✓',
+    allGood: 'All good',
     left: 'left',
     useBefore: 'use before'
   },

@@ -54,6 +54,7 @@ const ar: Messages = {
     lock: 'قفل',
     logout: 'تسجيل الخروج',
     changePassword: 'تغيير كلمة المرور',
+    searchHint: 'اكتب الاسم أو رقم الهاتف أو رقم الملف',
     searchPlaceholder: 'ابحث عن مريض… (Ctrl+K)'
   },
   auth: {
@@ -111,7 +112,7 @@ const ar: Messages = {
     followups: 'المتابعات (±7 أيام)',
     monthly: 'الإيرادات — آخر 12 شهراً',
     noAppointments: 'لا توجد مواعيد اليوم',
-    allGood: 'كل شيء جيد ✓',
+    allGood: 'كل شيء جيد',
     left: 'متبقٍ',
     useBefore: 'استخدم قبل'
   },

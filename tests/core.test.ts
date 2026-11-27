@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 
 import { generateRecoveryCode, normalizeRecoveryCode, randomKey, unwrapKey, wrapKey, encryptBuffer, decryptBuffer } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
-import { createPatient } from '../src/main/services/patients'
+import { createPatient, searchPatients } from '../src/main/services/patients'
 import { createProduct, listBatches, listProducts, openBox, receiveStock } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoiceDetail, voidInvoice } from '../src/main/services/invoices'
 import { decryptBackupTo, exportBackup, readBackupHeader } from '../src/main/services/backup'
@@ -174,6 +174,20 @@ describe('inventory & invoices', () => {
     expect(html).toContain('المدفوع الآن')
     expect(html).toContain('200.00') // remaining
     expect(html).toContain('سارة أحمد')
+  })
+})
+
+describe('patient search', () => {
+  it('finds by phone typed in any format', () => {
+    const { db } = freshDb()
+    createPatient(db, user, { full_name: 'Mona', phone: '01012345678' } as never)
+    createPatient(db, user, { full_name: 'Sara', phone: '010 9999 1111' } as never)
+    const names = (q: string): string[] => searchPatients(db, q).rows.map((r) => r.full_name)
+    expect(names('01012345678')).toEqual(['Mona'])
+    expect(names('+20 10 1234 5678')).toEqual(['Mona'])
+    expect(names('010-1234-5678')).toEqual(['Mona'])
+    expect(names('01099991111')).toEqual(['Sara'])
+    expect(names('Mo')).toEqual(['Mona'])
   })
 })
 

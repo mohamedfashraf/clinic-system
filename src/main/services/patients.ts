@@ -44,9 +44,18 @@ export function searchPatients(
   q: string,
   opts: { limit?: number; offset?: number; withBalance?: boolean } = {}
 ): { rows: PatientListRow[]; total: number } {
-  const term = `%${(q ?? '').trim()}%`
-  const where = `WHERE p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.national_id LIKE @t`
-  const total = (db.prepare(`SELECT count(*) AS c FROM patients p ${where}`).get({ t: term }) as { c: number }).c
+  const raw = (q ?? '').trim()
+  const term = `%${raw}%`
+  // Phone search ignores spaces, dashes, "+" and the country code: "010 1234-5678", "+20 10…" all match.
+  let digits = raw.replace(/\D/g, '')
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.startsWith('20') && digits.length > 10) digits = digits.slice(2)
+  digits = digits.replace(/^0+/, '')
+  const cleanPhone = (col: string): string => `replace(replace(replace(replace(${col}, ' ', ''), '-', ''), '+', ''), '(', '')`
+  const phoneMatch = digits.length >= 3 ? ` OR ${cleanPhone('p.phone')} LIKE @d OR ${cleanPhone('p.alt_phone')} LIKE @d` : ''
+  const where = `WHERE p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.national_id LIKE @t${phoneMatch}`
+  const params = { t: term, d: `%${digits}%` }
+  const total = (db.prepare(`SELECT count(*) AS c FROM patients p ${where}`).get(params) as { c: number }).c
   const rows = db
     .prepare(
       `SELECT p.*, ${BALANCE_SQL} AS balance,
@@ -55,7 +64,7 @@ export function searchPatients(
        ORDER BY COALESCE((SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id), p.created_at) DESC
        LIMIT @limit OFFSET @offset`
     )
-    .all({ t: term, limit: opts.limit ?? 50, offset: opts.offset ?? 0 }) as PatientListRow[]
+    .all({ ...params, limit: opts.limit ?? 50, offset: opts.offset ?? 0 }) as PatientListRow[]
   for (const r of rows) r.balance = round2(r.balance)
   return { rows, total }
 }

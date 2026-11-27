@@ -27,3 +27,17 @@ body {
 .mantine-AppShell-main {
   min-width: 0;
 }
+
+/* The window itself never scrolls; the page area (.page-scroll) does. Chromium always puts the window
+   scrollbar on the right, but an element's scrollbar follows its direction: left in Arabic, right in English. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+.page-scroll {
+  height: calc(100dvh - var(--app-shell-header-offset, 52px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--mantine-spacing-sm);
+}

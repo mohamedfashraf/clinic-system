@@ -1,3 +1,4 @@
+import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState } from 'react'
 import {
@@ -534,7 +535,7 @@ function UpdatesTab(): JSX.Element {
         )}
       </Group>
       {u.state === 'dev' && <Text c="dimmed" size="sm">{t('settings.devMode')}</Text>}
-      {u.state === 'not-available' && <Text c="teal" size="sm">✓ {t('settings.upToDate')}</Text>}
+      {u.state === 'not-available' && <OkText>{t('settings.upToDate')}</OkText>}
       {u.state === 'downloading' && <Text size="sm">{t('settings.downloading', { percent: u.percent })}</Text>}
       {u.state === 'error' && (
         <Text c="orange.8" size="sm" title={u.message}>
