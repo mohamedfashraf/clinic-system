@@ -41,7 +41,7 @@ export default function Login(): JSX.Element {
   return (
     <Center h="100vh" p="sm" pb={52} bg="var(--mantine-color-gray-light)">
       <Stack align="center" gap={0} w="100%" mah="calc(100vh - 80px)">
-      <Card shadow="md" radius="md" p="lg" w={420} maw="100%" mah="100%" style={{ overflowY: "auto" }}>
+      <Card shadow="md" radius="sm" p="lg" w={420} maw="100%" mah="100%" style={{ overflowY: "auto" }}>
         <Group justify="space-between" mb="md">
           <Group gap="xs">
             <IconStethoscope size={30} color="var(--mantine-primary-color-filled)" />

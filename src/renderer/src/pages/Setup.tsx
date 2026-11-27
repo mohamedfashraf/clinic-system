@@ -83,7 +83,7 @@ export default function Setup(): JSX.Element {
     <Center h="100vh" p="sm" pb={52} bg="var(--mantine-color-gray-light)">
       <Stack align="center" gap={0} w="100%" mah="calc(100vh - 80px)">
       {/* Compact card that always fits the window; scrolls inside only on very small screens. */}
-      <Card shadow="md" radius="md" p="lg" w={680} maw="100%" mah="100%" style={{ overflowY: "auto" }}>
+      <Card shadow="md" radius="sm" p="lg" w={680} maw="100%" mah="100%" style={{ overflowY: "auto" }}>
         <Group justify="space-between" mb="sm" wrap="nowrap">
           <Group>
             <IconStethoscope size={28} color="var(--mantine-primary-color-filled)" />

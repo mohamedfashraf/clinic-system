@@ -215,7 +215,7 @@ export default function NewInvoice(): JSX.Element {
     return (
       <Card withBorder maw={640} mx="auto" mt="xl" p="xl">
         <Stack align="center">
-          <ThemeIcon size={52} radius={52} color="teal" variant="light">
+          <ThemeIcon size={52} radius="sm" color="teal" variant="light">
             <IconCircleCheck size={34} />
           </ThemeIcon>
           <Title order={3}>{t('invoice.created', { number: result.number })}</Title>

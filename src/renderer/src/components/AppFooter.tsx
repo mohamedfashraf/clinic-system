@@ -81,7 +81,7 @@ export function UpdateCheck(): JSX.Element {
                 {Math.floor(pct)}%
               </Text>
             </Group>
-            <Progress value={pct} size={5} radius="xl" animated striped mt={3} transitionDuration={300} />
+            <Progress value={pct} size={5} radius="sm" animated striped mt={3} transitionDuration={300} />
             <Text size="10px" c="dimmed" className="num ltr" mt={2} ta="center">
               {mb(u.transferred)} / {mb(u.total || 0)} MB{u.bytesPerSecond > 0 ? ` · ${mb(u.bytesPerSecond)} MB/s` : ''}
             </Text>

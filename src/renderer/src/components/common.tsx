@@ -141,7 +141,7 @@ export function RecoveryCodeBox({ code, clinic }: { code: string; clinic: string
       <Alert color="orange" icon={<IconAlertTriangle />} title={t('setup.recoveryTitle')}>
         {t('setup.recoveryWarning')}
       </Alert>
-      <Text className="recovery-code" fw={700} p="md" style={{ border: '2px dashed var(--mantine-color-orange-6)', borderRadius: 8 }}>
+      <Text className="recovery-code" fw={700} p="md" style={{ border: '2px dashed var(--mantine-color-orange-6)', borderRadius: "var(--mantine-radius-sm)" }}>
         {code}
       </Text>
       <Group justify="center">

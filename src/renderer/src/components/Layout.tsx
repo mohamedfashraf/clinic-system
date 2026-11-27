@@ -222,7 +222,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 leftSection={<l.icon size={18} strokeWidth={1.6} />}
                 active={l.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(l.to)}
                 variant="filled"
-                style={{ borderRadius: 6, marginBottom: 1, justifyContent: narrow ? "center" : undefined }}
+                style={{ borderRadius: "var(--mantine-radius-sm)", marginBottom: 1, justifyContent: narrow ? "center" : undefined }}
                 styles={narrow ? { section: { marginInline: 0 } } : undefined}
               />
             </Tooltip>

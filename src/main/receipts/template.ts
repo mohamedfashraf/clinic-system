@@ -185,11 +185,11 @@ body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; color: var(--ink); 
 .doc .title { font-size: 15px; font-weight: 700; letter-spacing: .3px; }
 .doc .no { font-size: 11px; font-weight: 600; }
 .doc .date { color: var(--muted); font-size: 9.5px; }
-.party { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.party { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
 .party .lbl { color: var(--muted); font-size: 9px; }
 .party .name { font-size: 12.5px; font-weight: 700; }
 .party .sub { color: var(--muted); font-size: 9.5px; }
-.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 10px; white-space: nowrap; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 4px; font-weight: 700; font-size: 10px; white-space: nowrap; }
 .pill.paid { color: var(--green); background: #ecfdf3; border: 1px solid #bbf7d0; }
 .pill.due { color: var(--red); background: #fef2f2; border: 1px solid #fecaca; }
 .pill.void { color: #fff; background: var(--red); }
