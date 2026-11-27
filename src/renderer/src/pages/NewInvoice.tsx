@@ -292,14 +292,14 @@ export default function NewInvoice(): JSX.Element {
   const lineRow = (l: Line): JSX.Element => {
     const over = l.kind === 'product' && l.stock !== undefined && Number(l.qty) > l.stock
     return (
-      <Group key={l.key} gap="xs" wrap="nowrap" align="flex-start">
+      <Stack key={l.key} gap={3}>
+      <Group gap="xs" wrap="nowrap" align="flex-start">
         <TextInput
           style={{ flex: 1 }}
           value={l.description}
           onChange={(e) => update(l.key, { description: e.currentTarget.value })}
           placeholder={t('invoice.description')}
           readOnly={l.kind === 'product'}
-          description={l.kind === 'product' ? t('invoice.inStock', { qty: fmtQty(l.stock ?? 0), unit: l.unit ?? '' }) : undefined}
           error={over ? ' ' : undefined}
         />
         <NumberInput w={100} aria-label={t('common.qty')} placeholder={t('common.qty')} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
@@ -311,6 +311,13 @@ export default function NewInvoice(): JSX.Element {
           <IconTrash size={16} />
         </ActionIcon>
       </Group>
+      {/* Stock on a small line under the row, so the boxes stay aligned and the name is not cut off. */}
+      {l.kind === 'product' && (
+        <Text size="xs" c={over ? 'orange.8' : 'dimmed'} px={4}>
+          {t('invoice.inStock', { qty: fmtQty(l.stock ?? 0), unit: l.unit ?? '' })}
+        </Text>
+      )}
+      </Stack>
     )
   }
 
