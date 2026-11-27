@@ -536,7 +536,11 @@ function UpdatesTab(): JSX.Element {
       {u.state === 'dev' && <Text c="dimmed" size="sm">{t('settings.devMode')}</Text>}
       {u.state === 'not-available' && <Text c="teal" size="sm">✓ {t('settings.upToDate')}</Text>}
       {u.state === 'downloading' && <Text size="sm">{t('settings.downloading', { percent: u.percent })}</Text>}
-      {u.state === 'error' && <Text c="red" size="sm">{u.message}</Text>}
+      {u.state === 'error' && (
+        <Text c="orange.8" size="sm" title={u.message}>
+          {t('settings.updateError')}
+        </Text>
+      )}
       {u.state === 'available' && u.notes && (
         <Card withBorder>
           <Text fw={600} mb={4}>{t('settings.whatsNew')}</Text>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Anchor, Button, Group, Progress, Stack, Text } from '@mantine/core'
+import { Anchor, Box, Button, Group, Progress, Text, Tooltip } from '@mantine/core'
 import { Github, RefreshCw, Download, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { UpdaterStatus } from '@shared/types'
@@ -36,7 +36,7 @@ export function UpdateCheck(): JSX.Element {
   }, [])
 
   return (
-    <Stack gap={4} align="center">
+    <Group gap="xs" wrap="nowrap">
       {u.state === 'available' ? (
         <Button size="xs" leftSection={<Download size={14} />} onClick={() => call('updater:download').catch(showError)}>
           {t('settings.download')} v{u.version}
@@ -57,24 +57,40 @@ export function UpdateCheck(): JSX.Element {
           {t('settings.checkUpdates')}
         </Button>
       )}
-      {u.state === 'downloading' && <Progress value={u.percent} w={180} size="sm" />}
+      {u.state === 'downloading' && <Progress value={u.percent} w={120} size="sm" />}
       {u.state === 'not-available' && <Text size="xs" c="teal">✓ {t('settings.upToDate')}</Text>}
       {u.state === 'dev' && <Text size="xs" c="dimmed">{t('settings.devMode')}</Text>}
       {u.state === 'error' && (
-        <Text size="xs" c="red" maw={360} ta="center" lineClamp={2}>
-          {u.message}
-        </Text>
+        // Friendly text; the technical reason is available on hover.
+        <Tooltip label={u.message} multiline w={360} withArrow>
+          <Text size="xs" c="orange.8" style={{ cursor: 'help' }}>
+            {t('settings.updateError')}
+          </Text>
+        </Tooltip>
       )}
-    </Stack>
+    </Group>
   )
 }
 
-/** Shown under the setup and login cards. */
+/** Footer bar pinned to the bottom of the setup and login screens. */
 export function PreAuthFooter(): JSX.Element {
   return (
-    <Stack gap={6} align="center" mt="sm">
-      <UpdateCheck />
-      <AppCredit />
-    </Stack>
+    <Box
+      component="footer"
+      px="md"
+      py={6}
+      style={{
+        position: 'fixed',
+        insetInline: 0,
+        bottom: 0,
+        borderTop: '1px solid var(--mantine-color-default-border)',
+        background: 'var(--mantine-color-body)'
+      }}
+    >
+      <Group justify="space-between" wrap="nowrap" gap="sm">
+        <AppCredit />
+        <UpdateCheck />
+      </Group>
+    </Box>
   )
 }
