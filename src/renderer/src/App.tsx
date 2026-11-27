@@ -79,7 +79,8 @@ const theme = createTheme({
     ThemeIcon: ThemeIcon.extend({ defaultProps: { radius: 'sm' } }),
     Chip: Chip.extend({ defaultProps: { radius: 'sm' } }),
     Card: Card.extend({ defaultProps: { padding: 'sm', radius: 'sm' } }),
-    Modal: Modal.extend({ defaultProps: { radius: 'sm' } }),
+    // Every pop-up opens in the middle of the window.
+    Modal: Modal.extend({ defaultProps: { radius: 'sm', centered: true } }),
     Tooltip: Tooltip.extend({ defaultProps: { radius: 'sm' } }),
     Notification: Notification.extend({ defaultProps: { radius: 'sm' } }),
     Stepper: Stepper.extend({ defaultProps: { radius: 'sm' } })
@@ -133,7 +134,7 @@ function Providers(): JSX.Element {
       <MantineProvider theme={theme} colorSchemeManager={colorSchemeManager} defaultColorScheme="light">
         <DirectionSync />
         <DatesProvider settings={{ locale: i18n.language, firstDayOfWeek: 6 }}>
-          <ModalsProvider>
+          <ModalsProvider modalProps={{ centered: true, radius: 'sm' }}>
             <Notifications position="bottom-center" limit={3} />
             <SessionProvider>
               <HashRouter>
