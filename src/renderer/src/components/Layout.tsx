@@ -186,9 +186,10 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
               </ActionIcon>
             </Tooltip>
-            <Menu position="bottom-end" shadow="md">
+            {/* Dropdown exactly as wide as the user button, edges aligned. */}
+            <Menu position="bottom-end" shadow="md" width="target" offset={4}>
               <Menu.Target>
-                <Button variant="subtle" px={tiny ? 4 : undefined} leftSection={<Avatar size="sm" color="dark">{user?.displayName.slice(0, 1)}</Avatar>}>
+                <Button variant="subtle" miw={tiny ? undefined : 190} px={tiny ? 4 : undefined} leftSection={<Avatar size="sm" color="dark">{user?.displayName.slice(0, 1)}</Avatar>}>
                   {tiny ? null : user?.displayName}
                 </Button>
               </Menu.Target>
