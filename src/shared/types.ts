@@ -230,6 +230,18 @@ export interface Receipt {
   email_error: string | null
 }
 
+/** One row of the Receipts page. */
+export interface ReceiptListRow extends Receipt {
+  receipt_no: string
+  invoice_number: number
+  invoice_status: 'active' | 'void'
+  patient_id: number
+  patient_name: string
+  patient_phone: string | null
+  amount: number | null
+  method: PaymentMethod | null
+}
+
 export interface InvoiceDetail {
   invoice: Invoice
   patient: Patient

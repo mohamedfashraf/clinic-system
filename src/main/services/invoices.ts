@@ -6,6 +6,7 @@ import type {
   Payment,
   PaymentMethod,
   Receipt,
+  ReceiptListRow,
   SessionUser
 } from '@shared/types'
 import type { DB } from '../db'
@@ -170,6 +171,43 @@ export function getInvoiceDetail(db: DB, id: number): InvoiceDetail {
     receipts: db.prepare('SELECT * FROM receipts WHERE invoice_id = ? ORDER BY id DESC').all(id) as Receipt[],
     patientBalance: patientBalance(db, invoice.patient_id)
   }
+}
+
+/** All receipts, newest first, with patient and amount paid (for the Receipts page). */
+export function listReceipts(
+  db: DB,
+  f: { q?: string; from?: string; to?: string; limit?: number; offset?: number }
+): { rows: ReceiptListRow[]; total: number } {
+  const where: string[] = []
+  const params: Record<string, unknown> = {}
+  if (f.from) {
+    where.push('substr(r.created_at, 1, 10) >= @from')
+    params.from = f.from
+  }
+  if (f.to) {
+    where.push('substr(r.created_at, 1, 10) <= @to')
+    params.to = f.to
+  }
+  if (f.q?.trim()) {
+    where.push('(p.full_name LIKE @q OR p.phone LIKE @q OR p.file_no = @qn OR CAST(i.number AS TEXT) = @qn)')
+    params.q = `%${f.q.trim()}%`
+    params.qn = f.q.trim().replace(/^#/, '').split('-')[0]
+  }
+  const w = where.length ? 'WHERE ' + where.join(' AND ') : ''
+  const from = `FROM receipts r JOIN invoices i ON i.id = r.invoice_id JOIN patients p ON p.id = i.patient_id
+    LEFT JOIN payments pm ON pm.id = r.payment_id`
+  const total = (db.prepare(`SELECT count(*) AS c ${from} ${w}`).get(params) as { c: number }).c
+  const rows = db
+    .prepare(
+      `SELECT r.*, i.number AS invoice_number, i.status AS invoice_status, p.id AS patient_id,
+         p.full_name AS patient_name, p.phone AS patient_phone, pm.amount, pm.method,
+         CASE WHEN r.payment_id IS NULL THEN 1
+              ELSE (SELECT count(*) FROM payments p2 WHERE p2.invoice_id = i.id AND p2.id <= r.payment_id) END AS pay_index
+       ${from} ${w} ORDER BY r.id DESC LIMIT @limit OFFSET @offset`
+    )
+    .all({ ...params, limit: f.limit ?? 50, offset: f.offset ?? 0 }) as (ReceiptListRow & { pay_index: number })[]
+  for (const r of rows) r.receipt_no = r.pay_index > 1 ? `${r.invoice_number}-${r.pay_index}` : String(r.invoice_number)
+  return { rows, total }
 }
 
 export function listInvoices(

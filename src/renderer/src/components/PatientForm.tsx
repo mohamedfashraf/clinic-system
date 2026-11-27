@@ -1,6 +1,6 @@
 import { L } from './FieldLabel'
 import { useEffect, useState } from 'react'
-import { Button, Group, Modal, Select, SimpleGrid, Stack, Textarea, TextInput } from '@mantine/core'
+import { Button, Group, Modal, Select, SimpleGrid, Stack, Textarea, TextInput, Text } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useTranslation } from 'react-i18next'
 import type { Patient, PatientInput } from '@shared/types'
@@ -83,7 +83,9 @@ export default function PatientForm({
             <TextInput
               label={<L k="patients.fileNo" />}
               value={patient ? (patient.file_no ?? '') : nextNo}
-              description={patient ? undefined : t('patients.autoFileNo')}
+              // "Automatic" sits inside the box (not as a line under the label) so it lines up with the name field.
+              rightSection={patient ? undefined : <Text size="xs" c="dimmed">{t('patients.autoFileNo')}</Text>}
+              rightSectionWidth={90}
               readOnly
               variant="filled"
               tabIndex={-1}

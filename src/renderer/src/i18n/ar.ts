@@ -47,6 +47,7 @@ const ar: Messages = {
     patients: 'المرضى',
     newSale: 'زيارة / بيع جديد',
     invoices: 'الفواتير',
+    receipts: 'الإيصالات',
     inventory: 'المخزون',
     appointments: 'المواعيد',
     reports: 'التقارير',
@@ -135,7 +136,7 @@ const ar: Messages = {
     medicalNotes: 'ملاحظات طبية',
     balance: 'الرصيد',
     lastVisit: 'آخر زيارة',
-    autoFileNo: 'يُحدد تلقائياً',
+    autoFileNo: 'تلقائي',
     deleteConfirm: 'حذف هذا المريض؟ لا يمكن التراجع.',
     info: 'البيانات',
     visits: 'الزيارات والفواتير',
@@ -271,6 +272,13 @@ const ar: Messages = {
     showService: 'إظهار في شاشة البيع',
     deleteServiceConfirm: 'حذف "{{name}}"؟ الفواتير السابقة تحتفظ بها.',
     scan: 'مسح الباركود'
+  },
+  receipts: {
+    title: 'الإيصالات',
+    number: 'رقم',
+    paid: 'المدفوع',
+    openFolder: 'فتح مجلد الإيصالات',
+    searchPlaceholder: 'بحث: اسم المريض أو الهاتف أو رقم الإيصال أو الفاتورة'
   },
   appointments: {
     title: 'المواعيد',
