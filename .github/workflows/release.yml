@@ -28,7 +28,33 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Build & publish installer
+      # Create ONE draft release first. electron-builder uploads the files in parallel; if the
+      # release does not exist yet, each upload can create its own release with the same tag,
+      # and the auto-updater then cannot find latest.yml.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: gh release create "${{ github.ref_name }}" --draft --title "Clinic Manager ${{ github.ref_name }}" --generate-notes
+
+      - name: Build & upload installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run release
+
+      - name: Check all files are in the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          files=$(gh release view "${{ github.ref_name }}" --json assets --jq ".assets[].name")
+          echo "$files"
+          echo "$files" | grep -qx "latest.yml"
+          echo "$files" | grep -q ".exe$"
+          echo "$files" | grep -q ".blockmap$"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: gh release edit "${{ github.ref_name }}" --draft=false --latest
