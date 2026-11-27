@@ -109,8 +109,7 @@ export default function Patients(): JSX.Element {
                     {p.phone && (
                       <Tooltip label={t('patients.sendReminder')}>
                         <ActionIcon
-                          variant="light"
-                          color="green"
+                          variant="default"
                           onClick={() =>
                             call('app:whatsapp', {
                               phone: p.phone,

@@ -183,8 +183,7 @@ export default function PatientProfile(): JSX.Element {
             </Stack>
             {pt.phone && (
               <Button
-                variant="light"
-                color="green"
+                variant="default"
                 leftSection={<IconBrandWhatsapp size={18} />}
                 onClick={() => call('app:whatsapp', { phone: pt.phone, text: '' }).catch(showError)}
               >

@@ -123,7 +123,7 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
           <Button size="xs" variant="default" leftSection={<IconMail size={14} />} onClick={run('receipts:email', t('invoice.emailSent'))}>
             {t('invoice.sendEmail')}
           </Button>
-          <Button size="xs" variant="light" color="green" leftSection={<IconBrandWhatsapp size={14} />} onClick={run('receipts:whatsapp', t('invoice.whatsappHint'))}>
+          <Button size="xs" variant="default" leftSection={<IconBrandWhatsapp size={14} />} onClick={run('receipts:whatsapp', t('invoice.whatsappHint'))}>
             {t('invoice.sendWhatsapp')}
           </Button>
         </Group>
@@ -144,7 +144,7 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
         </ActionIcon>
       </Tooltip>
       <Tooltip label={t('invoice.sendWhatsapp')}>
-        <ActionIcon variant="light" color="green" size="md" onClick={run('receipts:whatsapp', t('invoice.whatsappHint'))}>
+        <ActionIcon variant="default" size="md" onClick={run('receipts:whatsapp', t('invoice.whatsappHint'))}>
           <IconBrandWhatsapp size={16} />
         </ActionIcon>
       </Tooltip>
@@ -193,7 +193,6 @@ function AddPayment({ d, onDone }: { d: InvoiceDetail; onDone: () => void }): JS
           {settings?.email.enabled && <Checkbox size="xs" label={<L k="invoice.emailDoctor" />} checked={email} onChange={(e) => setEmail(e.currentTarget.checked)} />}
           <Button
             size="xs"
-            color="teal"
             loading={busy}
             disabled={!Number(amount)}
             onClick={async () => {
@@ -376,7 +375,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
             </Table>
           )}
           {inv.status === 'active' && inv.remaining > 0 && !paying && (
-            <Button variant="light" color="teal" leftSection={<IconCash size={16} />} onClick={() => setPaying(true)}>
+            <Button variant="default" leftSection={<IconCash size={16} />} onClick={() => setPaying(true)}>
               {t('invoice.addPayment')}
             </Button>
           )}

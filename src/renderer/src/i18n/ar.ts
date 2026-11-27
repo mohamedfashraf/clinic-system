@@ -297,6 +297,7 @@ const ar: Messages = {
     number: 'رقم',
     paid: 'المدفوع',
     openFolder: 'فتح مجلد الإيصالات',
+    emailFailed: 'فشل الإرسال',
     searchPlaceholder: 'بحث: اسم المريض أو الهاتف أو رقم الإيصال أو الفاتورة'
   },
   appointments: {

@@ -295,6 +295,7 @@ const en = {
     number: 'No.',
     paid: 'Paid',
     openFolder: 'Open receipts folder',
+    emailFailed: 'Email failed',
     searchPlaceholder: 'Search: patient name, phone, receipt or invoice number'
   },
   appointments: {
