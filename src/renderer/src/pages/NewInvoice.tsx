@@ -1,3 +1,4 @@
+import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -9,7 +10,6 @@ import {
   Button,
   Card,
   Checkbox,
-  Chip,
   Divider,
   Grid,
   Group,
@@ -22,10 +22,11 @@ import {
   Autocomplete,
   TextInput,
   ThemeIcon,
-  Title
+  Title,
+  Box
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
-import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus } from 'lucide-react'
+import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus, Search as IconSearch } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type {
   CreateInvoiceResult,
@@ -50,6 +51,52 @@ interface Line extends InvoiceItemInput {
 }
 
 let keySeq = 1
+
+interface PickOption {
+  value: string
+  label: string
+  right: string
+  warn?: boolean
+  disabled?: boolean
+}
+
+/** Searchable "add item" picker: choose one and it is added as a line; the box clears for the next one. */
+function AddPicker({ placeholder, options, onPick }: { placeholder: string; options: PickOption[]; onPick: (id: number) => void }): JSX.Element {
+  const { t } = useTranslation()
+  const [search, setSearch] = useState('')
+  const byValue = new Map(options.map((o) => [o.value, o]))
+  return (
+    <Select
+      style={{ flex: 1 }}
+      searchable
+      clearable={false}
+      value={null}
+      searchValue={search}
+      onSearchChange={setSearch}
+      placeholder={placeholder}
+      leftSection={<IconSearch size={15} />}
+      nothingFoundMessage={t('common.none')}
+      data={options.map((o) => ({ value: o.value, label: o.label, disabled: o.disabled }))}
+      maxDropdownHeight={280}
+      comboboxProps={{ transitionProps: { duration: 0 } }}
+      renderOption={({ option }) => {
+        const o = byValue.get(option.value)
+        return (
+          <Group justify="space-between" wrap="nowrap" w="100%" gap="sm">
+            <Text size="sm">{option.label}</Text>
+            <Text size="xs" c={o?.warn ? 'orange' : 'dimmed'} className="num" style={{ flexShrink: 0 }}>
+              {o?.right}
+            </Text>
+          </Group>
+        )
+      }}
+      onChange={(v) => {
+        if (v) onPick(Number(v))
+        setSearch('')
+      }}
+    />
+  )
+}
 
 export default function NewInvoice(): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -76,6 +123,7 @@ export default function NewInvoice(): JSX.Element {
   // Who did the procedure (doctor or assistant). Printed on the receipt.
   const [performedBy, setPerformedBy] = useState(user?.displayName ?? '')
   const [staffNames, setStaffNames] = useState<string[]>([])
+  const tick = useLiveTick()
   const [newPatient, setNewPatient] = useState(false)
   const [result, setResult] = useState<CreateInvoiceResult | null>(null)
 
@@ -92,7 +140,7 @@ export default function NewInvoice(): JSX.Element {
     call<Service[]>('services:list').then(setServices).catch(showError)
     call<string[]>('users:names').then(setStaffNames).catch(() => {})
     call<ProductWithStock[]>('products:list').then(setProducts).catch(showError)
-  }, [])
+  }, [tick])
 
   const subtotal = useMemo(() => lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0), [lines])
   const disc = Math.min(Math.max(0, Number(discount) || 0), subtotal)
@@ -312,21 +360,24 @@ export default function NewInvoice(): JSX.Element {
 
             {/* 2. Services: tap to add */}
             <Card withBorder>
-              <Group justify="space-between" mb="xs">
-                <Group gap={6}>
-                  <IconStethoscope size={18} />
-                  <Text fw={600}>2. {t('invoice.services')}</Text>
-                </Group>
-                <Button size="xs" variant="subtle" leftSection={<IconPlus size={14} />} onClick={addCustom}>
+              <Group gap={6} mb="xs">
+                <IconStethoscope size={18} />
+                <Text fw={600}>2. {t('invoice.services')}</Text>
+              </Group>
+              <Group gap="xs" wrap="nowrap" mb={otherLines.length ? 'sm' : 0}>
+                <AddPicker
+                  placeholder={t('invoice.pickService')}
+                  options={services.map((sv) => ({ value: String(sv.id), label: sv.name, right: money(sv.price) }))}
+                  onPick={(id) => {
+                    const sv = services.find((x) => x.id === id)
+                    if (sv) addService(sv)
+                  }}
+                />
+                <Button variant="default" leftSection={<IconPlus size={14} />} onClick={addCustom} style={{ flexShrink: 0 }}>
                   {t('invoice.addCustom')}
                 </Button>
               </Group>
-              <Group gap={6} mb={otherLines.length ? 'sm' : 0}>
-                {services.map((s) => (
-                  <Chip key={s.id} checked={false} onChange={() => addService(s)} variant="outline" icon={<IconPlus size={12} />}>
-                    {s.name} · {money(s.price)}
-                  </Chip>
-                ))}
+              <Group gap={6}>
                 {services.length === 0 && (
                   <Text size="sm" c="dimmed">
                     {t('invoice.noServicesHint')}{' '}
@@ -348,16 +399,22 @@ export default function NewInvoice(): JSX.Element {
                 <IconPackage size={18} />
                 <Text fw={600}>3. {t('invoice.products')}</Text>
               </Group>
-              <Group gap={6} mb={productLines.length ? 'sm' : 0}>
-                {products.map((p) => (
-                  <Chip key={p.id} checked={false} onChange={() => addProduct(p)} variant="outline" disabled={p.stock <= 0} icon={<IconPlus size={12} />}>
-                    {p.name}{' '}
-                    <Text span size="xs" c={p.stock <= p.min_stock_alert ? 'orange' : 'dimmed'}>
-                      ({fmtQty(p.stock)} {p.unit})
-                    </Text>
-                  </Chip>
-                ))}
-              </Group>
+              <Box mb={productLines.length ? 'sm' : 0}>
+                <AddPicker
+                  placeholder={t('invoice.pickProduct')}
+                  options={products.map((p) => ({
+                    value: String(p.id),
+                    label: [p.name, p.brand].filter(Boolean).join(' · '),
+                    right: `${fmtQty(p.stock)} ${p.unit}`,
+                    warn: p.stock <= p.min_stock_alert,
+                    disabled: p.stock <= 0
+                  }))}
+                  onPick={(id) => {
+                    const p = products.find((x) => x.id === id)
+                    if (p) addProduct(p)
+                  }}
+                />
+              </Box>
               <Stack gap="xs">
                 {productLines.length > 0 && linesHeader}
                 {productLines.map(lineRow)}

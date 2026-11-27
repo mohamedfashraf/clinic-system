@@ -310,6 +310,7 @@ function registerIpc(): void {
   // Services catalog
   handle<{ includeInactive?: boolean }>('services:list', 'user', (p) => inv.listServices(getDb(), !!p?.includeInactive))
   handle<Parameters<typeof inv.saveService>[2]>('services:save', 'admin', (p, u) => inv.saveService(getDb(), u, p))
+  handle<number>('services:delete', 'admin', (id, u) => inv.deleteService(getDb(), u, id))
 
   // Invoices (visits / purchases) + receipts
   handle<CreateInvoiceInput>('invoices:create', 'user', async (p, u): Promise<CreateInvoiceResult> => {
@@ -510,6 +511,7 @@ function registerIpc(): void {
   handle('updater:install', 'public', () => installUpdate())
   // Fixed link only (the renderer cannot open arbitrary URLs).
   handle('app:openAuthor', 'public', () => shell.openExternal('https://github.com/mohamedfashraf'))
+  handle('app:openReleases', 'public', () => shell.openExternal('https://github.com/mohamedfashraf/clinic-system/releases'))
 }
 
 app.whenReady().then(() => {

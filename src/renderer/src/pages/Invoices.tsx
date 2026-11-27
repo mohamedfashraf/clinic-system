@@ -1,3 +1,4 @@
+import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -22,6 +23,7 @@ export default function Invoices(): JSX.Element {
   const [page, setPage] = useState(1)
   const [data, setData] = useState<{ rows: Invoice[]; total: number }>({ rows: [], total: 0 })
   const [open, setOpen] = useState<number | null>(null)
+  const tick = useLiveTick()
 
   const load = useCallback(() => {
     call<{ rows: Invoice[]; total: number }>('invoices:list', {
@@ -34,7 +36,8 @@ export default function Invoices(): JSX.Element {
     })
       .then(setData)
       .catch(showError)
-  }, [q, range, unpaid, page])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, range, unpaid, page, tick])
 
   useEffect(() => {
     const h = setTimeout(load, 200)

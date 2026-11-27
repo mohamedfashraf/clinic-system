@@ -1,3 +1,4 @@
+import { useLiveTick } from '../live'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Group, Pagination, Table, Text, TextInput } from '@mantine/core'
@@ -18,6 +19,7 @@ export default function Patients(): JSX.Element {
   const [page, setPage] = useState(1)
   const [data, setData] = useState<{ rows: PatientListRow[]; total: number }>({ rows: [], total: 0 })
   const [formOpen, setFormOpen] = useState(false)
+  const tick = useLiveTick()
 
   useEffect(() => {
     const h = setTimeout(() => {
@@ -26,7 +28,7 @@ export default function Patients(): JSX.Element {
         .catch(showError)
     }, 200)
     return () => clearTimeout(h)
-  }, [q, page])
+  }, [q, page, tick])
 
   return (
     <>

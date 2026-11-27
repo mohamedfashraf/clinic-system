@@ -1,9 +1,16 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { ApiResult, Role, SessionUser } from '@shared/types'
 import { AppError } from './errors'
 import { currentUser } from './session'
 
 type Access = 'public' | 'user' | Role
+
+// Channels that change data. After one succeeds, every window is told to reload (live data, no refresh button).
+const MUTATION = /:(create|update|delete|save|receive|openBox|discard|adjust|addPayment|void|import|restoreAuto|restoreFresh|generate|resetPassword|runNow|add)$/
+
+function broadcastChange(channel: string): void {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('data:changed', { channel })
+}
 
 let allowedOrigin: (url: string) => boolean = () => true
 export function setAllowedOrigin(fn: (url: string) => boolean): void {
@@ -29,6 +36,7 @@ export function handle<P = unknown, R = unknown>(
         if (access === 'admin' && user.role !== 'admin') throw new AppError('forbidden')
       }
       const data = await fn(payload, user as SessionUser, event)
+      if (MUTATION.test(channel)) broadcastChange(channel)
       return { ok: true, data }
     } catch (err) {
       if (err instanceof AppError) return { ok: false, error: err.code, params: err.params }
