@@ -16,13 +16,19 @@ function notesToText(n: unknown): string {
   return raw.replace(/<[^>]+>/g, '').trim().slice(0, 2000)
 }
 
-/** Updates come from this repo's GitHub Releases (configured in electron-builder.yml). */
+// Read latest.yml straight from the newest GitHub release. GitHub redirects this link to the release marked
+// 'latest'. The default github provider first loads the /releases/latest page, which can fail (504) even
+// while the release files download fine.
+const FEED = 'https://github.com/mohamedfashraf/clinic-system/releases/latest/download'
+
+/** Updates come from this repo's GitHub Releases. */
 export function initUpdater(onBeforeInstall: () => void): void {
   beforeInstall = onBeforeInstall
   if (!app.isPackaged) {
     status = { state: 'dev' }
     return
   }
+  autoUpdater.setFeedURL({ provider: 'generic', url: FEED })
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))

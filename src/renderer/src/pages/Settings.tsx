@@ -578,7 +578,7 @@ function UpdatesTab(): JSX.Element {
         )}
         <Group justify="space-between" mt="md" wrap="nowrap">
           <UpdateCheck />
-          <Anchor size="sm" onClick={() => call('app:openReleases').catch(showError)}>
+          <Anchor size="sm" onClick={() => call('app:openReleases').catch(showError)} style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
             {t('settings.allReleases')}
           </Anchor>
         </Group>

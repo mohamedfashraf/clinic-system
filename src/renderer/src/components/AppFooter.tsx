@@ -110,6 +110,7 @@ export function UpdateCheck(): JSX.Element {
       <Button
         size="xs"
         className="cm-upd"
+        style={{ flexShrink: 0 }}
         variant={upToDate ? 'light' : 'default'}
         color={upToDate ? 'teal' : undefined}
         leftSection={
