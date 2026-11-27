@@ -52,3 +52,6 @@ jobs:
           echo "$files" | grep -q ".exe"
           echo "$files" | grep -q "blockmap"
           curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/latest.yml"
+          # The app reads this link; it must point to the new version.
+          v="${{ github.ref_name }}"
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/latest.yml" | grep -q "version: ${v#v}"
