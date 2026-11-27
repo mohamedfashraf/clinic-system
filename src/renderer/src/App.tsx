@@ -72,7 +72,7 @@ const theme = createTheme({
     Tabs: Tabs.extend({ defaultProps: { color: 'ink' } }),
     NavLink: NavLink.extend({ styles: { root: { paddingBlock: 6 } } }),
     // Same corner radius as buttons everywhere: no rounded "pill" shapes.
-    Badge: Badge.extend({ defaultProps: { radius: 'sm' } }),
+    Badge: Badge.extend({ defaultProps: { radius: 'sm', tt: 'none' }, styles: { label: { overflow: 'visible' } } }),
     Progress: Progress.extend({ defaultProps: { radius: 'sm' } }),
     SegmentedControl: SegmentedControl.extend({ defaultProps: { radius: 'sm' } }),
     Avatar: Avatar.extend({ defaultProps: { radius: 'sm' } }),

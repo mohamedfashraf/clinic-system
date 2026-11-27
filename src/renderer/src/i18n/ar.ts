@@ -116,7 +116,16 @@ const ar: Messages = {
     allGood: 'كل شيء جيد',
     left: 'متبقٍ',
     useBefore: 'استخدم قبل',
-    seeWhoOwes: 'عرض من عليهم مبالغ ←'
+    seeWhoOwes: 'عرض من عليهم مبالغ ←',
+    goodMorning: 'صباح الخير',
+    goodAfternoon: 'مساء الخير',
+    goodEvening: 'مساء الخير',
+    vsLastMonth: 'مقارنة بنفس الأيام من الشهر الماضي',
+    noCompare: 'لا توجد بيانات للشهر الماضي بعد',
+    recentSales: 'آخر المبيعات',
+    needsAttention: 'يحتاج انتباهك',
+    viewAll: 'عرض الكل',
+    twelveMonths: '12 شهراً'
   },
   patients: {
     title: 'المرضى',

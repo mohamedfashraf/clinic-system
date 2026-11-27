@@ -54,6 +54,7 @@ export default function Appointments(): JSX.Element {
   useEffect(() => {
     const p = params.get('patient')
     if (p) setForm(blank(Number(p)))
+    else if (params.get('new')) setForm(blank())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params])
 

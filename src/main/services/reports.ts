@@ -60,7 +60,45 @@ export function dashboard(db: DB): DashboardData {
          WHERE i.status = 'active' AND i.next_followup BETWEEN ? AND ? ORDER BY i.next_followup LIMIT 30`
       )
       .all(addDays(today, -7), addDays(today, 7)) as DashboardData['followups'],
-    monthly
+    monthly,
+    lastMonthSamePeriod: (() => {
+      const now = new Date()
+      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+      const from = todayLocal(prev)
+      const lastDay = new Date(now.getFullYear(), now.getMonth(), 0).getDate()
+      const to = todayLocal(new Date(prev.getFullYear(), prev.getMonth(), Math.min(now.getDate(), lastDay)))
+      return sum(
+        db,
+        `SELECT SUM(pm.amount) AS s FROM payments pm JOIN invoices i ON i.id = pm.invoice_id
+         WHERE i.status = 'active' AND substr(pm.at,1,10) BETWEEN ? AND ?`,
+        from,
+        to
+      )
+    })(),
+    daily: (() => {
+      const rows = db
+        .prepare(
+          `SELECT substr(pm.at,1,10) AS day, SUM(pm.amount) AS revenue FROM payments pm JOIN invoices i ON i.id = pm.invoice_id
+           WHERE i.status = 'active' AND substr(pm.at,1,7) = ? GROUP BY day`
+        )
+        .all(month) as { day: string; revenue: number }[]
+      const out: { day: string; revenue: number }[] = []
+      const now = new Date()
+      for (let dd = 1; dd <= now.getDate(); dd++) {
+        const day = `${month}-${String(dd).padStart(2, '0')}`
+        out.push({ day, revenue: round2(rows.find((r) => r.day === day)?.revenue ?? 0) })
+      }
+      return out
+    })(),
+    recentSales: db
+      .prepare(
+        `SELECT i.id AS invoice_id, i.number, i.date, p.id AS patient_id, p.full_name AS patient_name, i.total,
+           COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id), 0) AS paid,
+           (SELECT MAX(r.id) FROM receipts r WHERE r.invoice_id = i.id) AS receipt_id
+         FROM invoices i JOIN patients p ON p.id = i.patient_id
+         WHERE i.status = 'active' ORDER BY i.id DESC LIMIT 5`
+      )
+      .all() as DashboardData['recentSales']
   }
 }
 

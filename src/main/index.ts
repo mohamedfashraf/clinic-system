@@ -446,6 +446,8 @@ function registerIpc(): void {
       d.monthRevenue = 0
       d.outstanding = 0
       d.monthly = []
+      d.daily = []
+      d.lastMonthSamePeriod = 0
     }
     return d
   })
