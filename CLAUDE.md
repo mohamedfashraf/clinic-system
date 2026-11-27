@@ -33,6 +33,7 @@ launches Electron (`env -u ELECTRON_RUN_AS_NODE ...`).
    rm -rf dist && env -u ELECTRON_RUN_AS_NODE npm run build:win
    SMOKE_EXE="$(pwd)/dist/win-unpacked/Clinic Manager.exe" node scripts/smoke.mjs   # test the packaged app
    ```
+   Run steps 2-3 with `set -e` (or `&&`) so a failed test stops BEFORE anything is committed, tagged or pushed.
 4. **Commit and push**
    ```bash
    git add -A && git commit -m "Release 0.1.X" && git push
@@ -49,8 +50,23 @@ launches Electron (`env -u ELECTRON_RUN_AS_NODE ...`).
    - there is exactly one release for the tag, and it is not a draft
    - `https://github.com/mohamedfashraf/clinic-system/releases/download/v0.1.X/latest.yml` returns 200
    - installed apps then show "Update available" (on the login screen footer, or after login)
+   - `https://github.com/mohamedfashraf/clinic-system/releases/latest/download/latest.yml` returns the NEW
+     version: this is the exact link the app reads (see "Updater" below)
+   - `gh` may not be installed locally: check with `curl` and `https://api.github.com/repos/mohamedfashraf/clinic-system/releases`
 
 ## Things to know
+- **Updater: never go back to electron-updater's `github` provider.** In 0.2.4 and earlier the app checked
+  updates through GitHub's `/releases/latest` page, which returned **504 for this repo for hours** (while GitHub
+  said all systems were fine) and every update check failed. Since 0.2.5, `src/main/updater.ts` uses
+  `setFeedURL({ provider: 'generic', url: '…/releases/latest/download' })`, which reads `latest.yml` straight
+  from the release marked latest. So every release MUST be created with `--latest` (the workflow does this).
+  Test an update check for real: build a copy labelled one version lower outside `dist/`
+  (`npx electron-builder --win dir --publish never -c.directories.output=<temp> -c.extraMetadata.version=0.2.X`)
+  and confirm it reports the current release as available.
+- **Smoke test needs an empty data folder** (it starts at the setup wizard). `scripts/smoke.mjs` clears its default
+  `.smoke-data/` itself; when passing a folder, pass a NEW empty one. A login screen instead of setup = leftover data.
+- Don't close the user's installed Clinic Manager (`%LOCALAPPDATA%\Programs\Clinic Manager`) during tests;
+  test copies use their own `CLINIC_DATA_DIR`, so they don't clash with it.
 - **Developer recovery** (clinic lost password AND recovery code): owner's private step-by-step guide is `DEVELOPER-RECOVERY.md` (gitignored, local only). Tool: `scripts/dev-recover.mjs`. Private key lives only outside the repo (`*.pem` gitignored). Never replace the public key in `src/main/devkey.ts` unless rotating on purpose.
 - Old releases v0.1.0, v0.1.1 (published) and v0.1.4 (2 drafts, never published) were split into two releases
   with the same tag by electron-builder's parallel upload. Fixed: the workflow now uploads with one `gh` command.
