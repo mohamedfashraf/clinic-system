@@ -60,7 +60,7 @@ export function UpdateCheck(): JSX.Element {
         px="sm"
         py={5}
         w={300}
-        style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 999, background: 'var(--mantine-color-body)' }}
+        style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: "var(--mantine-radius-sm)", background: 'var(--mantine-color-body)' }}
       >
         <Group gap={8} wrap="nowrap">
           <Download size={15} className="cm-bounce" style={{ flexShrink: 0 }} />
@@ -87,7 +87,7 @@ export function UpdateCheck(): JSX.Element {
     return (
       <Button
         size="xs"
-        radius="xl"
+
         color="teal"
         className="cm-pulse"
         leftSection={<RotateCcw size={14} />}
@@ -103,7 +103,7 @@ export function UpdateCheck(): JSX.Element {
       <Button
         size="xs"
         variant="default"
-        radius="xl"
+
         leftSection={<RefreshCw size={14} />}
         loading={u.state === 'checking' || u.state === 'available'}
         onClick={() => call<UpdaterStatus>('updater:check').then(setU).catch(showError)}
