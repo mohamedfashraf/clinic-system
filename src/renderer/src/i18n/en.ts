@@ -156,6 +156,8 @@ const en = {
     addService: 'Add service',
     addProduct: 'Add product',
     addCustom: 'Custom item',
+    noServicesHint: 'No services yet. Add your procedures and their prices once, then just tap them here.',
+    goToServices: 'Add services',
     description: 'Description',
     unitPrice: 'Unit price',
     lineTotal: 'Line total',
