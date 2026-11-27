@@ -177,6 +177,19 @@ describe('inventory & invoices', () => {
   })
 })
 
+describe('patient rules', () => {
+  it('file number is automatic and phone is required', () => {
+    const { db } = freshDb()
+    expect(() => createPatient(db, user, { full_name: 'No Phone' } as never)).toThrow('phone_required')
+    expect(() => createPatient(db, user, { full_name: 'Short', phone: '123' } as never)).toThrow('invalid_phone')
+    const a = createPatient(db, user, { full_name: 'A', phone: '01000000001', file_no: '999' } as never)
+    const b = createPatient(db, user, { full_name: 'B', phone: '01000000002' } as never)
+    const fileNo = (id: number): string => (db.prepare('SELECT file_no FROM patients WHERE id = ?').get(id) as { file_no: string }).file_no
+    expect(fileNo(a)).toBe('1') // a typed file number is ignored
+    expect(fileNo(b)).toBe('2')
+  })
+})
+
 describe('patient search', () => {
   it('finds by phone typed in any format', () => {
     const { db } = freshDb()
@@ -194,7 +207,7 @@ describe('patient search', () => {
 describe('backup export / import', () => {
   it('round-trips with the export password and rejects a wrong one', async () => {
     const { db, key } = freshDb()
-    createPatient(db, user, { full_name: 'Patient One' } as never)
+    createPatient(db, user, { full_name: 'Patient One', phone: '01011112222' } as never)
     const out = join(dir, 'b.clinicbak')
     const header = await exportBackup(db, key, out, 'export-pass-123', { appVersion: '1', clinicName: 'Test Clinic' })
     expect(header.counts.patients).toBe(1)

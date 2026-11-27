@@ -281,6 +281,7 @@ function registerIpc(): void {
   handle<{ q: string; limit?: number; offset?: number }>('patients:search', 'user', (p) =>
     patients.searchPatients(getDb(), p.q, p)
   )
+  handle('patients:nextFileNo', 'user', () => patients.nextFileNo(getDb()))
   handle<number>('patients:profile', 'user', (id) => patients.getPatientProfile(getDb(), id))
   handle<number>('patients:get', 'user', (id) => patients.getPatient(getDb(), id))
   handle<Parameters<typeof patients.createPatient>[2]>('patients:create', 'user', (p, u) => patients.createPatient(getDb(), u, p))
