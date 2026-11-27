@@ -2,13 +2,15 @@
 // main flow in the Arabic UI, taking screenshots. Run `npm run build` first, then:
 //   node scripts/smoke.mjs <empty-data-dir> <screenshot-dir>
 import { _electron as electron } from 'playwright-core'
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const APP = resolve(import.meta.dirname, '..')
 const DATA = resolve(process.argv[2] ?? join(APP, '.smoke-data'))
 const SHOTS = resolve(process.argv[3] ?? join(APP, '.smoke-shots'))
 mkdirSync(SHOTS, { recursive: true })
+// The test needs an empty data folder (it starts at the setup wizard). Clear the default one.
+if (!process.argv[2]) rmSync(DATA, { recursive: true, force: true })
 
 const exe = join(APP, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron')
 const PACKAGED = process.env.SMOKE_EXE
