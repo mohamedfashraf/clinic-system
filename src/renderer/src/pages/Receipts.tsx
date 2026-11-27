@@ -134,11 +134,13 @@ export default function Receipts(): JSX.Element {
                 <Table.Td>
                   {r.emailed_at ? (
                     <Tooltip label={`${t('invoice.emailed')} ${short(r.emailed_at)}`}>
-                      <Mail size={16} color="var(--mantine-color-teal-7)" />
+                      <Mail size={16} color="var(--mantine-color-dimmed)" />
                     </Tooltip>
                   ) : r.email_error ? (
                     <Tooltip label={r.email_error} multiline w={300}>
-                      <Mail size={16} color="var(--mantine-color-red-7)" />
+                      <Badge size="xs" variant="light" color="red">
+                        {t('receipts.emailFailed')}
+                      </Badge>
                     </Tooltip>
                   ) : null}
                 </Table.Td>

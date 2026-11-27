@@ -165,7 +165,7 @@ function ReceiptsTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch;
       <Switch label={<L k="settings.emailEnabled" />} checked={e.enabled} onChange={(ev) => pe({ enabled: ev.currentTarget.checked })} />
       {e.enabled && (
         <>
-          <Alert color="blue" variant="light" icon={<IconInfoCircle />}>{t('settings.gmailHelp')}</Alert>
+          <Alert color="gray" variant="light" icon={<IconInfoCircle />}>{t('settings.gmailHelp')}</Alert>
           <SimpleGrid cols={2}>
             <TextInput label={<L k="settings.doctorEmail" />} value={e.doctorEmail} onChange={(ev) => pe({ doctorEmail: ev.currentTarget.value })} classNames={{ input: 'ltr' }} />
             <TextInput label={<L k="settings.smtpUser" />} value={e.user} onChange={(ev) => pe({ user: ev.currentTarget.value })} classNames={{ input: 'ltr' }} />
@@ -252,7 +252,7 @@ function UsersTab(): JSX.Element {
             <Table.Tr key={u.id} style={{ opacity: u.active ? 1 : 0.5 }}>
               <Table.Td className="ltr">{u.username}</Table.Td>
               <Table.Td>{u.display_name} {!u.active && <Badge size="xs" color="gray">{t('settings.disabled')}</Badge>}</Table.Td>
-              <Table.Td><Badge variant="light" color={u.role === 'admin' ? 'grape' : 'blue'}>{u.role === 'admin' ? t('settings.admin') : t('settings.staff')}</Badge></Table.Td>
+              <Table.Td><Badge variant={u.role === 'admin' ? 'filled' : 'light'} color={u.role === 'admin' ? 'dark' : 'gray'}>{u.role === 'admin' ? t('settings.admin') : t('settings.staff')}</Badge></Table.Td>
               <Table.Td className="num">{u.last_login?.slice(0, 16) ?? '—'}</Table.Td>
               <Table.Td>
                 <Menu>
@@ -390,7 +390,7 @@ function ImportModal({ file, onClose }: { file: { file: string; header: BackupHe
             <Text size="sm" c="dimmed">{t('settings.importHint')}</Text>
             <PasswordInput label={<L k="settings.yourPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required data-autofocus />
             <PasswordInput label={<L k="settings.exportPassword" />} value={ex} onChange={(e) => setEx(e.currentTarget.value)} required />
-            <Button type="submit" color="orange" loading={busy} disabled={!pw || !ex}>{t('settings.importTitle')}</Button>
+            <Button type="submit" color="red" loading={busy} disabled={!pw || !ex}>{t('settings.importTitle')}</Button>
           </Stack>
         </form>
       )}

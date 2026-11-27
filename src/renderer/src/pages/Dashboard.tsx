@@ -144,7 +144,7 @@ export default function Dashboard(): JSX.Element {
   const attention: Attention[] = [
     ...d.lowStock.map((p) => ({
       key: `low${p.id}`,
-      icon: <Package size={16} color="var(--mantine-color-orange-7)" />,
+      icon: <Package size={16} color="var(--mantine-color-dimmed)" />,
       text: p.name,
       badge: (
         <Badge size="sm" variant="light" color="orange">
@@ -155,7 +155,7 @@ export default function Dashboard(): JSX.Element {
     })),
     ...d.openedExpiring.map((b) => ({
       key: `open${b.id}`,
-      icon: <TriangleAlert size={16} color="var(--mantine-color-red-7)" />,
+      icon: <TriangleAlert size={16} color="var(--mantine-color-dimmed)" />,
       text: `${b.product_name} (${t('inventory.opened')})`,
       badge: (
         <Badge size="sm" variant="light" color={daysUntil(b.open_expiry) < 0 ? 'red' : 'orange'}>
@@ -166,7 +166,7 @@ export default function Dashboard(): JSX.Element {
     })),
     ...d.expiring.map((b) => ({
       key: `exp${b.id}`,
-      icon: <TriangleAlert size={16} color="var(--mantine-color-red-7)" />,
+      icon: <TriangleAlert size={16} color="var(--mantine-color-dimmed)" />,
       text: `${b.product_name}${b.lot_number ? ` · ${b.lot_number}` : ''}`,
       badge: (
         <Badge size="sm" variant="light" color={daysUntil(b.expiry_date!) < 0 ? 'red' : 'orange'}>
@@ -177,7 +177,7 @@ export default function Dashboard(): JSX.Element {
     })),
     ...d.followups.map((f) => ({
       key: `fu${f.invoice_id}`,
-      icon: <MessageCircle size={16} color="var(--mantine-color-green-7)" />,
+      icon: <MessageCircle size={16} color="var(--mantine-color-dimmed)" />,
       text: f.patient_name,
       badge: (
         <Group gap={6} wrap="nowrap">
@@ -188,8 +188,7 @@ export default function Dashboard(): JSX.Element {
             <MTooltip label={t('appointments.reminder')}>
               <ActionIcon
                 size="sm"
-                variant="light"
-                color="green"
+                variant="default"
                 onClick={(e) => {
                   e.stopPropagation()
                   call('app:whatsapp', {

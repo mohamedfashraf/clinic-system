@@ -13,7 +13,7 @@ import { addDays, parseYmd, today, ymd } from '../format'
 import { useSession } from '../session'
 import { PageHeader, PatientPicker, confirmAction } from '../components/common'
 
-const STATUS_COLOR: Record<string, string> = { scheduled: 'blue', done: 'teal', cancelled: 'gray', no_show: 'red' }
+const STATUS_COLOR: Record<string, string> = { scheduled: 'dark', done: 'teal', cancelled: 'gray', no_show: 'red' }
 
 interface FormState {
   id?: number
@@ -152,7 +152,7 @@ export default function Appointments(): JSX.Element {
                 <Table.Td w={120}>
                   <Group gap={4} wrap="nowrap">
                     {a.patient_phone && (
-                      <ActionIcon variant="light" color="green" onClick={() => remind(a)} title={t('appointments.reminder')}>
+                      <ActionIcon variant="default" onClick={() => remind(a)} title={t('appointments.reminder')}>
                         <IconBrandWhatsapp size={16} />
                       </ActionIcon>
                     )}

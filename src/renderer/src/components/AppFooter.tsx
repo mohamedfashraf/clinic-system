@@ -95,8 +95,6 @@ export function UpdateCheck(): JSX.Element {
     return (
       <Button
         size="xs"
-
-        color="teal"
         className="cm-pulse"
         leftSection={<RotateCcw size={14} />}
         onClick={() => call('updater:install').catch(showError)}
