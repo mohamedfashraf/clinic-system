@@ -18,13 +18,6 @@ appointments, before/after photos and reports. Everything is stored **encrypted 
 - **Auto-update** from GitHub Releases.
 - Arabic (RTL) / English, dark mode, Ctrl+K patient search, USB barcode scanner support.
 
-## Developer recovery (for the app owner)
-If a clinic loses both the password and the recovery code: on Forgot password they click **Ask the developer** and send you the request code. Run:
-```bash
-node scripts/dev-recover.mjs "CMR1-..."
-```
-It prints a one-time code that the clinic types as the recovery code. This needs your private key, kept outside this repo. Back it up; without it this option stops working, but normal recovery keeps working.
-
 ## Development
 ```bash
 npm install

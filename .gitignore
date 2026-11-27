@@ -8,3 +8,5 @@ dist/
 .smoke-shots/
 # never commit private keys
 *.pem
+# private developer instructions (stay on the owner's PC)
+DEVELOPER-RECOVERY.md
