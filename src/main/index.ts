@@ -56,14 +56,18 @@ const winStateFile = (): string => join(app.getPath('userData'), 'window-state.j
 
 function loadWinState(): WinState {
   const area = screen.getPrimaryDisplay().workAreaSize
-  // Default: a comfortable window (not full screen), at most 80% of the screen.
+  const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
+  // Default: proportional to this PC's screen (about 72% x 82%), never huge on big monitors
+  // and never off-screen on small laptops.
   const def: WinState = {
-    width: Math.min(1180, Math.round(area.width * 0.8)),
-    height: Math.min(760, Math.round(area.height * 0.85)),
+    width: clamp(Math.round(area.width * 0.72), Math.min(900, area.width), 1280),
+    height: clamp(Math.round(area.height * 0.82), Math.min(600, area.height), 820),
     maximized: false
   }
   try {
     const s = JSON.parse(readFileSync(winStateFile(), 'utf8')) as WinState
+    // A saved size that (almost) fills this screen, e.g. from a bigger monitor, falls back to the default.
+    if (!s.maximized && (s.width > area.width * 0.95 || s.height > area.height * 0.95)) return def
     // Only reuse a saved position if it is still on a connected screen.
     const visible =
       s.x !== undefined &&
@@ -101,8 +105,8 @@ function createWindow(): void {
     x: st.x,
     y: st.y,
     center: st.x === undefined,
-    minWidth: 800,
-    minHeight: 560,
+    minWidth: Math.min(800, screen.getPrimaryDisplay().workAreaSize.width),
+    minHeight: Math.min(560, screen.getPrimaryDisplay().workAreaSize.height),
     show: false,
     title: 'Clinic Manager',
     autoHideMenuBar: true,

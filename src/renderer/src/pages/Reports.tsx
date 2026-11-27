@@ -97,7 +97,7 @@ export default function Reports(): JSX.Element {
                     <XAxis dataKey="day" fontSize={11} />
                     <YAxis fontSize={11} width={70} />
                     <Tooltip formatter={(v: number) => money(v)} />
-                    <Bar dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
