@@ -37,9 +37,12 @@ export default function PatientForm({
   const { t } = useTranslation()
   const [f, setF] = useState<PatientInput>(EMPTY)
   const [busy, setBusy] = useState(false)
+  const [nextNo, setNextNo] = useState('')
 
   useEffect(() => {
     if (opened) setF(patient ? { ...EMPTY, ...patient } : EMPTY)
+    // New patient: show the number the app will assign (read-only).
+    if (opened && !patient) call<string>('patients:nextFileNo').then(setNextNo).catch(() => setNextNo(''))
   }, [opened, patient])
 
   const set = <K extends keyof PatientInput>(k: K, v: PatientInput[K]): void => setF((p) => ({ ...p, [k]: v }))
@@ -77,8 +80,16 @@ export default function PatientForm({
         <Stack>
           <SimpleGrid cols={3}>
             <TextInput label={<L k="patients.fullName" />} required data-autofocus {...tx('full_name')} style={{ gridColumn: 'span 2' }} />
-            <TextInput label={<L k="patients.fileNo" />} placeholder={t('patients.autoFileNo')} {...tx('file_no')} />
-            <TextInput label={<L k="patients.phone" />} classNames={{ input: 'ltr' }} {...tx('phone')} />
+            <TextInput
+              label={<L k="patients.fileNo" />}
+              value={patient ? (patient.file_no ?? '') : nextNo}
+              description={patient ? undefined : t('patients.autoFileNo')}
+              readOnly
+              variant="filled"
+              tabIndex={-1}
+              styles={{ input: { cursor: 'default', fontWeight: 600 } }}
+            />
+            <TextInput label={<L k="patients.phone" />} classNames={{ input: 'ltr' }} required {...tx('phone')} />
             <TextInput label={<L k="patients.altPhone" />} classNames={{ input: 'ltr' }} {...tx('alt_phone')} />
             <Select
               label={<L k="patients.gender" />}

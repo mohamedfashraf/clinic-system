@@ -69,7 +69,8 @@ export function searchPatients(
   return { rows, total }
 }
 
-function nextFileNo(db: DB): string {
+/** The file number the next new patient will get (shown greyed out in the form). */
+export function nextFileNo(db: DB): string {
   const r = db
     .prepare("SELECT MAX(CAST(file_no AS INTEGER)) AS m FROM patients WHERE file_no GLOB '[0-9]*'")
     .get() as { m: number | null }
@@ -82,12 +83,18 @@ function clean(input: PatientInput): Record<string, string | null> {
   return out
 }
 
+/** A phone needs at least 8 digits (spaces, dashes and + are fine). */
+function assertPhone(phone: string | null): void {
+  assert(phone, 'phone_required')
+  assert(phone.replace(/D/g, '').length >= 8, 'invalid_phone')
+}
+
 export function createPatient(db: DB, user: SessionUser, input: PatientInput): number {
   const data = clean(input)
   assert(data.full_name, 'name_required')
-  data.file_no ??= nextFileNo(db)
-  const dup = db.prepare('SELECT id FROM patients WHERE file_no = ?').get(data.file_no)
-  assert(!dup, 'file_no_taken', { fileNo: data.file_no })
+  assertPhone(data.phone)
+  // The file number is always assigned automatically, never typed by the user.
+  data.file_no = nextFileNo(db)
   const id = Number(
     db
       .prepare(
@@ -102,12 +109,11 @@ export function createPatient(db: DB, user: SessionUser, input: PatientInput): n
 export function updatePatient(db: DB, user: SessionUser, id: number, input: PatientInput): void {
   const data = clean(input)
   assert(data.full_name, 'name_required')
-  if (data.file_no) {
-    const dup = db.prepare('SELECT id FROM patients WHERE file_no = ? AND id != ?').get(data.file_no, id)
-    assert(!dup, 'file_no_taken', { fileNo: data.file_no })
-  }
+  assertPhone(data.phone)
+  // The file number never changes after creation.
+  const editable = FIELDS.filter((f) => f !== 'file_no')
   const r = db
-    .prepare(`UPDATE patients SET ${FIELDS.map((f) => `${f} = @${f}`).join(', ')}, updated_at = @updated_at WHERE id = @id`)
+    .prepare(`UPDATE patients SET ${editable.map((f) => `${f} = @${f}`).join(', ')}, updated_at = @updated_at WHERE id = @id`)
     .run({ ...data, updated_at: nowLocal(), id })
   assert(r.changes === 1, 'patient_not_found')
   audit(db, user, 'patient_updated', 'patient', id)
