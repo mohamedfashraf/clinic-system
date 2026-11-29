@@ -87,7 +87,7 @@ export default function Reports(): JSX.Element {
   const unit = (u: string): string => t(`inventory.units.${u}`, u)
 
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" className="fill">
       <PageHeader title={t('reports.title')}>
         {d && <CurrencyPicker currencies={d.currencies} value={cur} onChange={setCur} />}
         <SegmentedControl
@@ -137,7 +137,7 @@ export default function Reports(): JSX.Element {
 
           <Box title={t('reports.byDay')}>
             {d.revenueByDay.length === 0 ? empty : (
-              <div style={{ width: '100%', height: 200, direction: 'ltr' }}>
+              <div style={{ width: '100%', height: 190, direction: 'ltr' }}>
                 <ResponsiveContainer>
                   <BarChart data={everyDay(d.revenueByDay, range[0], range[1])}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -151,7 +151,7 @@ export default function Reports(): JSX.Element {
             )}
           </Box>
 
-          <div className="insights">
+          <div className="insights fill">
             <Box title={t('reports.topServices')} className="half">
               <BarList rows={d.topServices.map((s) => ({ key: s.name, name: s.name, n: s.total, note: `${qty(s.count)}×`, value: money(s.total, d.shownCurrency) }))} />
             </Box>

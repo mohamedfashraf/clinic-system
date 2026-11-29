@@ -1,15 +1,17 @@
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Anchor, Badge, Button, Card, Group, Pagination, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { Anchor, Badge, Button, Card, Group, Pagination, Table, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
-import { FolderOpen, Mail, Search } from 'lucide-react'
+import { Receipt as IconPaper, FolderOpen, Mail, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Person } from '../components/Person'
 import type { ReceiptListRow } from '@shared/types'
 import { call, showError } from '../api'
 import { money, parseYmd, short, ymd } from '../format'
 import { useLiveTick } from '../live'
 import { PageHeader } from '../components/common'
+import { Empty } from '../components/Empty'
 import { ReceiptActions } from '../components/InvoiceDrawer'
 
 const PAGE = 40
@@ -50,7 +52,7 @@ export default function Receipts(): JSX.Element {
           {t('receipts.openFolder')}
         </Button>
       </PageHeader>
-      <Card withBorder>
+      <Card withBorder className="fill">
         <Group mb="md" align="flex-end">
           <TextInput
             style={{ flex: 1 }}
@@ -101,14 +103,9 @@ export default function Receipts(): JSX.Element {
                 </Table.Td>
                 <Table.Td className="num">{short(r.created_at)}</Table.Td>
                 <Table.Td>
-                  <Anchor size="sm" fw={500} onClick={() => nav(`/patients/${r.patient_id}`)}>
-                    {r.patient_name}
-                  </Anchor>
-                  {r.patient_phone && (
-                    <Text size="xs" c="dimmed" className="ltr">
-                      {r.patient_phone}
-                    </Text>
-                  )}
+                  <UnstyledButton onClick={() => nav(`/patients/${r.patient_id}`)}>
+                    <Person name={r.patient_name} sub={r.patient_phone && <span className="ltr">{r.patient_phone}</span>} />
+                  </UnstyledButton>
                 </Table.Td>
                 <Table.Td className="num">
                   {r.amount != null ? (
@@ -153,12 +150,10 @@ export default function Receipts(): JSX.Element {
         </Table>
         {!loaded && <ListSkeleton />}
         {loaded && data.rows.length === 0 && (
-          <Text c="dimmed" ta="center" py="lg">
-            {t('common.none')}
-          </Text>
+          <Empty icon={<IconPaper size={34} strokeWidth={1.4} />} text={t('common.none')} />
         )}
         {data.total > PAGE && (
-          <Group justify="center" mt="md">
+          <Group justify="center" py="md" className="pages">
             <Pagination total={Math.ceil(data.total / PAGE)} value={page} onChange={setPage} />
           </Group>
         )}

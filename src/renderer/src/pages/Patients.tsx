@@ -4,12 +4,14 @@ import { useLiveTick } from '../live'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge, Button, Card, Group, Pagination, Table, Text, TextInput, SegmentedControl, ActionIcon, Tooltip } from '@mantine/core'
-import { Plus as IconPlus, Search as IconSearch, MessageCircle as IconWhatsapp } from 'lucide-react'
+import { Users as IconPeople, Plus as IconPlus, Search as IconSearch, MessageCircle as IconWhatsapp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Person } from '../components/Person'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
 import { money } from '../format'
 import { PageHeader } from '../components/common'
+import { Empty } from '../components/Empty'
 import PatientForm from '../components/PatientForm'
 
 const PAGE = 30
@@ -65,7 +67,7 @@ export default function Patients(): JSX.Element {
           </Text>
         )}
       </Group>
-      <Card withBorder>
+      <Card withBorder className="fill">
         <TextInput
           mb="md"
           leftSection={<IconSearch size={16} />}
@@ -77,7 +79,7 @@ export default function Patients(): JSX.Element {
           }}
           autoFocus
         />
-        <Table highlightOnHover striped>
+        <Table highlightOnHover>
           <Table.Thead>
             <Table.Tr>
               <Table.Th w={90}>{t('patients.fileNo')}</Table.Th>
@@ -92,7 +94,7 @@ export default function Patients(): JSX.Element {
             {data.rows.map((p) => (
               <Table.Tr key={p.id} className="clickable-row" onClick={() => nav(`/patients/${p.id}`)}>
                 <Table.Td className="num">{p.file_no}</Table.Td>
-                <Table.Td fw={500}>{p.full_name}</Table.Td>
+                <Table.Td><Person name={p.full_name} /></Table.Td>
                 <Table.Td className="ltr num">{p.phone}</Table.Td>
                 <Table.Td className="num">{p.last_visit ?? '—'}</Table.Td>
                 <Table.Td>
@@ -133,12 +135,12 @@ export default function Patients(): JSX.Element {
         </Table>
         {!loaded && <ListSkeleton />}
         {loaded && data.rows.length === 0 && (
-          <Text c="dimmed" ta="center" py="lg">
-            {t('common.none')}
-          </Text>
+          <Empty icon={<IconPeople size={34} strokeWidth={1.4} />} text={t('common.none')}>
+            {!q && !owing && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setFormOpen(true)}>{t('patients.add')}</Button>}
+          </Empty>
         )}
         {data.total > PAGE && (
-          <Group justify="center" mt="md">
+          <Group justify="center" py="md" className="pages">
             <Pagination total={Math.ceil(data.total / PAGE)} value={page} onChange={setPage} />
           </Group>
         )}

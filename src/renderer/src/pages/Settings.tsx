@@ -41,7 +41,7 @@ type Patch = (p: Partial<Settings>) => void
 function SaveBar({ dirty, onSave }: { dirty: boolean; onSave: () => void }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <Group justify="flex-end" mt="md">
+    <Group justify="flex-end" pt="md" className="save-bar">
       <Button onClick={onSave} disabled={!dirty}>{t('common.save')}</Button>
     </Group>
   )
@@ -237,7 +237,7 @@ function UsersTab(): JSX.Element {
           {t('settings.addUser')}
         </Button>
       </Group>
-      <Table striped>
+      <Table highlightOnHover>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t('auth.username')}</Table.Th>
@@ -423,12 +423,13 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
         <Card withBorder>
           <Group mb="xs"><IconDatabaseExport /><Text fw={600}>{t('settings.exportTitle')}</Text></Group>
           <Text size="sm" c="dimmed" mb="md">{t('settings.exportHint')}</Text>
-          <Button onClick={() => setExportOpen(true)}>{t('settings.exportBtn')}</Button>
+          <Button style={{ alignSelf: 'flex-start', marginTop: 'auto' }} onClick={() => setExportOpen(true)}>{t('settings.exportBtn')}</Button>
         </Card>
         <Card withBorder>
           <Group mb="xs"><IconDatabaseImport /><Text fw={600}>{t('settings.importTitle')}</Text></Group>
           <Text size="sm" c="dimmed" mb="md">{t('settings.importHint')}</Text>
           <Button
+            style={{ alignSelf: 'flex-start', marginTop: 'auto' }}
             color="orange"
             variant="light"
             onClick={async () => {
@@ -466,7 +467,7 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
             {t('settings.backupNow')}
           </Button>
         </Group>
-        <Table mt="sm" striped>
+        <Table mt="sm">
           <Table.Tbody>
             {autos.slice(0, 30).map((b) => (
               <Table.Tr key={b.path}>
@@ -520,6 +521,7 @@ function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Ele
           <RecoveryCodeBox code={code} clinic={s.clinicName} />
         ) : (
           <Button
+            style={{ alignSelf: 'flex-start' }}
             variant="light"
             color="orange"
             onClick={async () => {
@@ -556,7 +558,7 @@ function UpdatesTab(): JSX.Element {
     </Group>
   )
   return (
-    <Stack maw={560}>
+    <Stack>
       <Group gap="md" wrap="nowrap">
         <ThemeIcon size={56} radius="sm" color="dark">
           <IconPlus size={30} strokeWidth={3} />
@@ -595,6 +597,21 @@ function UpdatesTab(): JSX.Element {
   )
 }
 
+/** The stored details as readable text, e.g. "Number 3 · Total 5500". */
+function auditDetails(r: AuditEntry, t: (k: string, d: string) => string): string {
+  if (!r.details) return ''
+  try {
+    const d = JSON.parse(r.details) as unknown
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return r.details
+    return Object.entries(d)
+      .filter(([, v]) => v !== null && v !== '' && typeof v !== 'object')
+      .map(([k, v]) => `${t(`audit.field.${k}`, k)}: ${v}`)
+      .join(' · ')
+  } catch {
+    return r.details
+  }
+}
+
 function AuditTab(): JSX.Element {
   const { t } = useTranslation()
   const [rows, setRows] = useState<AuditEntry[]>([])
@@ -602,7 +619,7 @@ function AuditTab(): JSX.Element {
     call<AuditEntry[]>('audit:list', { limit: 300 }).then(setRows).catch(showError)
   }, [])
   return (
-    <Table striped>
+    <Table highlightOnHover>
       <Table.Thead>
         <Table.Tr>
           <Table.Th>{t('common.date')}</Table.Th>
@@ -616,8 +633,8 @@ function AuditTab(): JSX.Element {
           <Table.Tr key={r.id}>
             <Table.Td className="num" w={160}>{r.at}</Table.Td>
             <Table.Td>{r.username}</Table.Td>
-            <Table.Td><Badge variant="light" size="sm">{r.action}</Badge></Table.Td>
-            <Table.Td style={{ fontSize: 12 }} className="ltr">{r.entity ? `${r.entity}#${r.entity_id ?? ''} ` : ''}{r.details}</Table.Td>
+            <Table.Td><Text size="sm" fw={500}>{t(`audit.${r.action}`, r.action.replace(/_/g, ' '))}</Text></Table.Td>
+            <Table.Td c="dimmed">{auditDetails(r, t)}</Table.Td>
           </Table.Tr>
         ))}
       </Table.Tbody>
@@ -656,8 +673,8 @@ export default function SettingsPage(): JSX.Element {
   return (
     <>
       <Title order={2} mb="md">{t('settings.title')}</Title>
-      <Tabs defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'} orientation={narrow ? "horizontal" : "vertical"} variant="pills">
-        <Tabs.List mx={narrow ? 0 : "md"} mb={narrow ? "sm" : 0} miw={narrow ? undefined : 190}>
+      <Tabs className="fill" defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'} orientation={narrow ? "horizontal" : "vertical"} variant="pills">
+        <Tabs.List me={narrow ? 0 : "sm"} mb={narrow ? "sm" : 0} miw={narrow ? undefined : 190}>
           <Tabs.Tab value="clinic" leftSection={<IconBuildingHospital size={16} />}>{t('settings.clinic')}</Tabs.Tab>
           <Tabs.Tab value="receipts" leftSection={<IconReceipt size={16} />}>{t('settings.receipts')}</Tabs.Tab>
           <Tabs.Tab value="users" leftSection={<IconUsers size={16} />}>{t('settings.users')}</Tabs.Tab>
@@ -666,7 +683,7 @@ export default function SettingsPage(): JSX.Element {
           <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.aboutUpdates')}</Tabs.Tab>
           <Tabs.Tab value="audit" leftSection={<IconHistory size={16} />}>{t('settings.audit')}</Tabs.Tab>
         </Tabs.List>
-        <Card withBorder style={{ flex: 1 }}>
+        <Card withBorder className="fill" style={{ flex: 1 }}>
           <Tabs.Panel value="clinic"><ClinicTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
           <Tabs.Panel value="receipts"><ReceiptsTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
           <Tabs.Panel value="users"><UsersTab /></Tabs.Panel>

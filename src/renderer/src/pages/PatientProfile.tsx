@@ -18,7 +18,7 @@ import {
   Text,
   Title
 } from '@mantine/core'
-import { TriangleAlert as IconAlertTriangle, MessageCircle as IconBrandWhatsapp, Pencil as IconEdit, ImagePlus as IconPhoto, Plus as IconPlus, Trash2 as IconTrash } from 'lucide-react'
+import { Lock as IconLock, CalendarDays as IconCal, Package as IconPack, FileText as IconDoc, TriangleAlert as IconAlertTriangle, MessageCircle as IconBrandWhatsapp, Pencil as IconEdit, ImagePlus as IconPhoto, Plus as IconPlus, Trash2 as IconTrash } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Photo, PatientProfile as Profile } from '@shared/types'
 import { call, showError } from '../api'
@@ -27,6 +27,7 @@ import { useSession } from '../session'
 import PatientForm from '../components/PatientForm'
 import InvoiceDrawer from '../components/InvoiceDrawer'
 import { confirmAction } from '../components/common'
+import { Empty } from '../components/Empty'
 
 function PhotoThumb({ photo, onOpen, onDelete }: { photo: Photo; onOpen: (src: string) => void; onDelete?: () => void }): JSX.Element {
   const [src, setSrc] = useState<string | null>(null)
@@ -67,7 +68,7 @@ function PhotosTab({ profile, reload }: { profile: Profile; reload: () => void }
   }
   const groups: ('before' | 'after' | 'other')[] = ['before', 'after', 'other']
   return (
-    <Stack>
+    <Stack className="fill">
       <Group>
         <SegmentedControl
           value={kind}
@@ -77,14 +78,16 @@ function PhotosTab({ profile, reload }: { profile: Profile; reload: () => void }
         <Button leftSection={<IconPhoto size={16} />} onClick={() => void add()}>
           {t('photos.add')}
         </Button>
-        <Text size="xs" c="dimmed">
-          🔒 {t('photos.encrypted')}
-        </Text>
+        <Group gap={6} c="dimmed">
+          <IconLock size={14} />
+          <Text size="xs">{t('photos.encrypted')}</Text>
+        </Group>
       </Group>
-      <SimpleGrid cols={2}>
+      <SimpleGrid cols={2} className="fill" style={{ gridAutoRows: '1fr' }}>
         {(['before', 'after'] as const).map((g) => (
           <Card key={g} withBorder>
             <Text fw={600} mb="xs">{t(`photos.${g}`)}</Text>
+            {profile.photos.every((x) => x.kind !== g) && <Empty icon={<IconPhoto size={34} strokeWidth={1.4} />} text={t('photos.none')} />}
             <SimpleGrid cols={2}>
               {profile.photos
                 .filter((p) => p.kind === g)
@@ -156,7 +159,7 @@ export default function PatientProfile(): JSX.Element {
   ]
 
   return (
-    <Stack>
+    <Stack className="fill">
       <Card withBorder>
         <Group justify="space-between" align="flex-start">
           <div>
@@ -200,7 +203,7 @@ export default function PatientProfile(): JSX.Element {
         </Group>
       </Card>
 
-      <Tabs defaultValue="visits" keepMounted={false}>
+      <Tabs className="fill" defaultValue="visits" keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="visits">{t('patients.visits')} ({p.invoices.length})</Tabs.Tab>
           <Tabs.Tab value="products">{t('patients.productsUsed')} ({p.productsUsed.length})</Tabs.Tab>
@@ -210,14 +213,13 @@ export default function PatientProfile(): JSX.Element {
         </Tabs.List>
 
         <Tabs.Panel value="visits" pt="md">
-          <Card withBorder>
+          <Card withBorder className="fill">
             {p.invoices.length === 0 ? (
-              <Stack align="center" py="lg">
-                <Text c="dimmed">{t('common.none')}</Text>
-                <Button leftSection={<IconPlus size={16} />} onClick={() => nav(`/new?patient=${pt.id}`)}>
+              <Empty icon={<IconDoc size={34} strokeWidth={1.4} />} text={t('common.none')}>
+                <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => nav(`/new?patient=${pt.id}`)}>
                   {t('patients.newVisit')}
                 </Button>
-              </Stack>
+              </Empty>
             ) : (
               <Table highlightOnHover>
                 <Table.Thead>
@@ -248,7 +250,7 @@ export default function PatientProfile(): JSX.Element {
         </Tabs.Panel>
 
         <Tabs.Panel value="products" pt="md">
-          <Card withBorder>
+          <Card withBorder className="fill">
             <Table>
               <Table.Thead>
                 <Table.Tr>
@@ -273,7 +275,7 @@ export default function PatientProfile(): JSX.Element {
                 ))}
               </Table.Tbody>
             </Table>
-            {p.productsUsed.length === 0 && <Text c="dimmed" ta="center" py="md">{t('common.none')}</Text>}
+            {p.productsUsed.length === 0 && <Empty icon={<IconPack size={34} strokeWidth={1.4} />} text={t('common.none')} />}
           </Card>
         </Tabs.Panel>
 
@@ -282,7 +284,7 @@ export default function PatientProfile(): JSX.Element {
         </Tabs.Panel>
 
         <Tabs.Panel value="appointments" pt="md">
-          <Card withBorder>
+          <Card withBorder className="fill">
             <Group justify="flex-end" mb="sm">
               <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => nav(`/appointments?patient=${pt.id}`)}>
                 {t('appointments.add')}
@@ -300,13 +302,13 @@ export default function PatientProfile(): JSX.Element {
                 ))}
               </Table.Tbody>
             </Table>
-            {p.appointments.length === 0 && <Text c="dimmed" ta="center" py="md">{t('common.none')}</Text>}
+            {p.appointments.length === 0 && <Empty icon={<IconCal size={34} strokeWidth={1.4} />} text={t('common.none')} />}
           </Card>
         </Tabs.Panel>
 
         <Tabs.Panel value="info" pt="md">
-          <Card withBorder>
-            <Table variant="vertical" withTableBorder>
+          <Card withBorder className="fill">
+            <Table variant="vertical" verticalSpacing={10}>
               <Table.Tbody>
                 {info.map(([k, v]) => (
                   <Table.Tr key={k}>
@@ -317,7 +319,7 @@ export default function PatientProfile(): JSX.Element {
               </Table.Tbody>
             </Table>
             {isAdmin && p.invoices.length === 0 && (
-              <Group justify="flex-end" mt="md">
+              <Group justify="flex-end" py="sm" className="pages">
                 <Button
                   color="red"
                   variant="subtle"

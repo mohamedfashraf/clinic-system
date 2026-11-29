@@ -5,12 +5,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Checkbox, Group, Pagination, Table, Text, TextInput } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
-import { Plus as IconPlus, Search as IconSearch } from 'lucide-react'
+import { FileText as IconFile, Plus as IconPlus, Search as IconSearch } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Person } from '../components/Person'
 import type { Invoice } from '@shared/types'
 import { call, showError } from '../api'
 import { money, parseYmd, ymd } from '../format'
 import { PageHeader } from '../components/common'
+import { Empty } from '../components/Empty'
 import InvoiceDrawer from '../components/InvoiceDrawer'
 
 const PAGE = 40
@@ -56,7 +58,7 @@ export default function Invoices(): JSX.Element {
           {t('nav.newSale')}
         </Button>
       </PageHeader>
-      <Card withBorder>
+      <Card withBorder className="fill">
         <Group mb="md" align="flex-end">
           <TextInput
             style={{ flex: 1 }}
@@ -83,7 +85,7 @@ export default function Invoices(): JSX.Element {
           />
           <Checkbox label={<L k="invoice.unpaidOnly" />} checked={unpaid} onChange={(e) => { setUnpaid(e.currentTarget.checked); setPage(1) }} mb={8} />
         </Group>
-        <Table highlightOnHover striped>
+        <Table highlightOnHover>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t('invoice.number')}</Table.Th>
@@ -102,7 +104,7 @@ export default function Invoices(): JSX.Element {
                   #{i.number} {i.status === 'void' && <Badge size="xs" color="gray">{t('invoice.voided')}</Badge>}
                 </Table.Td>
                 <Table.Td className="num">{i.date}</Table.Td>
-                <Table.Td fw={500}>{i.patient_name}</Table.Td>
+                <Table.Td><Person name={i.patient_name} /></Table.Td>
                 <Table.Td className="num">{money(i.total, i.currency)}</Table.Td>
                 <Table.Td className="num">{money(i.paid, i.currency)}</Table.Td>
                 <Table.Td>
@@ -119,12 +121,12 @@ export default function Invoices(): JSX.Element {
         </Table>
         {!loaded && <ListSkeleton />}
         {loaded && data.rows.length === 0 && (
-          <Text c="dimmed" ta="center" py="lg">
-            {t('common.none')}
-          </Text>
+          <Empty icon={<IconFile size={34} strokeWidth={1.4} />} text={t('common.none')}>
+            {!q && !unpaid && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => nav('/new')}>{t('nav.newSale')}</Button>}
+          </Empty>
         )}
         {data.total > PAGE && (
-          <Group justify="center" mt="md">
+          <Group justify="center" py="md" className="pages">
             <Pagination total={Math.ceil(data.total / PAGE)} value={page} onChange={setPage} />
           </Group>
         )}

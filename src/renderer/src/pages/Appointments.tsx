@@ -5,13 +5,15 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ActionIcon, Badge, Button, Card, Group, Menu, Modal, NumberInput, SegmentedControl, Stack, Table, Text, TextInput, Textarea } from '@mantine/core'
 import { DateInput, TimeInput } from '@mantine/dates'
-import { MessageCircle as IconBrandWhatsapp, ChevronLeft as IconChevronLeft, ChevronRight as IconChevronRight, Ellipsis as IconDots, Plus as IconPlus, Trash2 as IconTrash, Pencil as IconEdit } from 'lucide-react'
+import { CalendarDays as IconCal, MessageCircle as IconBrandWhatsapp, ChevronLeft as IconChevronLeft, ChevronRight as IconChevronRight, Ellipsis as IconDots, Plus as IconPlus, Trash2 as IconTrash, Pencil as IconEdit } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Person } from '../components/Person'
 import type { Appointment } from '@shared/types'
 import { call, showError } from '../api'
 import { addDays, parseYmd, today, ymd } from '../format'
 import { useSession } from '../session'
 import { PageHeader, PatientPicker, confirmAction } from '../components/common'
+import { Empty } from '../components/Empty'
 
 const STATUS_COLOR: Record<string, string> = { scheduled: 'dark', done: 'teal', cancelled: 'gray', no_show: 'red' }
 
@@ -104,7 +106,7 @@ export default function Appointments(): JSX.Element {
           {t('appointments.add')}
         </Button>
       </PageHeader>
-      <Card withBorder>
+      <Card withBorder className="fill">
         <Group justify="space-between" mb="md">
           <Group gap="xs">
             <ActionIcon variant="default" onClick={() => setDay(addDays(day, view === 'day' ? -1 : -7))}>
@@ -129,8 +131,7 @@ export default function Appointments(): JSX.Element {
                   {view === 'week' ? a.start_at : a.start_at.slice(11, 16)}
                 </Table.Td>
                 <Table.Td className="clickable-row" onClick={() => nav(`/patients/${a.patient_id}`)}>
-                  <Text fw={500}>{a.patient_name}</Text>
-                  <Text size="xs" c="dimmed" className="ltr" span>{a.patient_phone}</Text>
+                  <Person name={a.patient_name} sub={a.patient_phone && <span className="ltr">{a.patient_phone}</span>} />
                 </Table.Td>
                 <Table.Td>{a.type}</Table.Td>
                 <Table.Td c="dimmed">{a.duration_min}′</Table.Td>
@@ -191,10 +192,9 @@ export default function Appointments(): JSX.Element {
         </Table>
         {!loaded && <ListSkeleton rows={4} />}
         {loaded && rows.length === 0 && (
-          <Stack align="center" py="xl">
-            <Text c="dimmed">{t('dashboard.noAppointments')}</Text>
-            <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => setForm(blank())}>{t('appointments.add')}</Button>
-          </Stack>
+          <Empty icon={<IconCal size={34} strokeWidth={1.4} />} text={t(view === 'day' ? 'appointments.noneDay' : 'appointments.noneWeek')}>
+            <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setForm(blank())}>{t('appointments.add')}</Button>
+          </Empty>
         )}
       </Card>
 

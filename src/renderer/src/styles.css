@@ -131,3 +131,109 @@ body {
     grid-column: 1 / -1;
   }
 }
+
+/* Every page fills the window: the outline of the main card always reaches the bottom, even with few rows.
+   .fill = takes the free space, and lets its own content do the same. */
+.page-scroll {
+  display: flex;
+  flex-direction: column;
+}
+.page-scroll > * {
+  flex-shrink: 0;
+}
+.fill {
+  flex: 1 0 auto;
+}
+form.fill,
+.mantine-Stack-root.fill,
+.mantine-Card-root.fill,
+.fill[data-orientation='horizontal'],
+.fill > .mantine-Tabs-panel {
+  display: flex;
+  flex-direction: column;
+}
+.fill > .mantine-Tabs-panel {
+  flex: 1 0 auto;
+}
+/* Settings: the save button stays at the bottom of the card. */
+.fill > .mantine-Tabs-panel > .save-bar,
+.mantine-Card-root.fill > .pages {
+  margin-top: auto;
+}
+/* A tall card: the last row still needs its line. */
+.fill > table > tbody > tr:last-child,
+.fill > .mantine-Tabs-panel > table > tbody > tr:last-child {
+  border-bottom: 1px solid var(--table-border-color, var(--mantine-color-default-border));
+}
+.mantine-Card-root:has(> table:first-child) {
+  padding-top: 0;
+}
+.mantine-Card-root > .mantine-Tabs-panel > table {
+  width: calc(100% + 2 * var(--card-padding));
+  margin: calc(-1 * var(--card-padding));
+  margin-bottom: 0;
+}
+.mantine-Card-root > .mantine-Tabs-panel > table > * > tr > :first-child {
+  padding-inline-start: var(--card-padding);
+}
+.insights.fill {
+  grid-auto-rows: auto;
+  align-content: stretch;
+}
+/* New sale: both columns reach the bottom; the total stays in view while scrolling. */
+.sale.fill {
+  display: flex;
+  flex-direction: column;
+}
+.sale.fill > .mantine-Grid-inner {
+  flex: 1 0 auto;
+}
+.sale .total {
+  position: sticky;
+  top: 0;
+  min-height: calc(100dvh - var(--app-shell-header-offset, 52px) - 2 * var(--mantine-spacing-sm) - 44px);
+}
+@media (max-width: 62em) {
+  .sale .total {
+    min-height: 0;
+  }
+}
+
+/* Modern rows, the same in every table: soft header band, taller rows, light lines, smooth hover. */
+.mantine-Table-table {
+  --table-border-color: var(--row-line);
+}
+:root {
+  --row-line: #eeeff1;
+  --row-head: #f8f9fa;
+  --row-hover: #f6f7f8;
+}
+:root[data-mantine-color-scheme='dark'] {
+  --row-line: #363636;
+  --row-head: #2a2a2a;
+  --row-hover: #343434;
+}
+.mantine-Table-thead {
+  background: var(--row-head);
+}
+.mantine-Table-thead .mantine-Table-th {
+  padding-block: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+}
+.mantine-Table-tbody .mantine-Table-tr {
+  transition: background-color 0.12s ease;
+}
+.mantine-Table-table[data-hover] .mantine-Table-tbody .mantine-Table-tr:hover,
+.rows > button:hover {
+  background: var(--row-hover);
+}
+/* Under a search bar the header band starts with a line. */
+.mantine-Card-root > table:not(:first-child) > thead > tr {
+  border-top: 1px solid var(--row-line);
+}
+.rows > * + * {
+  border-top-color: var(--row-line);
+}

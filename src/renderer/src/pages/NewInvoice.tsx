@@ -348,17 +348,18 @@ export default function NewInvoice(): JSX.Element {
 
   return (
     <form
+      className="fill"
       onSubmit={(e) => {
         e.preventDefault()
         if (canSubmit) void submit()
       }}
     >
-      <Title order={2} mb="md">
+      <Title order={2} mb={12} lh="32px">
         {t('invoice.newTitle')}
       </Title>
-      <Grid gutter="md">
+      <Grid gutter="sm" className="sale fill">
         <Grid.Col span={{ base: 12, md: 8 }}>
-          <Stack>
+          <Stack gap="sm" h="100%">
             {/* 1. Patient */}
             <Card withBorder>
               <Group align="flex-end" wrap="nowrap">
@@ -457,7 +458,7 @@ export default function NewInvoice(): JSX.Element {
             </Card>
 
             {/* Clinical notes (optional) */}
-            <Card withBorder>
+            <Card withBorder className="fill">
               <Grid>
                 <Grid.Col span={6}>
                   <TextInput label={<L k="invoice.areaTreated" />} value={area} onChange={(e) => setArea(e.currentTarget.value)} />
@@ -485,7 +486,7 @@ export default function NewInvoice(): JSX.Element {
 
         {/* Summary + payment, always visible */}
         <Grid.Col span={{ base: 12, md: 4 }}>
-          <Card withBorder shadow="sm" style={{ position: 'sticky', top: 0 }}>
+          <Card withBorder className="total">
             <Stack gap="sm">
               <Group justify="space-between" wrap="nowrap">
                 <Text fw={700} size="lg">

@@ -12,6 +12,7 @@ import { daysUntil, money, qty } from '../format'
 import { patientsFor, ProductDrawer, ProductForm, ReceiveForm } from '../components/Product'
 import { useSession } from '../session'
 import { PageHeader, confirmAction } from '../components/common'
+import { Empty } from '../components/Empty'
 
 function ServiceModal({ service, onClose }: { service: Partial<Service> | null; onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
@@ -76,7 +77,7 @@ function ServicesTab(): JSX.Element {
   }
 
   return (
-    <Card withBorder>
+    <Card withBorder className="fill">
       <Group justify="space-between" mb="sm" wrap="nowrap">
         <Text size="sm" c="dimmed">{t('inventory.servicesHint')}</Text>
         {isAdmin && (
@@ -88,17 +89,15 @@ function ServicesTab(): JSX.Element {
       {!loaded ? (
         <ListSkeleton rows={3} />
       ) : rows.length === 0 ? (
-        <Stack align="center" py="xl" gap="xs">
-          <IconStethoscope size={34} strokeWidth={1.4} color="var(--mantine-color-dimmed)" />
-          <Text c="dimmed" size="sm">{t('common.none')}</Text>
+        <Empty icon={<IconStethoscope size={34} strokeWidth={1.4} />} text={t('common.none')}>
           {isAdmin && (
             <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setEditing({ name: '', price: 0 })}>
               {t('inventory.addService')}
             </Button>
           )}
-        </Stack>
+        </Empty>
       ) : (
-        <Table highlightOnHover verticalSpacing={8}>
+        <Table highlightOnHover>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t('inventory.serviceName')}</Table.Th>
@@ -190,13 +189,13 @@ export default function Inventory(): JSX.Element {
           <Text size="sm">{t('inventory.viewOnly')}</Text>
         </Group>
       )}
-      <Tabs defaultValue={params.get('tab') === 'services' ? 'services' : 'products'}>
+      <Tabs className="fill" defaultValue={params.get('tab') === 'services' ? 'services' : 'products'}>
         <Tabs.List mb="md">
           <Tabs.Tab value="products">{t('inventory.products')}</Tabs.Tab>
           <Tabs.Tab value="services">{t('inventory.services')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="products">
-          <Card withBorder>
+          <Card withBorder className="fill">
             <TextInput
               mb="md"
               leftSection={<IconSearch size={16} />}
@@ -244,7 +243,7 @@ export default function Inventory(): JSX.Element {
                       </Table.Td>
                       <Table.Td>
                         <Group gap={4}>
-                          {p.opened_boxes > 0 && <Badge size="sm" color="teal">{p.opened_boxes} {t('inventory.opened')}</Badge>}
+                          {p.opened_boxes > 0 && <Badge size="sm" variant="light" color="teal">{p.opened_boxes} {t('inventory.opened')}</Badge>}
                           {p.sealed_boxes > 0 && <Badge size="sm" variant="light">{p.sealed_boxes} {t('inventory.sealed')}</Badge>}
                         </Group>
                       </Table.Td>
@@ -252,7 +251,7 @@ export default function Inventory(): JSX.Element {
                         {p.next_expiry ? <Text size="sm" c={exp! < 0 ? 'red' : exp! < 60 ? 'orange' : undefined}>{p.next_expiry}</Text> : '—'}
                       </Table.Td>
                       <Table.Td className="num">{money(p.sell_price)}</Table.Td>
-                      {isAdmin && <Table.Td onClick={(e) => e.stopPropagation()}>
+                      {isAdmin && <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
                         <Button size="xs" variant="light" leftSection={<IconPackageImport size={14} />} onClick={() => setReceiving(p)}>
                           {t('inventory.receive')}
                         </Button>
@@ -264,11 +263,9 @@ export default function Inventory(): JSX.Element {
             </Table>
             {!loaded && <ListSkeleton />}
             {loaded && rows.length === 0 && (
-              <Stack align="center" py="xl">
-                <IconBox size={40} color="gray" />
-                <Text c="dimmed">{t('common.none')}</Text>
-                {isAdmin && <Button onClick={() => { setEditing(null); setFormOpen(true) }}>{t('inventory.addProduct')}</Button>}
-              </Stack>
+              <Empty icon={<IconBox size={34} strokeWidth={1.4} />} text={t('common.none')}>
+                {isAdmin && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setEditing(null); setFormOpen(true) }}>{t('inventory.addProduct')}</Button>}
+              </Empty>
             )}
           </Card>
         </Tabs.Panel>

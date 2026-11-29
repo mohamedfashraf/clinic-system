@@ -37,11 +37,13 @@ import {
 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
+import { Person } from '../components/Person'
 import type { DashboardData } from '@shared/types'
 import { call, showError } from '../api'
 import { daysUntil, money, qty } from '../format'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
+import { Empty } from '../components/Empty'
 import { OkText } from '../components/OkText'
 import { PageLoader } from '../components/Loading'
 import PatientForm from '../components/PatientForm'
@@ -73,17 +75,6 @@ function Stat({ label, value, icon, extra, onClick }: { label: string; value: Re
     </UnstyledButton>
   ) : (
     body
-  )
-}
-
-/** Nothing to show: centred in its card, so a tall card doesn't look half empty. */
-function Empty({ icon, text, children }: { icon?: ReactNode; text?: string; children?: ReactNode }): JSX.Element {
-  return (
-    <Stack align="center" justify="center" gap={8} py="md" c="dimmed" style={{ flex: 1 }}>
-      {icon}
-      {text && <Text size="sm">{text}</Text>}
-      {children}
-    </Stack>
   )
 }
 
@@ -281,7 +272,7 @@ export default function Dashboard(): JSX.Element {
   )
 
   return (
-    <Stack gap="sm" mih="calc(100dvh - var(--app-shell-header-offset, 52px) - 2 * var(--mantine-spacing-sm))">
+    <Stack gap="sm" className="fill">
       {/* Greeting + quick actions */}
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
         <div>
@@ -412,7 +403,7 @@ export default function Dashboard(): JSX.Element {
                   </Button>
                 </Empty>
               ) : (
-                <Table highlightOnHover verticalSpacing={7}>
+                <Table highlightOnHover verticalSpacing={6}>
                   <Table.Tbody>
                     {d.recentSales.map((s) => {
                       const remaining = Math.round((s.total - s.paid) * 100) / 100
@@ -421,7 +412,7 @@ export default function Dashboard(): JSX.Element {
                           <Table.Td w={70} className="num" c="dimmed">
                             #{s.number}
                           </Table.Td>
-                          <Table.Td fw={500}>{s.patient_name}</Table.Td>
+                          <Table.Td><Person name={s.patient_name} /></Table.Td>
                           <Table.Td c="dimmed" className="num">
                             {s.date}
                           </Table.Td>
