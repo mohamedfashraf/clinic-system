@@ -142,13 +142,19 @@ export async function decryptBackupTo(file: string, exportPassword: string, newK
  */
 export function reconcileUsers(db: DB, ks: Keystore, admin: { username: string; displayName: string }): number {
   const rows = db.prepare('SELECT id, username FROM users').all() as { id: number; username: string }[]
+  const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+  const namesOf = (k: Keystore['users'][number]): string[] => [k.username, ...(k.old ?? [])]
+  const adminEntry = ks.users.find((k) => same(k.username, admin.username))
+  // The backup may know someone by an earlier username.
+  const find = (names: string[]): (typeof rows)[number] | undefined =>
+    names.map((n) => rows.find((r) => same(r.username, n))).find((r) => r !== undefined)
   ks.users = ks.users
-    .map((k) => {
-      const match = rows.find((r) => r.username.toLowerCase() === k.username.toLowerCase())
-      return match ? { ...k, id: match.id, username: match.username } : null
+    .map((k): Keystore['users'][number] | null => {
+      const match = find(namesOf(k))
+      return match ? { ...k, id: match.id, username: match.username, old: namesOf(k).filter((n) => !same(n, match.username)) } : null
     })
     .filter((k): k is Keystore['users'][number] => k !== null)
-  let row = rows.find((r) => r.username.toLowerCase() === admin.username.toLowerCase())
+  let row = find(adminEntry ? namesOf(adminEntry) : [admin.username])
   if (!row) {
     const id = Number(
       db
@@ -159,7 +165,10 @@ export function reconcileUsers(db: DB, ks: Keystore, admin: { username: string; 
   } else {
     db.prepare("UPDATE users SET role = 'admin', active = 1 WHERE id = ?").run(row.id)
   }
-  return row.id
+  // The backup doesn't know this admin at all: keep their password, or nobody could log in.
+  const { id } = row
+  if (adminEntry && !ks.users.some((k) => k.id === id)) ks.users.push({ ...adminEntry, id })
+  return id
 }
 
 /** Restore a .clinicbak on a fresh install: new master key, new admin password, new recovery code. */

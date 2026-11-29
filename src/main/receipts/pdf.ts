@@ -1,9 +1,9 @@
 import { BrowserWindow } from 'electron'
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, dirname, join } from 'path'
 import { randomUUID } from 'crypto'
-import type { Lang, Receipt, SessionUser } from '@shared/types'
+import type { Lang, Payment, Receipt, SessionUser } from '@shared/types'
 import type { DB } from '../db'
 import { assert } from '../errors'
 import { resourcePath } from '../paths'
@@ -86,6 +86,55 @@ export function fontsCssForPrint(): string {
   return getFontsCss()
 }
 
+async function renderReceipt(db: DB, invoiceId: number, lang: Lang, payment: Payment | null, issuedBy: string): Promise<Buffer> {
+  const detail = getInvoiceDetail(db, invoiceId)
+  const settings = getSettings(db)
+  const html = receiptHtml({ detail, settings, lang, payment, issuedBy: detail.invoice.performed_by ?? detail.invoice.created_by_name ?? issuedBy, fontsCss: getFontsCss() })
+  return htmlToPdf(html, settings.receiptPaper)
+}
+
+/** The receipt's PDF. If someone deleted the file it is made again from the database (same content, same place). */
+export async function ensureReceiptFile(db: DB, receiptId: number): Promise<string> {
+  const r = db.prepare('SELECT * FROM receipts WHERE id = ?').get(receiptId) as Receipt | undefined
+  assert(r, 'receipt_not_found')
+  if (existsSync(r.file_path)) return r.file_path
+  const payment = getInvoiceDetail(db, r.invoice_id).payments.find((p) => p.id === r.payment_id) ?? null
+  const pdf = await renderReceipt(db, r.invoice_id, r.lang, payment, '')
+  try {
+    mkdirSync(dirname(r.file_path), { recursive: true })
+    writeFileSync(r.file_path, pdf)
+    return r.file_path
+  } catch {
+    // The old place is gone (another PC, a removed drive): use today's receipts folder.
+    const file = join(getSettings(db).receiptsDir, 'restored', basename(r.file_path))
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, pdf)
+    db.prepare('UPDATE receipts SET file_path = ? WHERE id = ?').run(file, receiptId)
+    return file
+  }
+}
+
+const copiesDir = (): string => join(tmpdir(), 'clinic-manager-copies')
+
+/** Remove the temporary copies (at start and when closing). */
+export function clearReceiptCopies(): void {
+  try {
+    rmSync(copiesDir(), { recursive: true, force: true })
+  } catch {
+    /* a PDF viewer still has one open */
+  }
+}
+
+/** A throw-away copy, so staff can open or attach a receipt without reaching the real files. */
+export async function receiptCopy(db: DB, receiptId: number): Promise<string> {
+  const file = await ensureReceiptFile(db, receiptId)
+  const dir = join(copiesDir(), randomUUID())
+  mkdirSync(dir, { recursive: true })
+  const copy = join(dir, basename(file))
+  copyFileSync(file, copy)
+  return copy
+}
+
 /**
  * Create the PDF receipt for an invoice, in Arabic or English.
  * paymentId: which payment the receipt is for (undefined = first payment of the invoice).
@@ -105,8 +154,7 @@ export async function generateReceipt(
       : (detail.payments.find((p) => p.id === paymentId) ?? null)
   if (paymentId) assert(payment, 'payment_not_found')
 
-  const html = receiptHtml({ detail, settings, lang, payment, issuedBy: detail.invoice.performed_by ?? detail.invoice.created_by_name ?? user.displayName, fontsCss: getFontsCss() })
-  const pdf = await htmlToPdf(html, settings.receiptPaper)
+  const pdf = await renderReceipt(db, invoiceId, lang, payment, user.displayName)
 
   const date = detail.invoice.date
   const dir = join(settings.receiptsDir, date.slice(0, 4), date.slice(5, 7))

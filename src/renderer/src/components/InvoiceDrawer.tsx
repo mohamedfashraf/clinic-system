@@ -96,6 +96,7 @@ export function ReceiptView({ receiptId, fit = 'width', maxHeight }: { receiptId
 /** Buttons to view / open / email / WhatsApp one receipt. */
 export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChange?: () => void }): JSX.Element {
   const { t } = useTranslation()
+  const { isAdmin } = useSession()
   const [viewing, setViewing] = useState(false)
   const run = (ch: string, ok?: string) => async () => {
     try {
@@ -149,6 +150,7 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
           <IconBrandWhatsapp size={16} />
         </ActionIcon>
       </Tooltip>
+      {isAdmin && (
       <Menu>
         <Menu.Target>
           <ActionIcon variant="subtle" size="md">
@@ -164,6 +166,7 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
+      )}
     </Group>
   )
 }

@@ -2,7 +2,7 @@
 // main flow in the Arabic UI, taking screenshots. Run `npm run build` first, then:
 //   node scripts/smoke.mjs <empty-data-dir> <screenshot-dir>
 import { _electron as electron } from 'playwright-core'
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const APP = resolve(import.meta.dirname, '..')
@@ -277,6 +277,18 @@ try {
   await page.waitForTimeout(400)
   await shot('22-bell')
   await page.getByRole('button', { name: 'إشعارات المخزون' }).click()
+  // Opening a receipt as staff opens a copy, and a deleted receipt is made again from the database.
+  const rec = (await ok('receipts:list', {})).rows[0]
+  rmSync(rec.file_path)
+  await app.evaluate(({ shell }) => { shell.openPath = async (p) => { globalThis.__opened = p; return '' } })
+  await ok('receipts:open', rec.id)
+  const openedPath = await app.evaluate(() => globalThis.__opened)
+  must(existsSync(rec.file_path), 'the deleted receipt was not made again')
+  must(openedPath !== rec.file_path && openedPath.includes('clinic-manager-copies'), 'staff opened the real file: ' + openedPath)
+  must(statSync(openedPath).size > 1000 && readFileSync(openedPath).subarray(0, 4).toString() === '%PDF', 'the copy is not a PDF')
+  await page.getByRole('link', { name: 'الإيصالات' }).click()
+  await page.waitForSelector('text=0001')
+  must((await page.getByRole('button', { name: 'فتح مجلد الإيصالات' }).count()) === 0, 'staff see the receipts folder button')
   const product = async () => (await ok('products:list')).find((p) => p.name === 'Juvederm Voluma')
   const before = await product()
   const sealed = (await ok('products:batches', before.id)).find((b) => b.status === 'sealed')
@@ -291,7 +303,11 @@ try {
     ['products:discard', { id: sealed.id, note: 'x' }],
     ['services:save', { name: 'x', price: 1 }],
     ['services:delete', 1],
-    ['invoices:void', { id: 1, reason: 'x' }]
+    ['invoices:void', { id: 1, reason: 'x' }],
+    ['receipts:openFolder'],
+    ['receipts:show', 1],
+    ['receipts:saveAs', 1],
+    ['users:update', { id: 1, username: 'x123' }]
   ]) {
     const r = await api(c, p)
     must(!r.ok && r.error === 'forbidden', `staff could call ${c}: ${JSON.stringify(r)}`)

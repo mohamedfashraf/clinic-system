@@ -34,7 +34,7 @@ import {
   Anchor,
   ThemeIcon
 } from '@mantine/core'
-import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
+import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -233,9 +233,9 @@ function ReceiptsTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch;
 
 function UsersTab(): JSX.Element {
   const { t } = useTranslation()
-  const { user: me } = useSession()
+  const { user: me, refresh } = useSession()
   const [users, setUsers] = useState<User[]>([])
-  const [openForm, setForm] = useState<{ username: string; displayName: string; role: Role; password: string } | null>(null)
+  const [openForm, setForm] = useState<{ id?: number; username: string; displayName: string; role: Role; active: boolean; password: string } | null>(null)
   const form = useKept(openForm)
   const load = (): void => void call<User[]>('users:list').then(setUsers).catch(showError)
   useEffect(load, [])
@@ -250,15 +250,13 @@ function UsersTab(): JSX.Element {
       showError(e)
     }
   }
-  const update = (u: User, p: { role?: Role; active?: boolean }): void => {
-    call('users:update', { id: u.id, ...p }).then(load).catch(showError)
-  }
+  const edit = (u: User): void => setForm({ id: u.id, username: u.username, displayName: u.display_name, role: u.role, active: !!u.active, password: '' })
 
   return (
     <Stack>
       <Alert color="gray" variant="light" icon={<IconShieldLock />}>{t('settings.staffLimits')}</Alert>
       <Group justify="flex-end">
-        <Button leftSection={<IconUserPlus size={16} />} onClick={() => setForm({ username: '', displayName: '', role: 'staff', password: '' })}>
+        <Button leftSection={<IconUserPlus size={16} />} onClick={() => setForm({ username: '', displayName: '', role: 'staff', active: true, password: '' })}>
           {t('settings.addUser')}
         </Button>
       </Group>
@@ -274,28 +272,19 @@ function UsersTab(): JSX.Element {
         </Table.Thead>
         <Table.Tbody>
           {users.map((u) => (
-            <Table.Tr key={u.id} style={{ opacity: u.active ? 1 : 0.5 }}>
+            <Table.Tr key={u.id} className="clickable-row" onClick={() => edit(u)} style={{ opacity: u.active ? 1 : 0.5 }}>
               <Table.Td className="ltr">{u.username}</Table.Td>
               <Table.Td>{u.display_name} {!u.active && <Badge size="xs" color="gray">{t('settings.disabled')}</Badge>}</Table.Td>
               <Table.Td><Badge variant={u.role === 'admin' ? 'filled' : 'light'} color={u.role === 'admin' ? 'dark' : 'gray'}>{u.role === 'admin' ? t('settings.admin') : t('settings.staff')}</Badge></Table.Td>
               <Table.Td className="num">{u.last_login?.slice(0, 16) ?? '—'}</Table.Td>
-              <Table.Td>
+              <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
                 <Menu>
                   <Menu.Target>
-                    <Button size="compact-sm" variant="subtle"><IconDots size={16} /></Button>
+                    <Button size="compact-sm" variant="subtle" aria-label={t('common.edit')}><IconDots size={16} /></Button>
                   </Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Item onClick={() => void resetPw(u)}>{t('settings.resetPassword')}</Menu.Item>
-                    {u.id !== me?.id && (
-                      <>
-                        <Menu.Item onClick={() => update(u, { role: u.role === 'admin' ? 'staff' : 'admin' })}>
-                          {t('settings.role')}: {u.role === 'admin' ? t('settings.staff') : t('settings.admin')}
-                        </Menu.Item>
-                        <Menu.Item color={u.active ? 'red' : undefined} onClick={() => update(u, { active: !u.active })}>
-                          {u.active ? t('settings.disable') : t('settings.enable')}
-                        </Menu.Item>
-                      </>
-                    )}
+                    <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => edit(u)}>{t('common.edit')}</Menu.Item>
+                    <Menu.Item leftSection={<IconKey size={14} />} onClick={() => void resetPw(u)}>{t('settings.resetPassword')}</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
               </Table.Td>
@@ -303,13 +292,19 @@ function UsersTab(): JSX.Element {
           ))}
         </Table.Tbody>
       </Table>
-      <Modal opened={!!openForm} onClose={() => setForm(null)} title={t('settings.addUser')}>
+      <Modal opened={!!openForm} onClose={() => setForm(null)} title={t(form?.id ? 'settings.editUser' : 'settings.addUser')}>
         {form && (
           <form
             onSubmit={async (e) => {
               e.preventDefault()
               try {
-                await call('users:create', form)
+                if (!form.id) await call('users:create', form)
+                else {
+                  const self = form.id === me?.id
+                  await call('users:update', { id: form.id, username: form.username, displayName: form.displayName, ...(!self && { role: form.role, active: form.active }) })
+                  if (self) await refresh() // the name in the header
+                }
+                showOk(t('common.saved'))
                 setForm(null)
                 load()
               } catch (err) {
@@ -320,9 +315,17 @@ function UsersTab(): JSX.Element {
             <Stack>
               <TextInput label={<L k="auth.username" />} value={form.username} onChange={(e) => setForm({ ...form, username: e.currentTarget.value })} required classNames={{ input: 'ltr' }} data-autofocus />
               <TextInput label={<L k="common.name" />} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.currentTarget.value })} required />
+              {form.id === me?.id ? (
+                <Text size="xs" c="dimmed">{t('settings.ownAccess')}</Text>
+              ) : (
               <SegmentedControl value={form.role} onChange={(v) => setForm({ ...form, role: v as Role })} data={[{ value: 'staff', label: t('settings.staff') }, { value: 'admin', label: t('settings.admin') }]} />
+              )}
+              {form.id ? (
+                form.id !== me?.id && <Switch label={<L k="settings.userActive" />} checked={form.active} onChange={(e) => setForm({ ...form, active: e.currentTarget.checked })} />
+              ) : (
               <PasswordInput label={<L k="auth.password" />} description={t('auth.weakPassword')} value={form.password} onChange={(e) => setForm({ ...form, password: e.currentTarget.value })} required />
-              <Button type="submit" disabled={form.password.length < 8}>{t('common.save')}</Button>
+              )}
+              <Button type="submit" disabled={form.id ? !form.username.trim() || !form.displayName.trim() : form.password.length < 8}>{t('common.save')}</Button>
             </Stack>
           </form>
         )}

@@ -88,3 +88,5 @@ never move or force-push them (pushing a `v*` tag starts the release workflow) a
 - **Currencies are never converted or added together** (owner's choice): no exchange rate anywhere. Totals are `Amounts` (one amount
   per currency, `services/money.ts`, `<Amount>` in the UI). Never `SUM` invoices without grouping by currency; `invoices.rate` is history only.
 - Pop-ups/sliders opened from a nullable value must show `useKept(value)` (`renderer/src/kept.ts`), or they go blank while closing.
+- Staff never get the real receipt files (`receiptCopy`), and a missing PDF is re-made from the database (`ensureReceiptFile`).
+- Usernames can change; `KeystoreUser.old` keeps earlier ones. They must never be given to another user (restoring old backups matches by name).

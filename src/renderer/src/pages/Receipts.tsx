@@ -11,6 +11,7 @@ import type { ReceiptListRow } from '@shared/types'
 import { call, showError } from '../api'
 import { money, parseYmd, short, ymd } from '../format'
 import { useLiveTick } from '../live'
+import { useSession } from '../session'
 import { PageHeader } from '../components/common'
 import { Empty } from '../components/Empty'
 import { ReceiptActions } from '../components/InvoiceDrawer'
@@ -21,6 +22,7 @@ const PAGE = 40
 export default function Receipts(): JSX.Element {
   const { t } = useTranslation()
   const nav = useNavigate()
+  const { isAdmin } = useSession()
   const tick = useLiveTick()
   const [q, setQ] = useState('')
   const [range, setRange] = useState<[string | null, string | null]>([null, null])
@@ -49,9 +51,9 @@ export default function Receipts(): JSX.Element {
   return (
     <>
       <PageHeader title={t('receipts.title')}>
-        <Button variant="default" leftSection={<FolderOpen size={16} />} onClick={() => call('receipts:openFolder').catch(showError)}>
+        {isAdmin && <Button variant="default" leftSection={<FolderOpen size={16} />} onClick={() => call('receipts:openFolder').catch(showError)}>
           {t('receipts.openFolder')}
-        </Button>
+        </Button>}
       </PageHeader>
       <Card withBorder className="fill">
         <Group mb="md" align="flex-end">

@@ -1,5 +1,5 @@
+import { ensureReceiptFile } from './pdf'
 import nodemailer from 'nodemailer'
-import { existsSync } from 'fs'
 import type { Receipt } from '@shared/types'
 import type { DB } from '../db'
 import { AppError, assert } from '../errors'
@@ -36,7 +36,7 @@ export async function testEmail(db: DB): Promise<void> {
 export async function sendReceiptEmail(db: DB, receiptId: number): Promise<void> {
   const r = db.prepare('SELECT * FROM receipts WHERE id = ?').get(receiptId) as Receipt | undefined
   assert(r, 'receipt_not_found')
-  assert(existsSync(r.file_path), 'receipt_file_missing')
+  r.file_path = await ensureReceiptFile(db, receiptId)
   const { e, t } = transport(db)
   assert(e.doctorEmail, 'doctor_email_missing')
   const settings = getSettings(db)

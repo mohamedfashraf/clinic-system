@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
-import type { AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, Settings } from '@shared/types'
+import type { AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, SessionUser, Settings } from '@shared/types'
 import { handle, setAllowedOrigin } from './ipc'
 import { listNotices, markNoticesRead } from './services/notices'
 import { AppError, assert } from './errors'
@@ -18,7 +18,7 @@ import * as reports from './services/reports'
 import * as misc from './services/misc'
 import * as backup from './services/backup'
 import { getPublicSettings, getSettings, saveSettings } from './services/settings'
-import { fontsCssForPrint, generateReceipt, printHtml } from './receipts/pdf'
+import { fontsCssForPrint, generateReceipt, printHtml, clearReceiptCopies, ensureReceiptFile, receiptCopy } from './receipts/pdf'
 import { pendingEmailCount, processEmailQueue, queueReceiptEmail, sendReceiptEmail } from './receipts/mailer'
 import { receiptHtml, receiptSummary } from './receipts/template'
 import { checkForUpdates, downloadUpdate, getUpdaterStatus, initUpdater, installUpdate } from './updater'
@@ -219,6 +219,8 @@ function receiptRow(id: number): { file_path: string; invoice_id: number; lang: 
 // ---------- IPC ----------
 
 function registerIpc(): void {
+  clearReceiptCopies()
+  app.on('will-quit', clearReceiptCopies)
   // App / session
   handle('app:status', 'public', (): AppStatus => ({ isSetup: auth.isSetup(), user: currentUser(), version: app.getVersion() }))
 
@@ -252,7 +254,7 @@ function registerIpc(): void {
   // Names only, for the "Done by" picker on the sale screen (any logged-in user).
   handle('users:names', 'user', () => auth.listUsers().filter((x) => x.active).map((x) => x.display_name))
   handle<auth.UserInput>('users:create', 'admin', (p) => auth.createUser(p))
-  handle<{ id: number; displayName?: string; role?: 'admin' | 'staff'; active?: boolean }>('users:update', 'admin', (p) =>
+  handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; active?: boolean }>('users:update', 'admin', (p) =>
     auth.updateUser(p.id, p)
   )
   handle<{ id: number; password: string }>('users:resetPassword', 'admin', (p) => auth.resetUserPassword(p.id, p.password))
@@ -337,23 +339,19 @@ function registerIpc(): void {
   handle<{ invoiceId: number; lang: Lang; paymentId?: number | null }>('receipts:generate', 'user', (p, u) =>
     generateReceipt(getDb(), u, p.invoiceId, p.lang, p.paymentId)
   )
-  handle<number>('receipts:open', 'user', async (id) => {
-    const r = receiptRow(id)
-    assert(existsSync(r.file_path), 'receipt_file_missing')
-    const err = await shell.openPath(r.file_path)
+  // Staff never reach the real PDFs (they could delete them): they get a temporary copy.
+  const receiptFileFor = (id: number, u: SessionUser): Promise<string> => (u.role === 'admin' ? ensureReceiptFile(getDb(), id) : receiptCopy(getDb(), id))
+  handle<number>('receipts:open', 'user', async (id, u) => {
+    const err = await shell.openPath(await receiptFileFor(id, u))
     if (err) throw new AppError('open_failed', { message: err })
   })
-  handle<number>('receipts:show', 'user', (id) => {
-    const r = receiptRow(id)
-    assert(existsSync(r.file_path), 'receipt_file_missing')
-    shell.showItemInFolder(r.file_path)
-  })
-  handle<number>('receipts:saveAs', 'user', async (id) => {
-    const r = receiptRow(id)
-    assert(existsSync(r.file_path), 'receipt_file_missing')
-    const res = await dialog.showSaveDialog(parentWin()!, { defaultPath: r.file_path.split(/[\\/]/).pop(), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+  handle<number>('receipts:show', 'admin', async (id) => shell.showItemInFolder(await ensureReceiptFile(getDb(), id)))
+  // Admin only: the Windows save window can also delete files.
+  handle<number>('receipts:saveAs', 'admin', async (id) => {
+    const file = await ensureReceiptFile(getDb(), id)
+    const res = await dialog.showSaveDialog(parentWin()!, { defaultPath: file.split(/[\\/]/).pop(), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (res.canceled || !res.filePath) return false
-    copyFileSync(r.file_path, res.filePath)
+    if (res.filePath !== file) copyFileSync(file, res.filePath)
     return true
   })
   // In-app preview: the same HTML the PDF is printed from.
@@ -398,13 +396,13 @@ function registerIpc(): void {
     return list.map((p) => ({ name: p.name, displayName: p.displayName || p.name, isDefault: !!(p as { isDefault?: boolean }).isDefault }))
   })
   handle<Parameters<typeof invoices.listReceipts>[1]>('receipts:list', 'user', (p) => invoices.listReceipts(getDb(), p ?? {}))
-  handle('receipts:openFolder', 'user', async () => {
+  handle('receipts:openFolder', 'admin', async () => {
     const dir = getSettings(getDb()).receiptsDir
     mkdirSync(dir, { recursive: true })
     const err = await shell.openPath(dir)
     if (err) throw new AppError('open_failed', { message: err })
   })
-  handle<number>('receipts:whatsapp', 'user', async (id) => {
+  handle<number>('receipts:whatsapp', 'user', async (id, u) => {
     const db = getDb()
     const r = receiptRow(id)
     const s = getSettings(db)
@@ -412,7 +410,7 @@ function registerIpc(): void {
     const detail = invoices.getInvoiceDetail(db, r.invoice_id)
     const payment = detail.payments.find((x) => x.id === r.payment_id) ?? null
     await openWhatsapp(s.doctorWhatsapp, receiptSummary({ detail, settings: s, lang: r.lang, payment, issuedBy: '' }))
-    if (existsSync(r.file_path)) shell.showItemInFolder(r.file_path)
+    shell.showItemInFolder(await receiptFileFor(id, u))
   })
   handle<{ phone: string; text: string }>('app:whatsapp', 'user', (p) => openWhatsapp(p.phone, p.text))
   handle('email:pending', 'user', () => pendingEmailCount(getDb()))

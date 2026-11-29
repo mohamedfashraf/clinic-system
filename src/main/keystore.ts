@@ -11,6 +11,8 @@ export interface KeystoreUser {
   id: number
   username: string
   wrapped: Wrapped
+  /** Earlier usernames. Never given to someone else: an older backup still knows this person by them. */
+  old?: string[]
 }
 
 export interface Keystore {
@@ -39,6 +41,12 @@ export function saveKeystore(ks: Keystore, file = keystorePath()): void {
   const tmp = file + '.tmp'
   writeFileSync(tmp, JSON.stringify(ks, null, 2), 'utf8')
   renameSync(tmp, file)
+}
+
+/** Is this the current or an earlier username of somebody else? */
+export function nameBelongsToOther(ks: Keystore, username: string, id?: number): boolean {
+  const u = username.trim().toLowerCase()
+  return ks.users.some((x) => x.id !== id && [x.username, ...(x.old ?? [])].some((n) => n.toLowerCase() === u))
 }
 
 export function findKeystoreUser(ks: Keystore, username: string): KeystoreUser | undefined {

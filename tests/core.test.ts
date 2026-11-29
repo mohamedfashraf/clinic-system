@@ -22,7 +22,8 @@ import { createPatient, getPatientProfile, searchPatients } from '../src/main/se
 import { listNotices, markNoticesRead } from '../src/main/services/notices'
 import { createProduct, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoiceDetail, listInvoices, listReceipts, voidInvoice } from '../src/main/services/invoices'
-import { decryptBackupTo, exportBackup, readBackupHeader } from '../src/main/services/backup'
+import { loadKeystore } from '../src/main/keystore'
+import { decryptBackupTo, exportBackup, reconcileUsers, readBackupHeader } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
 import { listAudit } from '../src/main/audit'
 import { exportCsv } from '../src/main/services/misc'
@@ -414,6 +415,49 @@ describe('developer recovery', () => {
     await auth.recover(devCode, 'doctor', 'newpass123')
     auth.logout()
     await auth.login('doctor', 'newpass123')
+    // Edit a user: the username can change, the password stays; you can't take your own access away.
+    const me = auth.listUsers()[0].id
+    const nour = await auth.createUser({ username: 'nour', displayName: 'Nour', role: 'staff', password: 'secret456' })
+    expect(() => auth.updateUser(nour, { username: 'DOCTOR' })).toThrow('username_taken')
+    expect(() => auth.updateUser(nour, { username: 'a b' })).toThrow('invalid_username')
+    expect(() => auth.updateUser(me, { role: 'staff' })).toThrow('own_access')
+    expect(() => auth.updateUser(me, { active: false })).toThrow('own_access')
+    auth.updateUser(nour, { username: 'nour2', displayName: 'Nour Ali' })
+    auth.updateUser(me, { username: 'drashraf', displayName: 'Dr Ashraf' })
+    auth.logout()
+    expect(loadKeystore()!.users.map((k) => k.old)).toEqual([['doctor'], ['nour']])
+    await expect(auth.login('nour', 'secret456')).rejects.toThrow('invalid_credentials')
+    expect((await auth.login('nour2', 'secret456')).displayName).toBe('Nour Ali')
+    auth.logout()
+    expect((await auth.login('drashraf', 'newpass123')).displayName).toBe('Dr Ashraf')
+    // An old name can't go to someone else: an older backup would give them the wrong account.
+    expect(() => auth.updateUser(nour, { username: 'doctor' })).toThrow('username_taken')
+    await expect(auth.createUser({ username: 'Nour', displayName: 'x', role: 'staff', password: 'secret456' })).rejects.toThrow('username_taken')
+    // Restoring a backup from before the rename: everyone keeps their own account.
+    {
+      const { db } = freshDb()
+      const add = (u: string, role: string): void => void db.prepare("INSERT INTO users(username, display_name, role, active, created_at) VALUES (?,?,?,1,'x')").run(u, u, role)
+      db.prepare('DELETE FROM users').run()
+      add('nour', 'staff')
+      add('doctor', 'admin')
+      const ks = loadKeystore()!
+      const id = reconcileUsers(db, ks, { username: 'drashraf', displayName: 'Dr Ashraf' })
+      const rows = db.prepare('SELECT id, username, role FROM users ORDER BY id').all() as { id: number; username: string; role: string }[]
+      expect(rows.map((r) => [r.username, r.role])).toEqual([['nour', 'staff'], ['doctor', 'admin']])
+      expect(id).toBe(rows[1].id)
+      expect(ks.users.map((k) => [k.id, k.username])).toEqual([[rows[1].id, 'doctor'], [rows[0].id, 'nour']])
+      // A backup that doesn't know the admin at all: they can still log in afterwards.
+      const other = freshDb().db
+      other.prepare('DELETE FROM users').run()
+      const ks2 = loadKeystore()!
+      const id2 = reconcileUsers(other, ks2, { username: 'drashraf', displayName: 'Dr Ashraf' })
+      expect(ks2.users.map((k) => [k.id, k.username])).toEqual([[id2, 'drashraf']])
+    }
+    auth.updateUser(nour, { active: false })
+    auth.logout()
+    await expect(auth.login('nour2', 'secret456')).rejects.toThrow('account_disabled')
+    await auth.login('drashraf', 'newpass123')
+    auth.updateUser(me, { username: 'doctor' })
     auth.logout()
 
     // works once: the used code fails and a new request code exists

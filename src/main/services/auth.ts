@@ -3,7 +3,7 @@ import type { Lang, Role, SessionUser, User } from '@shared/types'
 import { generateRecoveryCode, normalizeRecoveryCode, passwordIsStrong, randomKey, unwrapKey, wrapKey } from '../crypto'
 import { migrate, openEncrypted, type DB } from '../db'
 import { AppError, assert } from '../errors'
-import { findKeystoreUser, loadKeystore, saveKeystore, type Keystore } from '../keystore'
+import { findKeystoreUser, loadKeystore, nameBelongsToOther, saveKeystore, type Keystore } from '../keystore'
 import { createDevEscrow, REQUEST_PREFIX } from '../devkey'
 import { dbPath, keystorePath } from '../paths'
 import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb, setSession } from '../session'
@@ -170,8 +170,9 @@ export async function recover(code: string, username: string, newPassword: strin
   }
   // Recovering re-enables the account (e.g. the only admin was disabled by mistake).
   db.prepare('UPDATE users SET active = 1, last_login = ? WHERE id = ?').run(nowLocal(), row.id)
+  const old = ks.users.find((u) => u.id === row.id)?.old
   ks.users = ks.users.filter((u) => u.id !== row.id)
-  ks.users.push({ id: row.id, username: row.username, wrapped: await wrapKey(mk, newPassword) })
+  ks.users.push({ id: row.id, username: row.username, wrapped: await wrapKey(mk, newPassword), ...(old && { old }) })
   delete ks.failed['__recovery__']
   delete ks.failed[row.username.toLowerCase()]
   // A developer code works once: replace it with a new one. Also add one if missing.
@@ -208,8 +209,9 @@ export async function changeOwnPassword(oldPassword: string, newPassword: string
 
 async function setUserPassword(id: number, username: string, password: string): Promise<void> {
   const ks = requireKeystore()
+  const old = ks.users.find((u) => u.id === id)?.old
   ks.users = ks.users.filter((u) => u.id !== id)
-  ks.users.push({ id, username, wrapped: await wrapKey(getMasterKey(), password) })
+  ks.users.push({ id, username, wrapped: await wrapKey(getMasterKey(), password), ...(old && { old }) })
   delete ks.failed[username.toLowerCase()]
   saveKeystore(ks)
 }
@@ -244,7 +246,7 @@ export async function createUser(input: UserInput): Promise<number> {
   assert(passwordIsStrong(input.password), 'weak_password')
   assert(['admin', 'staff'].includes(input.role), 'invalid_role')
   const exists = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(username)
-  assert(!exists, 'username_taken')
+  assert(!exists && !nameBelongsToOther(requireKeystore(), username), 'username_taken')
   const id = Number(
     db
       .prepare('INSERT INTO users(username, display_name, role, active, created_at) VALUES (?,?,?,1,?)')
@@ -263,22 +265,47 @@ function activeAdminCount(db: DB, excludeId?: number): number {
   ).c
 }
 
-export function updateUser(id: number, patch: { displayName?: string; role?: Role; active?: boolean }): void {
+/** Edit a user. The password stays the same: it belongs to the user's id, so even the username can change. */
+export function updateUser(id: number, patch: { username?: string; displayName?: string; role?: Role; active?: boolean }): void {
   const db = getDb()
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined
   assert(row, 'user_not_found')
+  const username = patch.username === undefined ? row.username : patch.username.trim()
+  const displayName = patch.displayName === undefined ? row.display_name : patch.displayName.trim() || username
   const role = patch.role ?? row.role
   const active = patch.active === undefined ? row.active : patch.active ? 1 : 0
+  assert(['admin', 'staff'].includes(role), 'invalid_role')
+  if (username !== row.username) {
+    assert(validUsername(username), 'invalid_username')
+    const taken = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id != ?').get(username, id)
+    assert(!taken && !nameBelongsToOther(requireKeystore(), username, id), 'username_taken')
+  }
+  const me = currentUser()
+  // Nobody can lock themselves out: another admin has to change your role or disable you.
+  assert(id !== me?.id || (role === row.role && active === row.active), 'own_access')
   if (row.role === 'admin' && (role !== 'admin' || !active)) {
     assert(activeAdminCount(db, id) > 0, 'last_admin')
   }
-  db.prepare('UPDATE users SET display_name = ?, role = ?, active = ? WHERE id = ?').run(
-    patch.displayName?.trim() || row.display_name,
-    role,
-    active,
-    id
-  )
-  audit(db, currentUser(), 'user_updated', 'user', id, patch)
+  // The login name lives in the database and in the key file: both change, or neither.
+  db.transaction(() => {
+    db.prepare('UPDATE users SET username = ?, display_name = ?, role = ?, active = ? WHERE id = ?').run(username, displayName, role, active, id)
+    if (username !== row.username) {
+      const ks = requireKeystore()
+      const entry = ks.users.find((u) => u.id === id)
+      assert(entry, 'user_not_found')
+      entry.old = [...(entry.old ?? []), row.username].filter((n) => n.toLowerCase() !== username.toLowerCase())
+      entry.username = username
+      delete ks.failed[row.username.toLowerCase()]
+      saveKeystore(ks)
+    }
+  })()
+  audit(db, me, 'user_updated', 'user', id, {
+    ...(username !== row.username && { from: row.username, to: username }),
+    ...(displayName !== row.display_name && { name: displayName }),
+    ...(role !== row.role && { role }),
+    ...(active !== row.active && { active: active ? 'yes' : 'no' })
+  })
+  if (me && me.id === id) Object.assign(me, { username, displayName })
 }
 
 export async function resetUserPassword(id: number, newPassword: string): Promise<void> {
