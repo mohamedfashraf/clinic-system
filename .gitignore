@@ -10,3 +10,6 @@ dist/
 *.pem
 # private developer instructions (stay on the owner's PC)
 DEVELOPER-RECOVERY.md
+
+# Local notes, not published
+CLAUDE.md
