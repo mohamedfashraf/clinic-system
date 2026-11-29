@@ -48,7 +48,7 @@ const en = {
     receipts: 'Receipts',
     inventory: 'Inventory',
     appointments: 'Appointments',
-    reports: 'Reports',
+    reports: 'Insights',
     settings: 'Settings',
     lock: 'Lock',
     logout: 'Log out',
@@ -378,7 +378,8 @@ const en = {
     encrypted: 'Photos are stored encrypted on this PC.'
   },
   reports: {
-    title: 'Reports',
+    title: 'Insights',
+    noSource: 'Not specified',
     revenue: 'Collected',
     invoiced: 'Invoiced',
     discounts: 'Discounts',
@@ -449,7 +450,7 @@ const en = {
     enable: 'Enable',
     resetPassword: 'Reset password',
     disabled: 'Disabled',
-    staffLimits: 'Staff can only view inventory (stock goes down when they make a sale). They cannot add or restock products, open boxes, export/import data, manage users, see costs or reports, or delete records.',
+    staffLimits: 'Staff can only view inventory (stock goes down when they make a sale). They cannot add or restock products, open boxes, export/import data, manage users, see costs or insights, or delete records.',
     exportTitle: 'Export database',
     exportHint: 'Creates an encrypted .clinicbak file. You will choose a separate export password; it is needed to import the file.',
     exportBtn: 'Export…',

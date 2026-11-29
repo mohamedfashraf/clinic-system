@@ -53,8 +53,81 @@ body {
 @keyframes cm-spin { to { transform: rotate(360deg) } }
 .cm-spin { animation: cm-spin 0.9s linear infinite; }
 
-/* A card that ends with a table: no extra padding under the last row,
-   so the space below the last row matches the space above it. */
-.mantine-Card-root:has(> table:last-child) {
+/* Tables and lists in a card run edge to edge, so a highlighted row touches both sides;
+   a card that ends with one has no strip left under the last row. */
+.mantine-Card-root:has(> table:last-child, > .rows:last-child) {
   padding-bottom: 0;
+}
+.mantine-Card-root > table,
+.mantine-Card-root > .rows {
+  width: calc(100% + 2 * var(--card-padding));
+  margin-inline: calc(-1 * var(--card-padding));
+}
+.mantine-Card-root > table > * > tr > :first-child {
+  padding-inline-start: var(--card-padding);
+}
+.mantine-Card-root > table > * > tr > :last-child {
+  padding-inline-end: var(--card-padding);
+}
+.rows > * {
+  display: block;
+  width: 100%;
+  padding: 9px var(--card-padding);
+}
+.rows > * + * {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.rows > button:hover {
+  background: var(--mantine-color-gray-light);
+}
+
+/* Dashboard: two columns of equal height; the .grow cards take the free space of the window. */
+.dash {
+  flex: 1;
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.dash > .col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+.dash .mantine-Card-root {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.dash .grow {
+  flex-grow: 1;
+}
+@media (max-width: 800px) {
+  .dash {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+/* Insights: two wide cards, then three; never an empty slot. */
+.stats {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.insights {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.insights > * {
+  grid-column: span 2;
+}
+.insights > .half {
+  grid-column: span 3;
+}
+@media (max-width: 800px) {
+  .insights > *,
+  .insights > .half {
+    grid-column: 1 / -1;
+  }
 }

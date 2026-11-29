@@ -351,7 +351,7 @@ export interface DashboardData {
   lastMonthSamePeriod: number
   /** Collected per day this month (for the small chart). */
   daily: { day: string; revenue: number }[]
-  /** Last 5 sales/visits (amounts in each sale's own currency). */
+  /** Last 6 sales/visits (amounts in each sale's own currency). */
   recentSales: { invoice_id: number; number: number; date: string; patient_id: number; patient_name: string; total: number; paid: number; currency: string | null; receipt_id: number | null }[]
   /** Currencies that have sales (for the currency dropdown) and the currency the numbers above are in. */
   currencies: string[]

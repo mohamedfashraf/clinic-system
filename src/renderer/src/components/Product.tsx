@@ -13,7 +13,6 @@ import {
   Modal,
   NumberInput,
   Progress,
-  SegmentedControl,
   SimpleGrid,
   Stack,
   Switch,
@@ -44,46 +43,49 @@ function ItemIcon({ k, size = 16 }: { k: string; size?: number }): JSX.Element {
   const I = ICONS[k] ?? IconBox
   return <I size={size} strokeWidth={1.7} style={{ flexShrink: 0 }} />
 }
-const choice = (k: string, text: string): ReactNode => (
-  <Group gap={6} wrap="nowrap" justify="center">
-    <ItemIcon k={k} />
-    {text}
-  </Group>
-)
-
 const r2 = (n: number): number => Math.round(n * 100) / 100
 const CONTAINERS = ['bottle', 'vial', 'syringe']
 
-/** A few clear choices as buttons, plus "Other" for the clinic's own word. */
+/**
+ * A few clear choices as buttons, plus "Other" for the clinic's own word.
+ * Every cell keeps its place: "Other" becomes the text box inside its own cell.
+ */
 function ChoicePick({ k, group, keys, none, value, onChange }: { k: string; group: 'units' | 'containers'; keys: string[]; none?: string; value: string; onChange: (v: string) => void }): JSX.Element {
   const { t } = useTranslation()
   const [typing, setTyping] = useState(false)
   // Units and pieces are one choice; products saved as pieces keep their word.
   const shown = value === 'piece' ? 'unit' : value
   const other = typing || (shown !== '' && !keys.includes(shown))
+  const cell = (id: string, text: string, v: string): JSX.Element => {
+    const on = !other && shown === v
+    return (
+      <Button
+        key={id}
+        role="radio"
+        aria-checked={on}
+        variant={on ? 'filled' : 'default'}
+        fw={500}
+        px={6}
+        leftSection={<ItemIcon k={id} />}
+        onClick={() => {
+          setTyping(false)
+          if (!on) onChange(v)
+        }}
+      >
+        {text}
+      </Button>
+    )
+  }
   return (
     <Input.Wrapper label={<L k={k} />} labelProps={{ mb: 4 }}>
-      <Group gap="xs" wrap="nowrap">
-        <SegmentedControl
-          aria-label={t(k)}
-          fullWidth
-          style={{ flex: 1 }}
-          value={other ? '__other' : shown || '__none'}
-          onChange={(v) => {
-            setTyping(v === '__other')
-            onChange(v.startsWith('__') ? '' : v)
-          }}
-          data={[
-            ...keys.map((x) => ({ value: x, label: choice(x, t(`inventory.pick.${x}`)) })),
-            ...(none ? [{ value: '__none', label: choice('none', none) }] : []),
-            { value: '__other', label: choice('other', t('inventory.pick.other')) }
-          ]}
-        />
-        {other && (
+      <div role="radiogroup" aria-label={t(k)} style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(0, 1fr)', gap: 6 }}>
+        {keys.map((x) => cell(x, t(`inventory.pick.${x}`), x))}
+        {none && cell('none', none, '')}
+        {other ? (
           <TextInput
-            w={170}
             aria-label={t('inventory.pick.type')}
             placeholder={t('inventory.pick.type')}
+            leftSection={<ItemIcon k="other" />}
             // Older products may hold a built-in word that is no longer a button (e.g. box).
             value={value ? t(`inventory.${group}.${value}`, value) : ''}
             onChange={(e) => {
@@ -92,8 +94,23 @@ function ChoicePick({ k, group, keys, none, value, onChange }: { k: string; grou
             }}
             autoFocus={typing}
           />
+        ) : (
+          <Button
+            role="radio"
+            aria-checked={false}
+            variant="default"
+            fw={500}
+            px={6}
+            leftSection={<ItemIcon k="other" />}
+            onClick={() => {
+              setTyping(true)
+              onChange('')
+            }}
+          >
+            {t('inventory.pick.other')}
+          </Button>
         )}
-      </Group>
+      </div>
     </Input.Wrapper>
   )
 }
@@ -156,7 +173,7 @@ function Flow({ items }: { items: { value: ReactNode; label: string; icon?: Reac
   return (
     <Group gap={6} wrap="nowrap" p="xs" bg="var(--mantine-color-gray-light)" style={{ borderRadius: 'var(--mantine-radius-sm)' }}>
       {items.map((x, i) => (
-        <Fragment key={x.label}>
+        <Fragment key={i}>
           {i > 0 && <ChevronRight size={16} style={{ flexShrink: 0, opacity: 0.4, transform: i18n.dir() === 'rtl' ? 'scaleX(-1)' : undefined }} />}
           <Stack gap={0} align="center" style={{ flex: 1, minWidth: 0 }}>
             <Group gap={6} wrap="nowrap">
@@ -242,16 +259,16 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
           <ChoicePick k="inventory.inside" group="containers" keys={CONTAINERS} none={t('inventory.pick.none')} value={f.container ?? ''} onChange={(v) => set('container', v)} />
           <ChoicePick k="inventory.measuredIn" group="units" keys={UNITS} value={f.unit} onChange={(v) => set('unit', v)} />
           <SimpleGrid cols={3} spacing="sm">
-            {bottled && <NumberInput label={<L k="inventory.bottles" v={{ item }} />} leftSection={<ItemIcon k={f.container ?? ''} />} value={f.bottles_per_box} onChange={(v) => set('bottles_per_box', Number(v) || 0)} min={1} allowDecimal={false} />}
+            <NumberInput disabled={!bottled} label={<L k="inventory.bottles" v={{ item: item || '—' }} />} leftSection={<ItemIcon k={f.container || 'none'} />} value={bottled ? f.bottles_per_box : ''} onChange={(v) => set('bottles_per_box', Number(v) || 0)} min={1} allowDecimal={false} />
             <NumberInput label={<L k={bottled ? 'inventory.perBottle' : 'inventory.perBox'} v={{ unit, item }} />} leftSection={<ItemIcon k={f.unit === 'piece' ? 'unit' : f.unit} />} value={perBottle} onChange={(v) => setPerBottle(Number(v) || 0)} min={0} decimalScale={2} />
             <NumberInput label={<L k="inventory.usual" v={{ unit }} />} leftSection={<User size={16} strokeWidth={1.7} />} value={f.usual_qty ?? ''} onChange={(v) => set('usual_qty', Number(v) || null)} min={0} decimalScale={2} placeholder={t('common.optional')} />
           </SimpleGrid>
           <Flow
             items={[
               { value: 1, label: t('inventory.oneBox'), icon: <IconBox size={18} /> },
-              ...(bottled ? [{ value: `${bottles} × ${qty(perBottle)} ${unit}`, label: item, icon: <ItemIcon k={f.container ?? ''} size={18} /> }] : []),
+              { value: bottled ? `${bottles} × ${qty(perBottle)} ${unit}` : '—', label: item || t('inventory.pick.none'), icon: <ItemIcon k={f.container || 'none'} size={18} /> },
               { value: size, label: t('inventory.inTotal'), icon: <ItemIcon k={f.unit === 'piece' ? 'unit' : f.unit} size={18} /> },
-              ...(perPatient ? [{ value: patientsFor(total, perPatient), label: t('inventory.patientsApprox'), icon: <Users size={18} /> }] : [])
+              { value: perPatient ? patientsFor(total, perPatient) : '—', label: t('inventory.patientsApprox'), icon: <Users size={18} /> }
             ]}
           />
           {product && wrongSize > 0 && total > 0 && (
@@ -263,19 +280,18 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
             />
           )}
 
-          <Text fw={600} size="sm" mt={4}>{t('inventory.secPrice')}</Text>
+          <Group justify="space-between">
+            <Text fw={600} size="sm">{t('inventory.secPrice')}</Text>
+            <Group gap="lg">
+              <Text size="xs" c="dimmed">{t('inventory.pricePerPatient')}: <Text span fw={600} c="var(--mantine-color-text)" className="num">{perPatient > 0 && total > 0 ? money(perPatient * f.sell_price) : '—'}</Text></Text>
+              <Text size="xs" c="dimmed">{t('inventory.costPerPatient')}: <Text span fw={600} c="var(--mantine-color-text)" className="num">{perPatient > 0 && total > 0 ? money((f.cost_price / total) * perPatient) : '—'}</Text></Text>
+            </Group>
+          </Group>
           <SimpleGrid cols={3} spacing="sm">
             <NumberInput label={<L k="inventory.sellPrice" v={{ unit }} />} value={f.sell_price} onChange={(v) => set('sell_price', Number(v) || 0)} min={0} decimalScale={2} thousandSeparator="," hideControls />
             <NumberInput label={<L k="inventory.costPrice" />} value={f.cost_price} onChange={(v) => set('cost_price', Number(v) || 0)} min={0} decimalScale={2} thousandSeparator="," hideControls />
             <NumberInput label={<L k="inventory.minStock" v={{ unit }} />} value={f.min_stock_alert} onChange={(v) => set('min_stock_alert', Number(v) || 0)} min={0} hideControls />
           </SimpleGrid>
-          {perPatient > 0 && total > 0 && f.sell_price + f.cost_price > 0 && (
-            <Group gap="lg">
-              <Text size="xs" c="dimmed">{t('inventory.pricePerPatient')}: <Text span fw={600} c="var(--mantine-color-text)" className="num">{money(perPatient * f.sell_price)}</Text></Text>
-              <Text size="xs" c="dimmed">{t('inventory.costPerPatient')}: <Text span fw={600} c="var(--mantine-color-text)" className="num">{money((f.cost_price / total) * perPatient)}</Text></Text>
-            </Group>
-          )}
-
           <Collapse in={more}>
             <SimpleGrid cols={2} spacing="sm">
               <NumberInput

@@ -6,7 +6,6 @@ import {
   Badge,
   Button,
   Card,
-  Grid,
   Group,
   SegmentedControl,
   SimpleGrid,
@@ -77,9 +76,20 @@ function Stat({ label, value, icon, extra, onClick }: { label: string; value: Re
   )
 }
 
-function Section({ title, icon, action, children }: { title: string; icon: ReactNode; action?: ReactNode; children: ReactNode }): JSX.Element {
+/** Nothing to show: centred in its card, so a tall card doesn't look half empty. */
+function Empty({ icon, text, children }: { icon?: ReactNode; text?: string; children?: ReactNode }): JSX.Element {
   return (
-    <Card withBorder padding="md">
+    <Stack align="center" justify="center" gap={8} py="md" c="dimmed" style={{ flex: 1 }}>
+      {icon}
+      {text && <Text size="sm">{text}</Text>}
+      {children}
+    </Stack>
+  )
+}
+
+function Section({ title, icon, action, children, className }: { title: string; icon: ReactNode; action?: ReactNode; children: ReactNode; className?: string }): JSX.Element {
+  return (
+    <Card withBorder padding="md" className={className}>
       <Group justify="space-between" mb="sm" wrap="nowrap">
         <Group gap={8}>
           {icon}
@@ -151,7 +161,7 @@ export default function Dashboard(): JSX.Element {
       text: p.name,
       badge: (
         <Badge size="sm" variant="light" color="orange">
-          {qty(p.stock)} {p.unit} {t('dashboard.left')}
+          {qty(p.stock)} {t(`inventory.units.${p.unit}`, p.unit)} {t('dashboard.left')}
         </Badge>
       ),
       onClick: () => nav(`/inventory?product=${p.id}`)
@@ -220,8 +230,58 @@ export default function Dashboard(): JSX.Element {
       ? d.daily.map((x) => ({ label: x.day.slice(8), revenue: x.revenue }))
       : d.monthly.map((x) => ({ label: x.month.slice(2), revenue: x.revenue }))
 
+  const appointments = (
+            <Section
+              className="grow"
+              title={t('dashboard.todayAppointments')}
+              icon={<Calendar size={18} />}
+              action={
+                <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/appointments')}>
+                  {t('dashboard.viewAll')}
+                </Button>
+              }
+            >
+              {d.todayAppointments.length === 0 ? (
+                <Empty icon={<Calendar size={30} strokeWidth={1.4} />} text={t('dashboard.noAppointments')}>
+                  <Button size="compact-sm" variant="light" leftSection={<CalendarPlus size={14} />} onClick={() => nav('/appointments?new=1')}>
+                    {t('appointments.add')}
+                  </Button>
+                </Empty>
+              ) : (
+                <div className="rows">
+                  {d.todayAppointments.map((a) => (
+                    <UnstyledButton
+                      key={a.id}
+                      onClick={() => nav(`/patients/${a.patient_id}`)}
+                      style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}
+                    >
+                      <Group wrap="nowrap" gap="md">
+                        <Text fw={700} className="num" w={52}>
+                          {a.start_at.slice(11, 16)}
+                        </Text>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <Text fw={500} truncate>
+                            {a.patient_name}
+                          </Text>
+                          {a.type && (
+                            <Text size="xs" c="dimmed" truncate>
+                              {a.type}
+                            </Text>
+                          )}
+                        </div>
+                        <Badge variant="light" color={a.status === 'done' ? 'teal' : a.status === 'scheduled' ? 'dark' : 'gray'}>
+                          {t(`appointments.status.${a.status}`)}
+                        </Badge>
+                      </Group>
+                    </UnstyledButton>
+                  ))}
+                </div>
+              )}
+            </Section>
+  )
+
   return (
-    <Stack gap="md">
+    <Stack gap="sm" mih="calc(100dvh - var(--app-shell-header-offset, 52px) - 2 * var(--mantine-spacing-sm))">
       {/* Greeting + quick actions */}
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
         <div>
@@ -300,63 +360,43 @@ export default function Dashboard(): JSX.Element {
         />
       </SimpleGrid>
 
-      <Grid gutter="md">
-        {/* Main column: today + recent sales */}
-        <Grid.Col span={{ base: 12, md: 8 }}>
-          <Stack gap="md">
+      {/* Two columns of equal height: the chart (staff: the sales) and today's appointments take the free space. */}
+      <div className="dash">
+        <div className="col">
+            {isAdmin && (
+              <Section
+                className="grow"
+                title={t('reports.revenue')}
+                icon={<Banknote size={18} />}
+                action={
+                  <SegmentedControl
+                    size="xs"
+                    value={chart}
+                    onChange={(v) => setChart(v as 'month' | 'year')}
+                    data={[
+                      { value: 'month', label: t('reports.thisMonth') },
+                      { value: 'year', label: t('dashboard.twelveMonths') }
+                    ]}
+                  />
+                }
+              >
+                <div style={{ flex: 1, minHeight: 180, position: 'relative', direction: 'ltr' }}>
+                  <div style={{ position: 'absolute', inset: 0 }}>
+                  <ResponsiveContainer>
+                    <BarChart data={chartData} margin={{ left: -10, right: 4, top: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="label" fontSize={10} interval="preserveStartEnd" />
+                      <YAxis fontSize={10} width={52} />
+                      <Tooltip formatter={(v: number) => money(v, d.shownCurrency)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
+                      <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" maxBarSize={28} radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                  </div>
+                </div>
+              </Section>
+            )}
             <Section
-              title={t('dashboard.todayAppointments')}
-              icon={<Calendar size={18} />}
-              action={
-                <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/appointments')}>
-                  {t('dashboard.viewAll')}
-                </Button>
-              }
-            >
-              {d.todayAppointments.length === 0 ? (
-                <Group justify="space-between">
-                  <Text size="sm" c="dimmed">
-                    {t('dashboard.noAppointments')}
-                  </Text>
-                  <Button size="compact-sm" variant="light" leftSection={<CalendarPlus size={14} />} onClick={() => nav('/appointments?new=1')}>
-                    {t('appointments.add')}
-                  </Button>
-                </Group>
-              ) : (
-                <Stack gap={0}>
-                  {d.todayAppointments.map((a) => (
-                    <UnstyledButton
-                      key={a.id}
-                      onClick={() => nav(`/patients/${a.patient_id}`)}
-                      py={8}
-                      px={4}
-                      style={{ borderBottom: '1px solid var(--mantine-color-default-border)', opacity: a.status === 'cancelled' ? 0.5 : 1 }}
-                    >
-                      <Group wrap="nowrap" gap="md">
-                        <Text fw={700} className="num" w={52}>
-                          {a.start_at.slice(11, 16)}
-                        </Text>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <Text fw={500} truncate>
-                            {a.patient_name}
-                          </Text>
-                          {a.type && (
-                            <Text size="xs" c="dimmed" truncate>
-                              {a.type}
-                            </Text>
-                          )}
-                        </div>
-                        <Badge variant="light" color={a.status === 'done' ? 'teal' : a.status === 'scheduled' ? 'dark' : 'gray'}>
-                          {t(`appointments.status.${a.status}`)}
-                        </Badge>
-                      </Group>
-                    </UnstyledButton>
-                  ))}
-                </Stack>
-              )}
-            </Section>
-
-            <Section
+              className={isAdmin ? undefined : 'grow'}
               title={t('dashboard.recentSales')}
               icon={<Receipt size={18} />}
               action={
@@ -366,14 +406,11 @@ export default function Dashboard(): JSX.Element {
               }
             >
               {d.recentSales.length === 0 ? (
-                <Group justify="space-between">
-                  <Text size="sm" c="dimmed">
-                    {t('common.none')}
-                  </Text>
+                <Empty icon={<Receipt size={30} strokeWidth={1.4} />} text={t('common.none')}>
                   <Button size="compact-sm" variant="light" leftSection={<Plus size={14} />} onClick={() => nav('/new')}>
                     {t('nav.newSale')}
                   </Button>
-                </Group>
+                </Empty>
               ) : (
                 <Table highlightOnHover verticalSpacing={7}>
                   <Table.Tbody>
@@ -409,12 +446,8 @@ export default function Dashboard(): JSX.Element {
                 </Table>
               )}
             </Section>
-          </Stack>
-        </Grid.Col>
-
-        {/* Side column: what needs attention + small chart */}
-        <Grid.Col span={{ base: 12, md: 4 }}>
-          <Stack gap="md">
+        </div>
+        <div className="col">
             <Section
               title={t('dashboard.needsAttention')}
               icon={<TriangleAlert size={18} />}
@@ -427,11 +460,11 @@ export default function Dashboard(): JSX.Element {
               }
             >
               {attention.length === 0 ? (
-                <OkText>{t('dashboard.allGood')}</OkText>
+                <Empty><OkText>{t('dashboard.allGood')}</OkText></Empty>
               ) : (
-                <Stack gap={0}>
+                <div className="rows">
                   {attention.slice(0, 8).map((a) => (
-                    <UnstyledButton key={a.key} onClick={a.onClick} py={7} px={2} style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+                    <UnstyledButton key={a.key} onClick={a.onClick}>
                       <Group wrap="nowrap" gap="sm" justify="space-between">
                         <Group wrap="nowrap" gap={8} style={{ minWidth: 0 }}>
                           {a.icon}
@@ -444,46 +477,16 @@ export default function Dashboard(): JSX.Element {
                     </UnstyledButton>
                   ))}
                   {attention.length > 8 && (
-                    <Text size="xs" c="dimmed" mt={6}>
+                    <Text size="xs" c="dimmed">
                       +{attention.length - 8}
                     </Text>
                   )}
-                </Stack>
+                </div>
               )}
             </Section>
-
-            {isAdmin && (
-              <Section
-                title={t('reports.revenue')}
-                icon={<Banknote size={18} />}
-                action={
-                  <SegmentedControl
-                    size="xs"
-                    value={chart}
-                    onChange={(v) => setChart(v as 'month' | 'year')}
-                    data={[
-                      { value: 'month', label: t('reports.thisMonth') },
-                      { value: 'year', label: t('dashboard.twelveMonths') }
-                    ]}
-                  />
-                }
-              >
-                <div style={{ width: '100%', height: 190, direction: 'ltr' }}>
-                  <ResponsiveContainer>
-                    <BarChart data={chartData} margin={{ left: -10, right: 4, top: 4 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" fontSize={10} interval="preserveStartEnd" />
-                      <YAxis fontSize={10} width={52} />
-                      <Tooltip formatter={(v: number) => money(v, d.shownCurrency)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
-                      <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </Section>
-            )}
-          </Stack>
-        </Grid.Col>
-      </Grid>
+            {appointments}
+        </div>
+      </div>
 
       <PatientForm opened={newPatient} onClose={() => setNewPatient(false)} onSaved={(id) => nav(`/patients/${id}`)} />
       <InvoiceDrawer invoiceId={invoiceId} onClose={() => setInvoiceId(null)} />

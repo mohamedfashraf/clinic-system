@@ -102,7 +102,7 @@ export function dashboard(db: DB, currency?: string | null): DashboardData {
            COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id), 0) AS paid,
            (SELECT MAX(r.id) FROM receipts r WHERE r.invoice_id = i.id) AS receipt_id
          FROM invoices i JOIN patients p ON p.id = i.patient_id
-         WHERE i.status = 'active'${w} ORDER BY i.id DESC LIMIT 5`
+         WHERE i.status = 'active'${w} ORDER BY i.id DESC LIMIT 6`
       )
       .all() as DashboardData['recentSales'],
     currencies: usedCurrencies(db, base),

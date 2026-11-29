@@ -54,6 +54,13 @@ try {
   await page.getByRole('textbox', { name: 'كمية كل زجاجة' }).fill('0.5')
   await page.getByRole('textbox', { name: 'المستخدم لكل مريض' }).fill('0.5')
   await shot('04b-product-form')
+  const boxes = () => page.evaluate(() => JSON.stringify([...document.querySelectorAll('.mantine-Modal-content, .mantine-Modal-content [role=radiogroup] > *, .mantine-Modal-content input:not([aria-label])')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round) })))
+  const still = await boxes()
+  for (const name of ['فيال', 'لا شيء، عدّ فقط', 'أخرى…', 'سرنجات', 'زجاجات']) {
+    await page.getByRole('radiogroup', { name: 'ماذا يوجد داخل العلبة' }).getByRole('radio', { name }).click()
+    await page.waitForTimeout(250)
+    if ((await boxes()) !== still) throw new Error('the product form moved after choosing ' + name)
+  }
   await page.getByLabel('سعر البيع').fill('6000')
   await page.getByLabel('التكلفة').fill('3500')
   await page.getByLabel('تنبيه انخفاض').fill('2')
@@ -69,9 +76,9 @@ try {
   await page.getByRole('button', { name: 'منتج جديد' }).first().click()
   await page.getByLabel('اسم المنتج').fill('خيط خاص')
   await page.getByRole('textbox', { name: 'الفئة' }).fill('فئتي')
-  await page.getByRole('radiogroup', { name: 'كيف تقيسه' }).locator('label', { hasText: 'أخرى…' }).click()
+  await page.getByRole('radiogroup', { name: 'كيف تقيسه' }).getByRole('radio', { name: 'أخرى…' }).click()
   await page.getByRole('textbox', { name: 'اكتب ما تريد' }).fill('خيط')
-  await page.getByRole('radiogroup', { name: 'ماذا يوجد داخل العلبة' }).locator('label', { hasText: 'أخرى…' }).click()
+  await page.getByRole('radiogroup', { name: 'ماذا يوجد داخل العلبة' }).getByRole('radio', { name: 'أخرى…' }).click()
   await page.getByRole('textbox', { name: 'اكتب ما تريد' }).first().fill('كيس')
   await page.getByRole('textbox', { name: 'العدد داخل العلبة' }).fill('3')
   await page.getByRole('textbox', { name: 'كمية كل كيس' }).fill('4')
@@ -192,6 +199,12 @@ try {
   await page.getByRole('link', { name: 'الإيصالات' }).click()
   await page.waitForSelector('text=#1')
   await shot('10a-receipts')
+
+  step('insights')
+  await page.getByRole('link', { name: 'التحليلات' }).click()
+  await page.waitForSelector('text=استهلاك المنتجات')
+  await page.waitForTimeout(500)
+  await shot('10d-insights')
 
   step('settings: about & updates')
   await page.getByRole('link', { name: 'الإعدادات' }).click()

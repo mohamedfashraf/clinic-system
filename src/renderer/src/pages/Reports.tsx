@@ -1,14 +1,14 @@
 import { CurrencyPicker } from '../components/CurrencyPicker'
-import { ListSkeleton, PageLoader } from '../components/Loading'
+import { PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, Card, Group, SegmentedControl, SimpleGrid, Stack, Table, Text } from '@mantine/core'
+import { Card, Center, Group, Progress, SegmentedControl, Stack, Text } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
 import type { ReportData } from '@shared/types'
 import { call, showError } from '../api'
-import { money, parseYmd, qty, today, ymd } from '../format'
+import { addDays, money, parseYmd, qty, today, ymd } from '../format'
 import { PageHeader } from '../components/common'
 
 function presets(): Record<string, [string, string]> {
@@ -23,13 +23,52 @@ function presets(): Record<string, [string, string]> {
   }
 }
 
-function Box({ title, children }: { title: string; children: ReactNode }): JSX.Element {
+function Box({ title, children, className }: { title: string; children: ReactNode; className?: string }): JSX.Element {
   return (
-    <Card withBorder>
-      <Text fw={600} mb="sm">{title}</Text>
+    <Card withBorder className={className}>
+      <Text fw={600} mb="xs">{title}</Text>
       {children}
     </Card>
   )
+}
+
+/** Name and value with a bar showing its share of the biggest one. */
+function BarList({ rows }: { rows: { key: string; name: string; n: number; note?: string; value: string }[] }): JSX.Element {
+  const { t } = useTranslation()
+  const max = Math.max(...rows.map((r) => r.n), 0)
+  if (rows.length === 0) {
+    return (
+      <Center style={{ flex: 1 }} py="md">
+        <Text size="sm" c="dimmed">{t('common.none')}</Text>
+      </Center>
+    )
+  }
+  return (
+    <Stack gap={10}>
+      {rows.map((r) => (
+        <div key={r.key}>
+          <Group justify="space-between" wrap="nowrap" gap="sm">
+            <Text size="sm" truncate>{r.name}</Text>
+            <Group gap={10} wrap="nowrap" style={{ flexShrink: 0 }}>
+              {r.note && <Text size="xs" c="dimmed" className="num">{r.note}</Text>}
+              <Text size="sm" fw={600} className="num">{r.value}</Text>
+            </Group>
+          </Group>
+          {max > 0 && <Progress value={(r.n / max) * 100} size={6} mt={4} />}
+        </div>
+      ))}
+    </Stack>
+  )
+}
+
+/** Every day of the range, so quiet days show as gaps. Long ranges keep only the days with sales. */
+function everyDay(rows: ReportData['revenueByDay'], from: string, to: string): ReportData['revenueByDay'] {
+  const out: ReportData['revenueByDay'] = []
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    if (out.length >= 62) return rows
+    out.push(rows.find((r) => r.day === day) ?? { day, revenue: 0 })
+  }
+  return out
 }
 
 export default function Reports(): JSX.Element {
@@ -44,10 +83,11 @@ export default function Reports(): JSX.Element {
     call<ReportData>('reports:get', { from: range[0], to: range[1], currency: cur }).then(setD).catch(showError)
   }, [range, tick, cur])
 
-  const empty = <Text size="sm" c="dimmed">{t('common.none')}</Text>
+  const empty = <Text size="sm" c="dimmed" ta="center" py="xl">{t('common.none')}</Text>
+  const unit = (u: string): string => t(`inventory.units.${u}`, u)
 
   return (
-    <Stack>
+    <Stack gap="sm">
       <PageHeader title={t('reports.title')}>
         {d && <CurrencyPicker currencies={d.currencies} value={cur} onChange={setCur} />}
         <SegmentedControl
@@ -80,7 +120,7 @@ export default function Reports(): JSX.Element {
       {!d && <PageLoader />}
       {d && (
         <>
-          <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
+          <div className="stats">
             {[
               [t('reports.revenue'), money(d.totals.revenue, d.shownCurrency)],
               [t('reports.invoiced'), money(d.totals.invoiced, d.shownCurrency)],
@@ -93,98 +133,42 @@ export default function Reports(): JSX.Element {
                 <Text fw={700} size="lg" className="num">{v}</Text>
               </Card>
             ))}
-          </SimpleGrid>
+          </div>
 
           <Box title={t('reports.byDay')}>
             {d.revenueByDay.length === 0 ? empty : (
-              <div style={{ width: '100%', height: 240, direction: 'ltr' }}>
+              <div style={{ width: '100%', height: 200, direction: 'ltr' }}>
                 <ResponsiveContainer>
-                  <BarChart data={d.revenueByDay}>
+                  <BarChart data={everyDay(d.revenueByDay, range[0], range[1])}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="day" fontSize={11} />
+                    <XAxis dataKey="day" fontSize={11} tickFormatter={(v: string) => v.slice(5)} />
                     <YAxis fontSize={11} width={70} />
                     <Tooltip formatter={(v: number) => money(v, d.shownCurrency)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
-                    <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" radius={[3, 3, 0, 0]} />
+                    <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" maxBarSize={28} radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             )}
           </Box>
 
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
-            <Box title={t('reports.topServices')}>
-              {d.topServices.length === 0 ? empty : (
-                <Table striped>
-                  <Table.Tbody>
-                    {d.topServices.map((s) => (
-                      <Table.Tr key={s.name}>
-                        <Table.Td>{s.name}</Table.Td>
-                        <Table.Td className="num">{qty(s.count)}×</Table.Td>
-                        <Table.Td className="num">{money(s.total, d.shownCurrency)}</Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              )}
+          <div className="insights">
+            <Box title={t('reports.topServices')} className="half">
+              <BarList rows={d.topServices.map((s) => ({ key: s.name, name: s.name, n: s.total, note: `${qty(s.count)}×`, value: money(s.total, d.shownCurrency) }))} />
             </Box>
-            <Box title={t('reports.productUsage')}>
-              {d.productUsage.length === 0 ? empty : (
-                <Table striped>
-                  <Table.Tbody>
-                    {d.productUsage.map((s) => (
-                      <Table.Tr key={s.name}>
-                        <Table.Td>{s.name}</Table.Td>
-                        <Table.Td className="num">{qty(s.qty)} {s.unit}</Table.Td>
-                        <Table.Td className="num">{money(s.total, d.shownCurrency)}</Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              )}
+            <Box title={t('reports.productUsage')} className="half">
+              <BarList rows={d.productUsage.map((s) => ({ key: s.name, name: s.name, n: s.total, note: `${qty(s.qty)} ${unit(s.unit)}`, value: money(s.total, d.shownCurrency) }))} />
             </Box>
             <Box title={t('reports.byMethod')}>
-              {d.byMethod.length === 0 ? empty : (
-                <Table striped>
-                  <Table.Tbody>
-                    {d.byMethod.map((m) => (
-                      <Table.Tr key={m.method}>
-                        <Table.Td>{t(`invoice.methods.${m.method}`, m.method)}</Table.Td>
-                        <Table.Td className="num">{money(m.total, d.shownCurrency)}</Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              )}
+              <BarList rows={d.byMethod.map((m) => ({ key: m.method, name: t(`invoice.methods.${m.method}`, m.method), n: m.total, value: money(m.total, d.shownCurrency) }))} />
             </Box>
             <Box title={t('reports.referral')}>
-              {d.referral.length === 0 ? empty : (
-                <Table striped>
-                  <Table.Tbody>
-                    {d.referral.map((r) => (
-                      <Table.Tr key={r.source}>
-                        <Table.Td>{r.source === '-' ? '—' : t(`patients.referral.${r.source}`, r.source)}</Table.Td>
-                        <Table.Td className="num">{r.count}</Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              )}
+              <BarList rows={d.referral.map((r) => ({ key: r.source, name: r.source === '-' ? t('reports.noSource') : t(`patients.referral.${r.source}`, r.source), n: r.count, value: String(r.count) }))} />
             </Box>
             <Box title={t('reports.waste')}>
-              {d.waste.length === 0 ? empty : (
-                <Table striped>
-                  <Table.Tbody>
-                    {d.waste.map((w) => (
-                      <Table.Tr key={w.name}>
-                        <Table.Td>{w.name}</Table.Td>
-                        <Table.Td className="num">{qty(w.qty)} {w.unit}</Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              )}
+              {/* Different units can't be compared, so no bars here. */}
+              <BarList rows={d.waste.map((w) => ({ key: w.name, name: w.name, n: 0, value: `${qty(w.qty)} ${unit(w.unit)}` }))} />
             </Box>
-          </SimpleGrid>
+          </div>
         </>
       )}
     </Stack>
