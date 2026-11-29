@@ -259,15 +259,12 @@ form.fill,
   justify-content: center;
   padding-block: 12px;
 }
-.navbar > button[data-active] {
-  font-weight: 600;
-}
 .sale .total {
   display: flex;
   flex-direction: column;
 }
 /* Small window: icon above the name, so all the sections still fit. */
-@media (max-width: 1150px) {
+@media (max-width: 1300px) {
   .navbar > button {
     flex: 1 1 0;
     flex-direction: column;
