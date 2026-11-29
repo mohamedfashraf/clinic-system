@@ -1,5 +1,6 @@
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
+import { useSession } from '../session'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -21,6 +22,7 @@ const PAGE = 40
 export default function Invoices(): JSX.Element {
   const { t } = useTranslation()
   const nav = useNavigate()
+  const { can } = useSession()
   const [q, setQ] = useState('')
   const [range, setRange] = useState<[string | null, string | null]>([null, null])
   const [unpaid, setUnpaid] = useState(false)
@@ -55,9 +57,9 @@ export default function Invoices(): JSX.Element {
   return (
     <>
       <PageHeader title={t('nav.invoices')}>
-        <Button leftSection={<IconPlus size={18} />} onClick={() => nav('/new')}>
+        {can('sale') && <Button leftSection={<IconPlus size={18} />} onClick={() => nav('/new')}>
           {t('nav.newSale')}
-        </Button>
+        </Button>}
       </PageHeader>
       <Card withBorder className="fill">
         <Group mb="md" align="flex-end">
@@ -123,7 +125,7 @@ export default function Invoices(): JSX.Element {
         {!loaded && <ListSkeleton />}
         {loaded && data.rows.length === 0 && (
           <Empty icon={<IconFile size={34} strokeWidth={1.4} />} text={t('common.none')}>
-            {!q && !unpaid && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => nav('/new')}>{t('nav.newSale')}</Button>}
+            {!q && !unpaid && can('sale') && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => nav('/new')}>{t('nav.newSale')}</Button>}
           </Empty>
         )}
         {data.total > PAGE && (

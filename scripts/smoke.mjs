@@ -332,6 +332,37 @@ try {
   const pdfs = existsSync(receiptsRoot) ? find(receiptsRoot).filter((f) => f.endsWith('.pdf')) : []
   console.log('receipts:', pdfs)
   console.log('data files:', readdirSync(DATA))
+  step('custom access: only the Patients page')
+  await ok('auth:logout')
+  await ok('auth:login', { username: 'doctor', password: 'secret123' })
+  await ok('users:create', { username: 'lina', displayName: 'Lina', role: 'staff', access: ['patients'], password: 'secret789' })
+  await ok('auth:logout')
+  await ok('auth:login', { username: 'lina', password: 'secret789' })
+  await page.evaluate(() => (location.hash = '#/'))
+  await page.reload()
+  await page.getByRole('link', { name: 'المرضى' }).waitFor()
+  await page.waitForTimeout(1000)
+  must(page.url().endsWith('#/patients'), 'did not start on the only page: ' + page.url())
+  const links = await page.locator('nav a[href^="#"]').count()
+  must(links === 1, 'sees ' + links + ' pages instead of 1')
+  must((await page.getByText('عليهم مبالغ').count()) === 0, 'sees who owes money')
+  await shot('23-custom-patients')
+  for (const h of ['#/new', '#/invoices', '#/inventory', '#/settings', '#/reports']) {
+    await page.evaluate((x) => (location.hash = x), h)
+    await page.waitForTimeout(400)
+    must(page.url().endsWith('#/patients'), h + ' opened')
+  }
+  const people = await ok('patients:search', { q: '', owingOnly: true })
+  must(people.rows.length > 0 && people.rows.every((x) => x.balance.length === 0), 'balances reached a patients-only user')
+  for (const [c, p] of [['reports:dashboard'], ['invoices:list', {}], ['invoices:get', 1], ['invoices:create', {}], ['receipts:list', {}], ['receipts:html', 1], ['products:list', {}], ['notices:list'], ['appointments:list', { from: 'a', to: 'b' }], ['users:list'], ['users:update', { id: 1, access: null }], ['settings:save', {}], ['audit:list', {}]]) {
+    const r = await api(c, p)
+    must(!r.ok && r.error === 'forbidden', c + ' was allowed for a patients-only user')
+  }
+  await page.locator('tbody tr').first().click()
+  await page.waitForTimeout(800)
+  must((await page.getByRole('tab').count()) === 3, 'the profile shows more than info, products and photos')
+  await shot('24-custom-profile')
+
   console.log('SMOKE OK')
 } catch (e) {
   console.log('SMOKE FAILED:', e.message)

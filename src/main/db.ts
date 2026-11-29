@@ -184,6 +184,9 @@ export const MIGRATIONS: string[] = [
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL
   );
   ALTER TABLE users ADD COLUMN notice_seen INTEGER NOT NULL DEFAULT 0;
+  `,
+  /* 6: custom access (JSON list of pages; NULL = normal access for the role) */ `
+  ALTER TABLE users ADD COLUMN access TEXT;
   `
 ]
 

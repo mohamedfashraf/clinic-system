@@ -33,6 +33,7 @@ import { DatesProvider } from '@mantine/dates'
 import { Notifications } from '@mantine/notifications'
 import { ModalsProvider } from '@mantine/modals'
 import { useTranslation } from 'react-i18next'
+import type { Page } from '@shared/access'
 import { SessionProvider, useSession } from './session'
 import Layout from './components/Layout'
 import Setup from './pages/Setup'
@@ -100,8 +101,11 @@ function DirectionSync(): null {
   return null
 }
 
+/** Where someone without the dashboard starts: their first page. */
+const HOME: [Page, string][] = [['patients', '/patients'], ['sale', '/new'], ['appointments', '/appointments'], ['invoices', '/invoices'], ['receipts', '/receipts'], ['inventory', '/inventory']]
+
 function Gate(): JSX.Element {
-  const { status, user, isAdmin } = useSession()
+  const { status, user, isAdmin, can } = useSession()
   if (!status)
     return (
       <Center h="100vh">
@@ -113,14 +117,15 @@ function Gate(): JSX.Element {
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/patients" element={<Patients />} />
-        <Route path="/patients/:id" element={<PatientProfile />} />
-        <Route path="/new" element={<NewInvoice />} />
-        <Route path="/invoices" element={<Invoices />} />
-        <Route path="/receipts" element={<Receipts />} />
-        <Route path="/inventory" element={<Inventory />} />
-        <Route path="/appointments" element={<Appointments />} />
+        <Route path="/" element={can('dashboard') ? <Dashboard /> : <Navigate to={HOME.find(([p]) => can(p))?.[1] ?? '/none'} replace />} />
+        {!HOME.some(([p]) => can(p)) && !can('dashboard') && <Route path="/none" element={<div />} />}
+        {can('patients') && <Route path="/patients" element={<Patients />} />}
+        {can('patients') && <Route path="/patients/:id" element={<PatientProfile />} />}
+        {can('sale') && <Route path="/new" element={<NewInvoice />} />}
+        {can('invoices') && <Route path="/invoices" element={<Invoices />} />}
+        {can('receipts') && <Route path="/receipts" element={<Receipts />} />}
+        {can('inventory') && <Route path="/inventory" element={<Inventory />} />}
+        {can('appointments') && <Route path="/appointments" element={<Appointments />} />}
         {isAdmin && <Route path="/reports" element={<Reports />} />}
         {isAdmin && <Route path="/settings" element={<SettingsPage />} />}
         <Route path="*" element={<Navigate to="/" />} />

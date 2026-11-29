@@ -19,13 +19,14 @@ const PAGE = 30
 
 export default function Patients(): JSX.Element {
   const { t, i18n } = useTranslation()
-  const { settings } = useSession()
+  const { settings, can } = useSession()
+  const money = can('invoices')
   const nav = useNavigate()
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [params] = useSearchParams()
   // "Owes money" view: only patients with a remaining balance, biggest first.
-  const [owing, setOwing] = useState(params.get('owing') === '1')
+  const [owing, setOwing] = useState(params.get('owing') === '1' && can('invoices'))
   const [data, setData] = useState<{ rows: PatientListRow[]; total: number; totalOwed?: Amounts }>({ rows: [], total: 0 })
   const [loaded, setLoaded] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
@@ -50,7 +51,7 @@ export default function Patients(): JSX.Element {
           {t('patients.add')}
         </Button>
       </PageHeader>
-      <Group mb="sm" justify="space-between">
+      {money && <Group mb="sm" justify="space-between">
         <SegmentedControl
           value={owing ? 'owing' : 'all'}
           onChange={(v) => {
@@ -67,7 +68,7 @@ export default function Patients(): JSX.Element {
             {t('patients.totalOwed')}: <Amount a={data.totalOwed ?? []} /> · {data.total} {t('patients.title')}
           </Text>
         )}
-      </Group>
+      </Group>}
       <Card withBorder className="fill">
         <TextInput
           mb="md"
@@ -86,7 +87,7 @@ export default function Patients(): JSX.Element {
               <Table.Th>{t('patients.fullName')}</Table.Th>
               <Table.Th>{t('patients.phone')}</Table.Th>
               <Table.Th>{t('patients.lastVisit')}</Table.Th>
-              <Table.Th>{t('patients.balance')}</Table.Th>
+              {money && <Table.Th>{t('patients.balance')}</Table.Th>}
               {owing && <Table.Th w={60} />}
             </Table.Tr>
           </Table.Thead>
@@ -96,7 +97,7 @@ export default function Patients(): JSX.Element {
                 <Table.Td><Person name={p.full_name} sub={<span className="ltr num">{fileNo(p.file_no)}</span>} /></Table.Td>
                 <Table.Td className="ltr num">{p.phone}</Table.Td>
                 <Table.Td className="num">{p.last_visit ?? '—'}</Table.Td>
-                <Table.Td>
+                {money && <Table.Td>
                   {p.balance.length > 0 ? (
                     <Badge color="red" variant="light" className="num">
                       <Amount a={p.balance} />
@@ -104,7 +105,7 @@ export default function Patients(): JSX.Element {
                   ) : (
                     <Text size="sm" c="dimmed">—</Text>
                   )}
-                </Table.Td>
+                </Table.Td>}
                 {owing && (
                   <Table.Td onClick={(e) => e.stopPropagation()}>
                     {p.phone && (

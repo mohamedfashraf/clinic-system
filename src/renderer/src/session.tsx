@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { can, type Page } from '@shared/access'
 import type { AppStatus, SessionUser, Settings } from '@shared/types'
 import { call } from './api'
 import { setCurrency } from './format'
@@ -9,6 +10,8 @@ interface SessionCtx {
   status: AppStatus | null
   user: SessionUser | null
   isAdmin: boolean
+  /** May the user use this page? (custom access) */
+  can: (page: Page) => boolean
   settings: PublicSettings | null
   refresh: () => Promise<void>
   reloadSettings: () => Promise<void>
@@ -57,7 +60,7 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
   const user = status?.user ?? null
   return (
     <Ctx.Provider
-      value={{ status, user, isAdmin: user?.role === 'admin', settings, refresh, reloadSettings, setSettings, logout, lastUsername }}
+      value={{ status, user, isAdmin: user?.role === 'admin', can: (p) => can(user, p), settings, refresh, reloadSettings, setSettings, logout, lastUsername }}
     >
       {children}
     </Ctx.Provider>

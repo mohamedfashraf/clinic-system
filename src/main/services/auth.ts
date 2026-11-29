@@ -2,6 +2,8 @@ import { existsSync } from 'fs'
 import type { Lang, Role, SessionUser, User } from '@shared/types'
 import { generateRecoveryCode, normalizeRecoveryCode, passwordIsStrong, randomKey, unwrapKey, wrapKey } from '../crypto'
 import { migrate, openEncrypted, type DB } from '../db'
+import type { Page } from '@shared/access'
+import { accessToStore, parseAccess } from '../access'
 import { AppError, assert } from '../errors'
 import { findKeystoreUser, loadKeystore, nameBelongsToOther, saveKeystore, type Keystore } from '../keystore'
 import { createDevEscrow, REQUEST_PREFIX } from '../devkey'
@@ -28,7 +30,7 @@ function validUsername(u: string): boolean {
 }
 
 function toSessionUser(row: User): SessionUser {
-  return { id: row.id, username: row.username, displayName: row.display_name, role: row.role }
+  return { id: row.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access) }
 }
 
 export interface SetupInput {
@@ -67,7 +69,7 @@ export async function setup(input: SetupInput): Promise<{ recoveryCode: string; 
     ...(await createDevEscrow(mk))
   }
   saveKeystore(ks)
-  const user: SessionUser = { id, username, displayName: input.displayName.trim() || username, role: 'admin' }
+  const user: SessionUser = { id, username, displayName: input.displayName.trim() || username, role: 'admin', access: null }
   setSession(db, mk, user)
   audit(db, user, 'setup')
   return { recoveryCode, user }
@@ -229,13 +231,15 @@ export async function regenerateRecoveryCode(password: string): Promise<string> 
 // ---------- User management (admin) ----------
 
 export function listUsers(): User[] {
-  return getDb().prepare('SELECT * FROM users ORDER BY role, username').all() as User[]
+  return (getDb().prepare('SELECT * FROM users ORDER BY role, username').all() as User[]).map((u) => ({ ...u, pages: parseAccess(u.role, u.access) }))
 }
 
 export interface UserInput {
   username: string
   displayName: string
   role: Role
+  /** Custom access: only these pages. Empty or missing = the normal access of the role. */
+  access?: Page[] | null
   password: string
 }
 
@@ -245,15 +249,16 @@ export async function createUser(input: UserInput): Promise<number> {
   assert(validUsername(username), 'invalid_username')
   assert(passwordIsStrong(input.password), 'weak_password')
   assert(['admin', 'staff'].includes(input.role), 'invalid_role')
+  const access = accessToStore(input.role, input.access)
   const exists = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(username)
   assert(!exists && !nameBelongsToOther(requireKeystore(), username), 'username_taken')
   const id = Number(
     db
-      .prepare('INSERT INTO users(username, display_name, role, active, created_at) VALUES (?,?,?,1,?)')
-      .run(username, input.displayName.trim() || username, input.role, nowLocal()).lastInsertRowid
+      .prepare('INSERT INTO users(username, display_name, role, access, active, created_at) VALUES (?,?,?,?,1,?)')
+      .run(username, input.displayName.trim() || username, input.role, access, nowLocal()).lastInsertRowid
   )
   await setUserPassword(id, username, input.password)
-  audit(db, currentUser(), 'user_created', 'user', id, { username, role: input.role })
+  audit(db, currentUser(), 'user_created', 'user', id, { username, role: input.role, ...(access && { pages: JSON.parse(access).join(', ') }) })
   return id
 }
 
@@ -266,7 +271,7 @@ function activeAdminCount(db: DB, excludeId?: number): number {
 }
 
 /** Edit a user. The password stays the same: it belongs to the user's id, so even the username can change. */
-export function updateUser(id: number, patch: { username?: string; displayName?: string; role?: Role; active?: boolean }): void {
+export function updateUser(id: number, patch: { username?: string; displayName?: string; role?: Role; access?: Page[] | null; active?: boolean }): void {
   const db = getDb()
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined
   assert(row, 'user_not_found')
@@ -275,6 +280,7 @@ export function updateUser(id: number, patch: { username?: string; displayName?:
   const role = patch.role ?? row.role
   const active = patch.active === undefined ? row.active : patch.active ? 1 : 0
   assert(['admin', 'staff'].includes(role), 'invalid_role')
+  const access = accessToStore(role, patch.access === undefined ? parseAccess(row.role, row.access) : patch.access)
   if (username !== row.username) {
     assert(validUsername(username), 'invalid_username')
     const taken = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id != ?').get(username, id)
@@ -282,13 +288,13 @@ export function updateUser(id: number, patch: { username?: string; displayName?:
   }
   const me = currentUser()
   // Nobody can lock themselves out: another admin has to change your role or disable you.
-  assert(id !== me?.id || (role === row.role && active === row.active), 'own_access')
+  assert(id !== me?.id || (role === row.role && active === row.active && access === (row.access ?? null)), 'own_access')
   if (row.role === 'admin' && (role !== 'admin' || !active)) {
     assert(activeAdminCount(db, id) > 0, 'last_admin')
   }
   // The login name lives in the database and in the key file: both change, or neither.
   db.transaction(() => {
-    db.prepare('UPDATE users SET username = ?, display_name = ?, role = ?, active = ? WHERE id = ?').run(username, displayName, role, active, id)
+    db.prepare('UPDATE users SET username = ?, display_name = ?, role = ?, access = ?, active = ? WHERE id = ?').run(username, displayName, role, access, active, id)
     if (username !== row.username) {
       const ks = requireKeystore()
       const entry = ks.users.find((u) => u.id === id)
@@ -303,6 +309,7 @@ export function updateUser(id: number, patch: { username?: string; displayName?:
     ...(username !== row.username && { from: row.username, to: username }),
     ...(displayName !== row.display_name && { name: displayName }),
     ...(role !== row.role && { role }),
+    ...(access !== (row.access ?? null) && { pages: access ? (JSON.parse(access) as Page[]).join(', ') : 'all' }),
     ...(active !== row.active && { active: active ? 'yes' : 'no' })
   })
   if (me && me.id === id) Object.assign(me, { username, displayName })

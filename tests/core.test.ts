@@ -30,9 +30,11 @@ import { exportCsv } from '../src/main/services/misc'
 import { dashboard, report } from '../src/main/services/reports'
 import { patientBalance } from '../src/main/services/patients'
 import { defaultSettings } from '../src/main/services/settings'
+import { canCall, CHANNEL_PAGES, type Page } from '../src/shared/access'
+import { accessToStore, cutDashboard, cutPatientRow, cutProfile, parseAccess } from '../src/main/access'
 import type { SessionUser } from '../src/shared/types'
 
-const user: SessionUser = { id: 1, username: 'doc', displayName: 'Dr. Test', role: 'admin' }
+const user: SessionUser = { id: 1, username: 'doc', displayName: 'Dr. Test', role: 'admin', access: null }
 let n = 0
 function freshDb(): { db: DB; key: Buffer; file: string } {
   const key = randomKey()
@@ -164,7 +166,7 @@ describe('inventory & invoices', () => {
   it('upgrades a 0.2.5 database: products and stock stay, bottles get a starting value', () => {
     receiveStock(db, user, { productId, boxes: 2 })
     db.exec(`DROP TABLE notices; ALTER TABLE users DROP COLUMN notice_seen; ALTER TABLE products DROP COLUMN container;
-      ALTER TABLE products DROP COLUMN usual_qty; ALTER TABLE products DROP COLUMN bottles_per_box; PRAGMA user_version = 3;
+      ALTER TABLE products DROP COLUMN usual_qty; ALTER TABLE products DROP COLUMN bottles_per_box; ALTER TABLE users DROP COLUMN access; PRAGMA user_version = 3;
       INSERT INTO products(name, unit, units_per_box, created_at) VALUES ('Thread', 'piece', 10, 'now')`)
     migrate(db)
     const [botox, thread] = listProducts(db)
@@ -227,6 +229,53 @@ describe('inventory & invoices', () => {
     expect(html).toContain('المدفوع الآن')
     expect(html).toContain('200.00') // remaining
     expect(html).toContain('سارة أحمد')
+  })
+})
+
+describe('custom access', () => {
+  const only = (...access: Page[]): SessionUser => ({ id: 2, username: 'x', displayName: 'X', role: 'staff', access })
+  const staffChannels = [...readFileSync(join(process.cwd(), 'src/main/index.ts'), 'utf8').matchAll(/handle(?:<[\s\S]*?>)?\(\s*'([a-zA-Z]+:[a-zA-Z]+)',\s*'(user|admin)'/g)].map((m) => [m[1], m[2]])
+
+  it('knows every channel staff can call, and refuses everything else', () => {
+    const user = staffChannels.filter(([, a]) => a === 'user').map(([c]) => c)
+    expect(user.length).toBeGreaterThan(30)
+    expect([...user].sort()).toEqual(Object.keys(CHANNEL_PAGES).sort())
+    const patients = only('patients')
+    expect(user.filter((c) => canCall(patients, c)).sort()).toEqual(
+      ['app:whatsapp', 'auth:changePassword', 'auth:printRecovery', 'email:pending', 'patients:create', 'patients:get', 'patients:nextFileNo',
+       'patients:profile', 'patients:search', 'patients:update', 'photos:add', 'photos:get', 'settings:get'].sort()
+    )
+    for (const c of ['toString', 'constructor', 'made:up']) expect(canCall(patients, c)).toBe(false)
+    expect(user.every((c) => canCall({ role: 'staff', access: null }, c))).toBe(true)
+  })
+
+  it('cuts the data to the pages', () => {
+    const { db } = freshDb()
+    const pid = createPatient(db, user, { full_name: 'Mona', phone: '01011112233', medical_notes: 'secret', allergies: 'penicillin' } as never)
+    createInvoice(db, user, {
+      patientId: pid, items: [{ kind: 'custom', description: 'x', qty: 1, unitPrice: 100 }], discount: 0,
+      payment: { amount: 40, method: 'cash' }, receiptLang: 'en', emailDoctor: false
+    })
+    const p = getPatientProfile(db, pid)
+    const a = cutProfile(only('patients'), p)
+    expect([a.patient.medical_notes, a.balance, a.totalSpent, a.invoices]).toEqual(['secret', [], [], []])
+    const b = cutProfile(only('sale'), p)
+    expect([b.patient.medical_notes, b.patient.allergies, b.balance.length, b.invoices]).toEqual([null, 'penicillin', 1, []])
+    expect(cutProfile(user, p)).toEqual(p)
+    const row = searchPatients(db, '').rows[0]
+    expect(cutPatientRow(only('patients'), row).balance).toEqual([])
+    const picked = cutPatientRow(only('appointments'), row)
+    expect([picked.full_name, picked.phone, picked.medical_notes, picked.allergies, picked.balance]).toEqual(['Mona', '01011112233', null, null, []])
+    const dash = cutDashboard(only('dashboard'), dashboard(db))
+    expect([dash.recentSales, dash.patientsCount, dash.todayInvoices]).toEqual([[], 0, 0])
+  })
+
+  it('damaged stored access gives nothing, not everything', () => {
+    expect(parseAccess('staff', null)).toBe(null)
+    expect(parseAccess('staff', '["patients","hack"]')).toEqual(['patients'])
+    for (const bad of ['', 'x', '{}', 'null']) expect(parseAccess('staff', bad)).toEqual([])
+    expect(() => accessToStore('staff', [])).toThrow('no_pages')
+    expect(accessToStore('admin', ['patients'])).toBe(null)
   })
 })
 
@@ -453,6 +502,18 @@ describe('developer recovery', () => {
       const id2 = reconcileUsers(other, ks2, { username: 'drashraf', displayName: 'Dr Ashraf' })
       expect(ks2.users.map((k) => [k.id, k.username])).toEqual([[id2, 'drashraf']])
     }
+    // Custom access is stored, given at login, kept by other edits, and removed for an admin.
+    auth.updateUser(nour, { access: ['patients'] })
+    auth.updateUser(nour, { displayName: 'Nour A' })
+    expect(() => auth.updateUser(nour, { access: [] })).toThrow('no_pages')
+    expect(auth.listUsers().find((u) => u.id === nour)!.pages).toEqual(['patients'])
+    auth.logout()
+    expect((await auth.login('nour2', 'secret456')).access).toEqual(['patients'])
+    auth.logout()
+    expect((await auth.login('drashraf', 'newpass123')).access).toBe(null)
+    auth.updateUser(nour, { role: 'admin' })
+    expect(auth.listUsers().find((u) => u.id === nour)!.pages).toBe(null)
+    auth.updateUser(nour, { role: 'staff', access: null })
     auth.updateUser(nour, { active: false })
     auth.logout()
     await expect(auth.login('nour2', 'secret456')).rejects.toThrow('account_disabled')

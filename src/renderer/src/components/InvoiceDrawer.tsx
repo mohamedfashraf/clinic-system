@@ -229,7 +229,7 @@ function AddPayment({ d, onDone }: { d: InvoiceDetail; onDone: () => void }): JS
 
 export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoiceId: number | null; onClose: () => void; onChanged?: () => void }): JSX.Element {
   const { t } = useTranslation()
-  const { isAdmin } = useSession()
+  const { isAdmin, can } = useSession()
   const [d, setD] = useState<InvoiceDetail | null>(null)
   const [paying, setPaying] = useState(false)
 
@@ -298,9 +298,13 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
           )}
           <Group justify="space-between">
             <div>
-              <Anchor component={Link} to={`/patients/${d.patient.id}`} fw={700} size="lg" onClick={onClose}>
-                {d.patient.full_name}
-              </Anchor>
+              {can('patients') ? (
+                <Anchor component={Link} to={`/patients/${d.patient.id}`} fw={700} size="lg" onClick={onClose}>
+                  {d.patient.full_name}
+                </Anchor>
+              ) : (
+                <Text fw={700} size="lg">{d.patient.full_name}</Text>
+              )}
               <Text size="sm" c="dimmed">
                 {inv.date} · {t('invoice.performedBy')}: {inv.performed_by ?? inv.created_by_name ?? '—'}
               </Text>

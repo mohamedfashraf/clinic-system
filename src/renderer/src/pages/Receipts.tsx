@@ -22,7 +22,7 @@ const PAGE = 40
 export default function Receipts(): JSX.Element {
   const { t } = useTranslation()
   const nav = useNavigate()
-  const { isAdmin } = useSession()
+  const { isAdmin, can } = useSession()
   const tick = useLiveTick()
   const [q, setQ] = useState('')
   const [range, setRange] = useState<[string | null, string | null]>([null, null])
@@ -97,7 +97,7 @@ export default function Receipts(): JSX.Element {
             {data.rows.map((r) => (
               <Table.Tr key={r.id} style={{ opacity: r.invoice_status === 'void' ? 0.5 : 1 }}>
                 <Table.Td>
-                  <UnstyledButton onClick={() => nav(`/patients/${r.patient_id}`)}>
+                  <UnstyledButton disabled={!can('patients')} onClick={() => nav(`/patients/${r.patient_id}`)}>
                     <Person name={r.patient_name} sub={r.patient_phone && <span className="ltr">{r.patient_phone}</span>} />
                   </UnstyledButton>
                 </Table.Td>

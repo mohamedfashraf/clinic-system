@@ -163,7 +163,7 @@ export function reconcileUsers(db: DB, ks: Keystore, admin: { username: string; 
     )
     row = { id, username: admin.username }
   } else {
-    db.prepare("UPDATE users SET role = 'admin', active = 1 WHERE id = ?").run(row.id)
+    db.prepare("UPDATE users SET role = 'admin', access = NULL, active = 1 WHERE id = ?").run(row.id)
   }
   // The backup doesn't know this admin at all: keep their password, or nobody could log in.
   const { id } = row
@@ -189,7 +189,7 @@ export async function restoreOnFreshInstall(opts: {
   const ks: Keystore = { version: 1, createdAt: nowLocal(), users: [], recovery: await wrapKey(mk, recoveryCode), failed: {}, ...(await createDevEscrow(mk)) }
   const userId = reconcileUsers(db, ks, { username: opts.username.trim(), displayName: opts.username.trim() })
   ks.users.push({ id: userId, username: opts.username.trim(), wrapped: await wrapKey(mk, opts.password) })
-  audit(db, { id: userId, username: opts.username, displayName: opts.username, role: 'admin' }, 'backup_restored_fresh')
+  audit(db, { id: userId, username: opts.username, displayName: opts.username, role: 'admin', access: null }, 'backup_restored_fresh')
   db.close()
   saveKeystore(ks)
   return { recoveryCode, mk, userId }

@@ -109,7 +109,7 @@ export default function NewInvoice(): JSX.Element {
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
   const [params] = useSearchParams()
-  const { settings, user, isAdmin } = useSession()
+  const { settings, user, isAdmin, can } = useSession()
 
   const [patientId, setPatientId] = useState<number | null>(params.get('patient') ? Number(params.get('patient')) : null)
   const [patient, setPatient] = useState<PatientListRow | undefined>()
@@ -278,7 +278,7 @@ export default function NewInvoice(): JSX.Element {
             <Button leftSection={<IconPlus size={18} />} onClick={reset}>
               {t('nav.newSale')}
             </Button>
-            {patientId && (
+            {patientId && can('patients') && (
               <Button variant="default" onClick={() => nav(`/patients/${patientId}`)}>
                 {t('patients.openProfile')}
               </Button>

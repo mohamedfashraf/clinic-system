@@ -100,7 +100,7 @@ function GlobalSearch(): JSX.Element {
 
 export default function Layout({ children }: { children: ReactNode }): JSX.Element {
   const { t } = useTranslation()
-  const { user, isAdmin, settings, logout, status } = useSession()
+  const { user, isAdmin, can, settings, logout, status } = useSession()
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
   const [pwOpen, setPwOpen] = useState(false)
   const loc = useLocation()
@@ -118,14 +118,17 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const lock = useCallback(() => void logout(), [logout])
   useAutoLock(settings?.autoLockMinutes ?? 15, lock)
 
+  const pages = [
+    { page: 'dashboard', to: '/', label: t('nav.dashboard'), icon: IconDashboard },
+    { page: 'sale', to: '/new', label: t('nav.newSale'), icon: IconPlus },
+    { page: 'patients', to: '/patients', label: t('nav.patients'), icon: IconUsers },
+    { page: 'invoices', to: '/invoices', label: t('nav.invoices'), icon: IconFileInvoice },
+    { page: 'receipts', to: '/receipts', label: t('nav.receipts'), icon: IconReceiptNav },
+    { page: 'inventory', to: '/inventory', label: t('nav.inventory'), icon: IconBox },
+    { page: 'appointments', to: '/appointments', label: t('nav.appointments'), icon: IconCalendar }
+  ] as const
   const links = [
-    { to: '/', label: t('nav.dashboard'), icon: IconDashboard },
-    { to: '/new', label: t('nav.newSale'), icon: IconPlus },
-    { to: '/patients', label: t('nav.patients'), icon: IconUsers },
-    { to: '/invoices', label: t('nav.invoices'), icon: IconFileInvoice },
-    { to: '/receipts', label: t('nav.receipts'), icon: IconReceiptNav },
-    { to: '/inventory', label: t('nav.inventory'), icon: IconBox },
-    { to: '/appointments', label: t('nav.appointments'), icon: IconCalendar },
+    ...pages.filter((l) => can(l.page)),
     ...(isAdmin
       ? [
           { to: '/reports', label: t('nav.reports'), icon: IconChartBar },
@@ -146,7 +149,8 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
               {clinicName || t('app.name')}
             </Text>
           </Group>
-          <TextInput
+          {!can('patients') && <div style={{ flex: 1 }} />}
+          {can('patients') && <TextInput
             style={{ flex: 1, maxWidth: 380, minWidth: 120 }}
             mx="sm"
             readOnly
@@ -154,9 +158,9 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             placeholder={t('nav.searchPlaceholder')}
             onClick={() => spotlight.open()}
             styles={{ input: { cursor: 'pointer' } }}
-          />
+          />}
           <Group gap="xs" wrap="nowrap">
-            <NoticeBell />
+            {(can('inventory') || can('sale')) && <NoticeBell />}
             <LangSwitch />
             <Tooltip label={t('common.darkMode')}>
               <ActionIcon variant="default" onClick={toggleColorScheme}>
@@ -172,7 +176,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>
-                  {user?.username} · {user?.role === 'admin' ? t('settings.admin') : t('settings.staff')}
+                  {user?.username} · {user?.role === 'admin' ? t('settings.admin') : user?.access ? t('settings.custom') : t('settings.staff')}
                 </Menu.Label>
                 <Menu.Item leftSection={<IconKey size={16} />} onClick={() => setPwOpen(true)}>
                   {t('nav.changePassword')}
@@ -221,7 +225,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
           {children}
         </div>
       </AppShell.Main>
-      <GlobalSearch />
+      {can('patients') && <GlobalSearch />}
       <ChangePasswordModal opened={pwOpen} onClose={() => setPwOpen(false)} />
     </AppShell>
   )

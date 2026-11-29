@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { ApiResult, Role, SessionUser } from '@shared/types'
+import { canCall } from '@shared/access'
 import { AppError } from './errors'
 import { currentUser } from './session'
 
@@ -34,6 +35,7 @@ export function handle<P = unknown, R = unknown>(
       if (access !== 'public') {
         if (!user) throw new AppError('not_logged_in')
         if (access === 'admin' && user.role !== 'admin') throw new AppError('forbidden')
+        if (!canCall(user, channel)) throw new AppError('forbidden')
       }
       const data = await fn(payload, user as SessionUser, event)
       if (MUTATION.test(channel)) broadcastChange(channel)

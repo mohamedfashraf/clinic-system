@@ -90,3 +90,5 @@ never move or force-push them (pushing a `v*` tag starts the release workflow) a
 - Pop-ups/sliders opened from a nullable value must show `useKept(value)` (`renderer/src/kept.ts`), or they go blank while closing.
 - Staff never get the real receipt files (`receiptCopy`), and a missing PDF is re-made from the database (`ensureReceiptFile`).
 - Usernames can change; `KeystoreUser.old` keeps earlier ones. They must never be given to another user (restoring old backups matches by name).
+- **Custom access**: every new IPC channel for staff must be added to `CHANNEL_PAGES` (`src/shared/access.ts`) or custom users are refused it
+  (a test checks the list), and its data cut in `src/main/access.ts`. In the UI use `can(page)` from `useSession()`.

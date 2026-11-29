@@ -589,3 +589,21 @@ form.fill,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Custom access: the pages a user can open. */
+.page-picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+/* Custom access: a dashboard column with nothing allowed in it disappears. */
+.dash > .col:empty {
+  display: none;
+}
+.dash:has(> .col:empty) {
+  grid-template-columns: minmax(0, 1fr);
+}

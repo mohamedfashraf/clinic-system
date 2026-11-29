@@ -303,6 +303,7 @@ const en = {
       currency: 'Currency',
       kind: 'Type',
       active: 'Can log in',
+      pages: 'Pages this user can open',
       rows: 'Rows',
       file: 'File'
     }
@@ -515,6 +516,12 @@ const en = {
     testEmail: 'Send test email',
     testSent: 'Test email sent',
     pendingEmails: '{{count}} email(s) waiting to be sent',
+    custom: 'Custom',
+    pages: 'Pages this user can open',
+    adminHint: 'Everything, including settings, users and insights.',
+    staffHint: 'All the daily pages. Inventory is view only; no settings, costs or insights.',
+    customHint: 'Only the pages you choose. Never settings, costs or insights.',
+    page: { dashboard: 'Dashboard', sale: 'New visit / sale', patients: 'Patients', invoices: 'Invoices & balances', receipts: 'Receipts', inventory: 'Inventory (view)', appointments: 'Appointments' },
     editUser: 'Edit user',
     ownAccess: 'You cannot change your own role or disable yourself. Another admin can.',
     userActive: 'Can log in',
@@ -589,6 +596,7 @@ const en = {
     invalid_username: 'Username: 3–32 letters, numbers, dot, dash or underscore',
     username_taken: 'This username is already used',
     invalid_role: 'Invalid role',
+    no_pages: 'Choose at least one page',
     own_access: 'You cannot change your own role or disable yourself',
     last_admin: 'There must be at least one active admin',
     name_required: 'Name is required',

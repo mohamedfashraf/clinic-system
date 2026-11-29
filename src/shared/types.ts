@@ -1,3 +1,5 @@
+import type { Page } from './access'
+
 // Types shared between the Electron main process and the React renderer.
 
 export type Role = 'admin' | 'staff'
@@ -14,6 +16,8 @@ export interface SessionUser {
   username: string
   displayName: string
   role: Role
+  /** Custom access: only these pages. null = the normal access of the role. */
+  access: Page[] | null
 }
 
 export interface ApiOk<T> {
@@ -39,6 +43,9 @@ export interface User {
   username: string
   display_name: string
   role: Role
+  /** Stored pages (JSON); `pages` is the same, read. */
+  access: string | null
+  pages?: Page[] | null
   active: number
   created_at: string
   last_login: string | null

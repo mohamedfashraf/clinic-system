@@ -106,7 +106,7 @@ interface Attention {
 export default function Dashboard(): JSX.Element {
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
-  const { isAdmin, user, settings } = useSession()
+  const { isAdmin, user, settings, can } = useSession()
   const tick = useLiveTick()
   const [d, setD] = useState<DashboardData | null>(null)
   // Currency of the chart (empty = the main one). The totals always show every currency.
@@ -224,7 +224,7 @@ export default function Dashboard(): JSX.Element {
       ? d.daily.map((x) => ({ label: x.day.slice(8), revenue: x.revenue }))
       : d.monthly.map((x) => ({ label: x.month.slice(2), revenue: x.revenue }))
 
-  const appointments = (
+  const appointments = can('appointments') && (
             <Section
               className="grow"
               title={t('dashboard.todayAppointments')}
@@ -246,7 +246,7 @@ export default function Dashboard(): JSX.Element {
                   {d.todayAppointments.map((a) => (
                     <UnstyledButton
                       key={a.id}
-                      onClick={() => nav(`/patients/${a.patient_id}`)}
+                      onClick={() => can('patients') && nav(`/patients/${a.patient_id}`)}
                       style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}
                     >
                       <Group wrap="nowrap" gap="md">
@@ -289,15 +289,15 @@ export default function Dashboard(): JSX.Element {
           </Text>
         </div>
         <Group gap="xs">
-          <Button leftSection={<Plus size={16} />} onClick={() => nav('/new')}>
+          {can('sale') && <Button leftSection={<Plus size={16} />} onClick={() => nav('/new')}>
             {t('nav.newSale')}
-          </Button>
-          <Button variant="default" leftSection={<UserPlus size={16} />} onClick={() => setNewPatient(true)}>
+          </Button>}
+          {can('patients') && <Button variant="default" leftSection={<UserPlus size={16} />} onClick={() => setNewPatient(true)}>
             {t('patients.add')}
-          </Button>
-          <Button variant="default" leftSection={<CalendarPlus size={16} />} onClick={() => nav('/appointments?new=1')}>
+          </Button>}
+          {can('appointments') && <Button variant="default" leftSection={<CalendarPlus size={16} />} onClick={() => nav('/appointments?new=1')}>
             {t('appointments.add')}
-          </Button>
+          </Button>}
           {isAdmin && (
             <Button variant="default" leftSection={<PackagePlus size={16} />} onClick={() => nav('/inventory')}>
               {t('inventory.receive')}
@@ -334,8 +334,8 @@ export default function Dashboard(): JSX.Element {
             }
           />
         )}
-        {!isAdmin && <Stat label={t('dashboard.todayInvoices')} value={d.todayInvoices} icon={<Receipt size={20} />} />}
-        <Stat
+        {!isAdmin && can('invoices') && <Stat label={t('dashboard.todayInvoices')} value={d.todayInvoices} icon={<Receipt size={20} />} />}
+        {can('patients') && <Stat
           label={t('dashboard.patients')}
           value={d.patientsCount}
           icon={<Users size={20} />}
@@ -345,7 +345,7 @@ export default function Dashboard(): JSX.Element {
               {t('dashboard.newThisMonth', { count: d.newPatientsMonth })}
             </Text>
           }
-        />
+        />}
       </SimpleGrid>
 
       {/* Two columns of equal height: the chart (staff: the sales) and today's appointments take the free space. */}
@@ -386,7 +386,7 @@ export default function Dashboard(): JSX.Element {
                 </div>
               </Section>
             )}
-            <Section
+            {can('invoices') && <Section
               className={isAdmin ? undefined : 'grow'}
               title={t('dashboard.recentSales')}
               icon={<Receipt size={18} />}
@@ -431,10 +431,10 @@ export default function Dashboard(): JSX.Element {
                   </Table.Tbody>
                 </Table>
               )}
-            </Section>
+            </Section>}
         </div>
         <div className="col">
-            <Section
+            {(can('inventory') || can('patients')) && <Section
               title={t('dashboard.needsAttention')}
               icon={<TriangleAlert size={18} />}
               action={
@@ -469,7 +469,7 @@ export default function Dashboard(): JSX.Element {
                   )}
                 </div>
               )}
-            </Section>
+            </Section>}
             {appointments}
         </div>
       </div>

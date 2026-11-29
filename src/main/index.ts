@@ -10,6 +10,8 @@ import { dbPath, keystorePath, photosDir } from './paths'
 import { loadKeystore, saveKeystore } from './keystore'
 import { openEncrypted } from './db'
 import { listAudit } from './audit'
+import { can, type Page } from '@shared/access'
+import { cutDashboard, cutInvoice, cutNames, cutPatientRow, cutProfile } from './access'
 import * as auth from './services/auth'
 import * as patients from './services/patients'
 import * as inv from './services/inventory'
@@ -213,6 +215,12 @@ function receiptRow(id: number): { file_path: string; invoice_id: number; lang: 
     | { file_path: string; invoice_id: number; lang: Lang; payment_id: number | null }
     | undefined
   assert(r, 'receipt_not_found')
+  // Only the sale page: the receipts of their own sales.
+  const u = currentUser()
+  if (u && !can(u, 'receipts') && !can(u, 'invoices')) {
+    const inv = getDb().prepare('SELECT created_by FROM invoices WHERE id = ?').get(r.invoice_id) as { created_by: number | null }
+    if (inv.created_by !== u.id) throw new AppError('forbidden')
+  }
   return r
 }
 
@@ -254,7 +262,7 @@ function registerIpc(): void {
   // Names only, for the "Done by" picker on the sale screen (any logged-in user).
   handle('users:names', 'user', () => auth.listUsers().filter((x) => x.active).map((x) => x.display_name))
   handle<auth.UserInput>('users:create', 'admin', (p) => auth.createUser(p))
-  handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; active?: boolean }>('users:update', 'admin', (p) =>
+  handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; access?: Page[] | null; active?: boolean }>('users:update', 'admin', (p) =>
     auth.updateUser(p.id, p)
   )
   handle<{ id: number; password: string }>('users:resetPassword', 'admin', (p) => auth.resetUserPassword(p.id, p.password))
@@ -282,12 +290,14 @@ function registerIpc(): void {
   })
 
   // Patients
-  handle<{ q: string; limit?: number; offset?: number }>('patients:search', 'user', (p) =>
-    patients.searchPatients(getDb(), p.q, p)
-  )
+  handle<{ q: string; limit?: number; offset?: number; owingOnly?: boolean }>('patients:search', 'user', (p, u) => {
+    const money = can(u, 'invoices')
+    const r = patients.searchPatients(getDb(), p.q, { ...p, owingOnly: !!p.owingOnly && money })
+    return { ...r, rows: r.rows.map((x) => cutPatientRow(u, x)), totalOwed: money ? r.totalOwed : [] }
+  })
   handle('patients:nextFileNo', 'user', () => patients.nextFileNo(getDb()))
-  handle<number>('patients:profile', 'user', (id) => patients.getPatientProfile(getDb(), id))
-  handle<number>('patients:get', 'user', (id) => patients.getPatient(getDb(), id))
+  handle<number>('patients:profile', 'user', (id, u) => cutProfile(u, patients.getPatientProfile(getDb(), id)))
+  handle<number>('patients:get', 'user', (id, u) => cutPatientRow(u, patients.getPatient(getDb(), id)))
   handle<Parameters<typeof patients.createPatient>[2]>('patients:create', 'user', (p, u) => patients.createPatient(getDb(), u, p))
   handle<{ id: number; data: Parameters<typeof patients.updatePatient>[3] }>('patients:update', 'user', (p, u) =>
     patients.updatePatient(getDb(), u, p.id, p.data)
@@ -301,16 +311,22 @@ function registerIpc(): void {
   handle<{ id: number; data: Parameters<typeof inv.updateProduct>[3] }>('products:update', 'admin', (p, u) =>
     inv.updateProduct(getDb(), u, p.id, p.data)
   )
-  handle<string>('products:byBarcode', 'user', (code) => inv.findByBarcode(getDb(), code))
+  handle<string>('products:byBarcode', 'user', (code) => {
+    const p = inv.findByBarcode(getDb(), code)
+    return p ? withoutCosts([p])[0] : p
+  })
   handle<number>('products:batches', 'user', (id) => withoutCosts(inv.listBatches(getDb(), id)))
-  handle<number>('products:movements', 'user', (id) => inv.listMovements(getDb(), id))
+  handle<number>('products:movements', 'user', (id, u) => cutNames(u, inv.listMovements(getDb(), id)))
   handle<Parameters<typeof inv.receiveStock>[2]>('products:receive', 'admin', (p, u) => inv.receiveStock(getDb(), u, p))
   handle<number>('products:openBox', 'admin', (id, u) => inv.openBox(getDb(), u, id))
   handle<{ id: number; note: string }>('products:discard', 'admin', (p, u) => inv.discardBatch(getDb(), u, p.id, p.note))
   handle<{ id: number; qty: number; note: string }>('products:adjust', 'admin', (p, u) => inv.adjustBatch(getDb(), u, p.id, p.qty, p.note))
 
   // Stock notifications
-  handle('notices:list', 'user', (_p, u) => listNotices(getDb(), u))
+  handle('notices:list', 'user', (_p, u) => {
+    const r = listNotices(getDb(), u)
+    return { ...r, rows: cutNames(u, r.rows) }
+  })
   handle<number>('notices:markRead', 'user', (id, u) => markNoticesRead(getDb(), u, id))
 
   // Services catalog
@@ -324,7 +340,7 @@ function registerIpc(): void {
     const rec = await receiptAfterSave(r.invoiceId, p.receiptLang, r.paymentId, p.emailDoctor)
     return { invoiceId: r.invoiceId, number: r.number, ...rec }
   })
-  handle<number>('invoices:get', 'user', (id) => invoices.getInvoiceDetail(getDb(), id))
+  handle<number>('invoices:get', 'user', (id, u) => cutInvoice(u, invoices.getInvoiceDetail(getDb(), id)))
   handle<Parameters<typeof invoices.listInvoices>[1]>('invoices:list', 'user', (p) => invoices.listInvoices(getDb(), p ?? {}))
   handle<{ invoiceId: number; amount: number; method: PaymentMethod; note?: string; lang: Lang; emailDoctor: boolean }>(
     'invoices:addPayment',
@@ -342,6 +358,7 @@ function registerIpc(): void {
   // Staff never reach the real PDFs (they could delete them): they get a temporary copy.
   const receiptFileFor = (id: number, u: SessionUser): Promise<string> => (u.role === 'admin' ? ensureReceiptFile(getDb(), id) : receiptCopy(getDb(), id))
   handle<number>('receipts:open', 'user', async (id, u) => {
+    receiptRow(id) // may they see this one?
     const err = await shell.openPath(await receiptFileFor(id, u))
     if (err) throw new AppError('open_failed', { message: err })
   })
@@ -369,7 +386,10 @@ function registerIpc(): void {
       fontsCss: fontsCssForPrint()
     })
   })
-  handle<number>('receipts:email', 'user', (id) => sendReceiptEmail(getDb(), id))
+  handle<number>('receipts:email', 'user', (id) => {
+    receiptRow(id)
+    return sendReceiptEmail(getDb(), id)
+  })
   // Print a receipt: Windows print dialog, or straight to the chosen printer when "print without asking" is on.
   handle<number>('receipts:print', 'user', async (id, u) => {
     const db = getDb()
@@ -451,7 +471,7 @@ function registerIpc(): void {
       d.daily = []
       d.lastMonthSamePeriod = 0
     }
-    return d
+    return cutDashboard(u, d)
   })
   handle<{ from: string; to: string; currency?: string }>('reports:get', 'admin', (p) => reports.report(getDb(), p.from, p.to, p.currency))
   handle<AuditFilter | undefined>('audit:list', 'admin', (p) => listAudit(getDb(), p ?? {}))

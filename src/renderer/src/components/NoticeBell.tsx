@@ -1,3 +1,4 @@
+import { useSession } from '../session'
 import { useEffect, useRef, useState } from 'react'
 import { ActionIcon, Indicator, Popover, ScrollArea, Stack, Text, UnstyledButton } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
@@ -15,6 +16,7 @@ const WARN = ['low_stock', 'out_of_stock']
 export function NoticeBell(): JSX.Element {
   const { t } = useTranslation()
   const nav = useNavigate()
+  const { can } = useSession()
   const tick = useLiveTick()
   const [rows, setRows] = useState<StockNotice[]>([])
   const [seen, setSeen] = useState(0)
@@ -88,7 +90,7 @@ export function NoticeBell(): JSX.Element {
                 style={{ borderRadius: 'var(--mantine-radius-sm)' }}
                 onClick={() => {
                   toggle()
-                  nav(`/inventory?product=${n.product_id}`)
+                  if (can('inventory')) nav(`/inventory?product=${n.product_id}`)
                 }}
               >
                 <Text size="sm" fw={600}>{n.product_name}</Text>

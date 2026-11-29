@@ -32,6 +32,7 @@ interface FormState {
 export default function Appointments(): JSX.Element {
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
+  const { can } = useSession()
   const [params] = useSearchParams()
   const { settings } = useSession()
   const [day, setDay] = useState(today())
@@ -132,7 +133,7 @@ export default function Appointments(): JSX.Element {
                 <Table.Td w={view === 'week' ? 150 : 80} className="num" fw={600}>
                   {view === 'week' ? a.start_at : a.start_at.slice(11, 16)}
                 </Table.Td>
-                <Table.Td className="clickable-row" onClick={() => nav(`/patients/${a.patient_id}`)}>
+                <Table.Td className={can('patients') ? 'clickable-row' : undefined} onClick={() => can('patients') && nav(`/patients/${a.patient_id}`)}>
                   <Person name={a.patient_name} sub={a.patient_phone && <span className="ltr">{a.patient_phone}</span>} />
                 </Table.Td>
                 <Table.Td>{a.type}</Table.Td>
@@ -159,9 +160,9 @@ export default function Appointments(): JSX.Element {
                         <IconBrandWhatsapp size={16} />
                       </ActionIcon>
                     )}
-                    <Button size="compact-xs" variant="light" onClick={() => nav(`/new?patient=${a.patient_id}`)}>
+                    {can('sale') && <Button size="compact-xs" variant="light" onClick={() => nav(`/new?patient=${a.patient_id}`)}>
                       <IconPlus size={14} />
-                    </Button>
+                    </Button>}
                     <Menu>
                       <Menu.Target>
                         <ActionIcon variant="subtle"><IconDots size={16} /></ActionIcon>

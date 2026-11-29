@@ -135,7 +135,8 @@ export default function PatientProfile(): JSX.Element {
   const { t } = useTranslation()
   const { id } = useParams()
   const nav = useNavigate()
-  const { isAdmin } = useSession()
+  const { isAdmin, can } = useSession()
+  const seeMoney = can('invoices')
   const [p, setP] = useState<Profile | null>(null)
   const [edit, setEdit] = useState(false)
   const [invoiceId, setInvoiceId] = useState<number | null>(null)
@@ -180,14 +181,14 @@ export default function PatientProfile(): JSX.Element {
             )}
           </div>
           <Group>
-            <Stack gap={0} align="center">
+            {seeMoney && <><Stack gap={0} align="center">
               <Text size="xs" c="dimmed">{t('patients.balance')}</Text>
               <Text fw={700} c={p.balance.length > 0 ? 'red' : 'teal'}><Amount a={p.balance} /></Text>
             </Stack>
             <Stack gap={0} align="center" mx="md">
               <Text size="xs" c="dimmed">{t('patients.totalSpent')}</Text>
               <Text fw={700}><Amount a={p.totalSpent} /></Text>
-            </Stack>
+            </Stack></>}
             {pt.phone && (
               <Button
                 variant="default"
@@ -200,19 +201,19 @@ export default function PatientProfile(): JSX.Element {
             <Button variant="default" leftSection={<IconEdit size={18} />} onClick={() => setEdit(true)}>
               {t('common.edit')}
             </Button>
-            <Button leftSection={<IconPlus size={18} />} onClick={() => nav(`/new?patient=${pt.id}`)}>
+            {can('sale') && <Button leftSection={<IconPlus size={18} />} onClick={() => nav(`/new?patient=${pt.id}`)}>
               {t('patients.newVisit')}
-            </Button>
+            </Button>}
           </Group>
         </Group>
       </Card>
 
-      <Tabs className="fill" defaultValue="visits" keepMounted={false}>
+      <Tabs className="fill" defaultValue={seeMoney ? 'visits' : 'info'} keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="visits">{t('patients.visits')} ({p.invoices.length})</Tabs.Tab>
+          {seeMoney && <Tabs.Tab value="visits">{t('patients.visits')} ({p.invoices.length})</Tabs.Tab>}
           <Tabs.Tab value="products">{t('patients.productsUsed')} ({p.productsUsed.length})</Tabs.Tab>
           <Tabs.Tab value="photos">{t('patients.photos')} ({p.photos.length})</Tabs.Tab>
-          <Tabs.Tab value="appointments">{t('patients.appointments')} ({p.appointments.length})</Tabs.Tab>
+          {can('appointments') && <Tabs.Tab value="appointments">{t('patients.appointments')} ({p.appointments.length})</Tabs.Tab>}
           <Tabs.Tab value="info">{t('patients.info')}</Tabs.Tab>
         </Tabs.List>
 
@@ -220,9 +221,9 @@ export default function PatientProfile(): JSX.Element {
           <Card withBorder className="fill">
             {p.invoices.length === 0 ? (
               <Empty icon={<IconDoc size={34} strokeWidth={1.4} />} text={t('common.none')}>
-                <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => nav(`/new?patient=${pt.id}`)}>
+                {can('sale') && <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => nav(`/new?patient=${pt.id}`)}>
                   {t('patients.newVisit')}
-                </Button>
+                </Button>}
               </Empty>
             ) : (
               <Table highlightOnHover>
@@ -273,7 +274,7 @@ export default function PatientProfile(): JSX.Element {
                     <Table.Td className="num">{qty(u.qty)} {u.unit}</Table.Td>
                     <Table.Td className="ltr">{u.lot_number ?? '—'}</Table.Td>
                     <Table.Td>
-                      <UnstyledButton onClick={() => setInvoiceId(u.invoice_id)}><DocNo n={u.invoice_number} /></UnstyledButton>
+                      <UnstyledButton disabled={!seeMoney} onClick={() => setInvoiceId(u.invoice_id)}><DocNo n={u.invoice_number} /></UnstyledButton>
                     </Table.Td>
                   </Table.Tr>
                 ))}
