@@ -30,7 +30,6 @@ import {
 } from '@mantine/core'
 import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, Github as IconGithub, Plus as IconPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useMediaQuery } from '@mantine/hooks'
 import type { AuditEntry, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { useSession, type PublicSettings } from '../session'
@@ -63,7 +62,7 @@ function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Eleme
           onChange={(v) => patch({ currency: v ?? 'EGP' })}
           allowDeselect={false}
         />
-        <TextInput label={<L k="settings.countryCode" />} value={s.countryCode} onChange={(e) => patch({ countryCode: e.currentTarget.value.replace(/\D/g, '') })} classNames={{ input: 'ltr' }} leftSection="+" />
+        <TextInput label={<L k="settings.countryCode" />} value={s.countryCode} onChange={(e) => patch({ countryCode: e.currentTarget.value.replace(/\D/g, '') })} classNames={{ wrapper: 'ltr', input: 'ltr' }} styles={{ input: { textAlign: 'left' } }} leftSection="+" />
       </SimpleGrid>
       <div>
         <Text size="sm" fw={500} mb={4}>{t('settings.logo')}</Text>
@@ -647,7 +646,6 @@ export default function SettingsPage(): JSX.Element {
   const { settings, setSettings } = useSession()
   const [s, setS] = useState<PublicSettings | null>(settings)
   const [dirty, setDirty] = useState(false)
-  const narrow = useMediaQuery("(max-width: 1000px)") ?? false
   useEffect(() => {
     if (!dirty) setS(settings)
   }, [settings, dirty])
@@ -673,17 +671,17 @@ export default function SettingsPage(): JSX.Element {
   return (
     <>
       <Title order={2} mb="md">{t('settings.title')}</Title>
-      <Tabs className="fill" defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'} orientation={narrow ? "horizontal" : "vertical"} variant="pills">
-        <Tabs.List me={narrow ? 0 : "sm"} mb={narrow ? "sm" : 0} miw={narrow ? undefined : 190}>
-          <Tabs.Tab value="clinic" leftSection={<IconBuildingHospital size={16} />}>{t('settings.clinic')}</Tabs.Tab>
-          <Tabs.Tab value="receipts" leftSection={<IconReceipt size={16} />}>{t('settings.receipts')}</Tabs.Tab>
-          <Tabs.Tab value="users" leftSection={<IconUsers size={16} />}>{t('settings.users')}</Tabs.Tab>
-          <Tabs.Tab value="backup" leftSection={<IconDatabaseExport size={16} />}>{t('settings.backup')}</Tabs.Tab>
-          <Tabs.Tab value="security" leftSection={<IconShieldLock size={16} />}>{t('settings.security')}</Tabs.Tab>
-          <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.aboutUpdates')}</Tabs.Tab>
-          <Tabs.Tab value="audit" leftSection={<IconHistory size={16} />}>{t('settings.audit')}</Tabs.Tab>
-        </Tabs.List>
-        <Card withBorder className="fill" style={{ flex: 1 }}>
+      <Tabs className="fill" defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'}>
+        <Card withBorder className="fill">
+          <Tabs.List className="navbar">
+            <Tabs.Tab value="clinic" leftSection={<IconBuildingHospital size={16} />}>{t('settings.clinic')}</Tabs.Tab>
+            <Tabs.Tab value="receipts" leftSection={<IconReceipt size={16} />}>{t('settings.receipts')}</Tabs.Tab>
+            <Tabs.Tab value="users" leftSection={<IconUsers size={16} />}>{t('settings.users')}</Tabs.Tab>
+            <Tabs.Tab value="backup" leftSection={<IconDatabaseExport size={16} />}>{t('settings.backup')}</Tabs.Tab>
+            <Tabs.Tab value="security" leftSection={<IconShieldLock size={16} />}>{t('settings.security')}</Tabs.Tab>
+            <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.aboutUpdates')}</Tabs.Tab>
+            <Tabs.Tab value="audit" leftSection={<IconHistory size={16} />}>{t('settings.audit')}</Tabs.Tab>
+          </Tabs.List>
           <Tabs.Panel value="clinic"><ClinicTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
           <Tabs.Panel value="receipts"><ReceiptsTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
           <Tabs.Panel value="users"><UsersTab /></Tabs.Panel>

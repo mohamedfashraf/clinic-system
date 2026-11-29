@@ -29,7 +29,7 @@ import { MessageCircle as IconBrandWhatsapp, Banknote as IconCash, Ellipsis as I
 import { useTranslation } from 'react-i18next'
 import type { InvoiceDetail, Lang, PaymentMethod, Receipt } from '@shared/types'
 import { call, showError, showOk } from '../api'
-import { money, qty, short } from '../format'
+import { docNo, money, qty, short } from '../format'
 import { useSession } from '../session'
 
 export const METHODS: PaymentMethod[] = ['cash', 'card', 'transfer', 'wallet', 'other']
@@ -280,7 +280,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
 
   const inv = d?.invoice
   return (
-    <Drawer opened={!!invoiceId} onClose={onClose} size="xl" position="right" title={inv ? `${t('invoice.invoice')} #${inv.number}` : ''}>
+    <Drawer opened={!!invoiceId} onClose={onClose} size="xl" position="right" title={inv ? `${t('invoice.invoice')} ${docNo(inv.number)}` : ''}>
       {!d || !inv ? (
         <PageLoader />
       ) : (

@@ -198,7 +198,7 @@ export function listReceipts(
   if (f.q?.trim()) {
     where.push('(p.full_name LIKE @q OR p.phone LIKE @q OR p.file_no = @qn OR CAST(i.number AS TEXT) = @qn)')
     params.q = `%${f.q.trim()}%`
-    params.qn = f.q.trim().replace(/^#/, '').split('-')[0]
+    params.qn = f.q.trim().replace(/^#?0*/, '').split('-')[0]
   }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : ''
   const from = `FROM receipts r JOIN invoices i ON i.id = r.invoice_id JOIN patients p ON p.id = i.patient_id
@@ -234,7 +234,7 @@ export function listInvoices(
   if (f.q?.trim()) {
     where.push('(p.full_name LIKE @q OR p.phone LIKE @q OR CAST(i.number AS TEXT) = @qn)')
     params.q = `%${f.q.trim()}%`
-    params.qn = f.q.trim()
+    params.qn = f.q.trim().replace(/^#?0*/, '').split('-')[0]
   }
   if (f.unpaidOnly) where.push("i.status = 'active' AND i.total > COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id), 0) + 0.001")
   const w = where.length ? 'WHERE ' + where.join(' AND ') : ''

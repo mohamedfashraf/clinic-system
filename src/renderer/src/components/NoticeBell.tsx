@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import type { StockNotice } from '@shared/types'
 import { call, showError } from '../api'
-import { qty, short } from '../format'
+import { docNo, qty, short } from '../format'
 import { useLiveTick } from '../live'
 
 const WARN = ['low_stock', 'out_of_stock']
@@ -93,7 +93,7 @@ export function NoticeBell(): JSX.Element {
               >
                 <Text size="sm" fw={600}>{n.product_name}</Text>
                 <Text size="sm" c={WARN.includes(n.type) ? 'orange.8' : undefined}>{text(n)}</Text>
-                <Text size="xs" c="dimmed">{[short(n.at), n.user_name, n.invoice_number && `#${n.invoice_number}`, n.patient_name].filter(Boolean).join(' · ')}</Text>
+                <Text size="xs" c="dimmed">{[short(n.at), n.user_name, n.invoice_number && docNo(n.invoice_number), n.patient_name].filter(Boolean).join(' · ')}</Text>
               </UnstyledButton>
             ))}
           </Stack>

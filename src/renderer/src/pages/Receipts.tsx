@@ -6,6 +6,7 @@ import { DatePickerInput } from '@mantine/dates'
 import { Receipt as IconPaper, FolderOpen, Mail, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
+import { DocNo } from '../components/DocNo'
 import type { ReceiptListRow } from '@shared/types'
 import { call, showError } from '../api'
 import { money, parseYmd, short, ymd } from '../format'
@@ -81,9 +82,9 @@ export default function Receipts(): JSX.Element {
         <Table highlightOnHover verticalSpacing={8}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th w={90}>{t('receipts.number')}</Table.Th>
-              <Table.Th w={140}>{t('common.date')}</Table.Th>
               <Table.Th>{t('invoice.patient')}</Table.Th>
+              <Table.Th w={130}>{t('receipts.number')}</Table.Th>
+              <Table.Th w={140}>{t('common.date')}</Table.Th>
               <Table.Th w={140}>{t('receipts.paid')}</Table.Th>
               <Table.Th w={90}>{t('common.language')}</Table.Th>
               <Table.Th w={60} />
@@ -93,8 +94,13 @@ export default function Receipts(): JSX.Element {
           <Table.Tbody>
             {data.rows.map((r) => (
               <Table.Tr key={r.id} style={{ opacity: r.invoice_status === 'void' ? 0.5 : 1 }}>
-                <Table.Td fw={600} className="num">
-                  #{r.receipt_no}{' '}
+                <Table.Td>
+                  <UnstyledButton onClick={() => nav(`/patients/${r.patient_id}`)}>
+                    <Person name={r.patient_name} sub={r.patient_phone && <span className="ltr">{r.patient_phone}</span>} />
+                  </UnstyledButton>
+                </Table.Td>
+                <Table.Td className="num">
+                  <DocNo n={r.receipt_no} />{' '}
                   {r.invoice_status === 'void' && (
                     <Badge size="xs" color="gray">
                       {t('invoice.voided')}
@@ -102,11 +108,6 @@ export default function Receipts(): JSX.Element {
                   )}
                 </Table.Td>
                 <Table.Td className="num">{short(r.created_at)}</Table.Td>
-                <Table.Td>
-                  <UnstyledButton onClick={() => nav(`/patients/${r.patient_id}`)}>
-                    <Person name={r.patient_name} sub={r.patient_phone && <span className="ltr">{r.patient_phone}</span>} />
-                  </UnstyledButton>
-                </Table.Td>
                 <Table.Td className="num">
                   {r.amount != null ? (
                     <>

@@ -71,6 +71,11 @@ export function fileNo(n: string | null | undefined): string {
   return n ? `#${/^\d+$/.test(n) ? n.padStart(4, '0') : n}` : ''
 }
 
+/** Invoice or receipt number as shown everywhere: 3 -> "0003", "3-2" -> "0003-2" (second receipt of invoice 3). */
+export function docNo(n: string | number | null | undefined): string {
+  return String(n ?? '').replace(/^\d+/, (d) => d.padStart(4, '0'))
+}
+
 /** Second line under a patient's name: file number and phone. */
 export function patientLine(p: { file_no?: string | null; phone?: string | null }): string {
   return [fileNo(p.file_no), p.phone].filter(Boolean).join('  ·  ')

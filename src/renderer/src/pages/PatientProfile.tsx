@@ -15,11 +15,13 @@ import {
   Stack,
   Table,
   Tabs,
+  UnstyledButton,
   Text,
   Title
 } from '@mantine/core'
 import { Lock as IconLock, CalendarDays as IconCal, Package as IconPack, FileText as IconDoc, TriangleAlert as IconAlertTriangle, MessageCircle as IconBrandWhatsapp, Pencil as IconEdit, ImagePlus as IconPhoto, Plus as IconPlus, Trash2 as IconTrash } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { DocNo } from '../components/DocNo'
 import type { Photo, PatientProfile as Profile } from '@shared/types'
 import { call, showError } from '../api'
 import { age, money, qty, fileNo, patientLine } from '../format'
@@ -223,8 +225,8 @@ export default function PatientProfile(): JSX.Element {
               <Table highlightOnHover>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th>{t('invoice.number')}</Table.Th>
                     <Table.Th>{t('common.date')}</Table.Th>
+                    <Table.Th>{t('invoice.number')}</Table.Th>
                     <Table.Th>{t('invoice.areaTreated')}</Table.Th>
                     <Table.Th>{t('invoice.total')}</Table.Th>
                     <Table.Th>{t('invoice.paid')}</Table.Th>
@@ -234,8 +236,8 @@ export default function PatientProfile(): JSX.Element {
                 <Table.Tbody>
                   {p.invoices.map((i) => (
                     <Table.Tr key={i.id} className="clickable-row" onClick={() => setInvoiceId(i.id)} style={{ opacity: i.status === 'void' ? 0.5 : 1 }}>
-                      <Table.Td>#{i.number} {i.status === 'void' && <Badge color="gray" size="xs">{t('invoice.voided')}</Badge>}</Table.Td>
                       <Table.Td className="num">{i.date}</Table.Td>
+                      <Table.Td><DocNo n={i.number} /> {i.status === 'void' && <Badge color="gray" size="xs">{t('invoice.voided')}</Badge>}</Table.Td>
                       <Table.Td>{i.area_treated}</Table.Td>
                       <Table.Td className="num">{money(i.total, i.currency)}</Table.Td>
                       <Table.Td className="num">{money(i.paid, i.currency)}</Table.Td>
@@ -268,7 +270,7 @@ export default function PatientProfile(): JSX.Element {
                     <Table.Td className="num">{qty(u.qty)} {u.unit}</Table.Td>
                     <Table.Td className="ltr">{u.lot_number ?? '—'}</Table.Td>
                     <Table.Td>
-                      <Text size="sm" c="dimmed" td="underline" className="clickable-row" onClick={() => setInvoiceId(u.invoice_id)}>#{u.invoice_number}</Text>
+                      <UnstyledButton onClick={() => setInvoiceId(u.invoice_id)}><DocNo n={u.invoice_number} /></UnstyledButton>
                     </Table.Td>
                   </Table.Tr>
                 ))}

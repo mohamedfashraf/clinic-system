@@ -22,11 +22,10 @@ import {
   Autocomplete,
   TextInput,
   ThemeIcon,
-  Title,
-  Box
+  Title
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
-import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus, Search as IconSearch } from 'lucide-react'
+import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus, ShoppingCart as IconCart } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { CURRENCIES } from '@shared/types'
 import type {
@@ -39,9 +38,10 @@ import type {
   Service
 } from '@shared/types'
 import { call, showError, showOk } from '../api'
-import { money, parseYmd, qty as fmtQty, ymd } from '../format'
+import { docNo, money, parseYmd, qty as fmtQty, ymd } from '../format'
 import { useSession } from '../session'
 import { PatientPicker } from '../components/common'
+import { Empty } from '../components/Empty'
 import PatientForm from '../components/PatientForm'
 import { METHODS, ReceiptActions, ReceiptView } from '../components/InvoiceDrawer'
 
@@ -66,20 +66,20 @@ interface PickOption {
 }
 
 /** Searchable "add item" picker: choose one and it is added as a line; the box clears for the next one. */
-function AddPicker({ placeholder, options, onPick }: { placeholder: string; options: PickOption[]; onPick: (id: number) => void }): JSX.Element {
+function AddPicker({ icon, placeholder, options, onPick }: { icon: JSX.Element; placeholder: string; options: PickOption[]; onPick: (id: number) => void }): JSX.Element {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const byValue = new Map(options.map((o) => [o.value, o]))
   return (
     <Select
-      style={{ flex: 1 }}
+      style={{ flex: '1 1 200px' }}
       searchable
       clearable={false}
       value={null}
       searchValue={search}
       onSearchChange={setSearch}
       placeholder={placeholder}
-      leftSection={<IconSearch size={15} />}
+      leftSection={icon}
       nothingFoundMessage={t('common.none')}
       data={options.map((o) => ({ value: o.value, label: o.label, disabled: o.disabled }))}
       maxDropdownHeight={280}
@@ -224,7 +224,7 @@ export default function NewInvoice(): JSX.Element {
         rate: foreign ? rateNum : undefined
       })
       setResult(r)
-      showOk(t('invoice.created', { number: r.number }))
+      showOk(t('invoice.created', { number: docNo(r.number) }))
       if (r.receiptError) showError(new Error(t('invoice.receiptFailed', { error: r.receiptError })))
     } catch (e) {
       showError(e)
@@ -241,7 +241,7 @@ export default function NewInvoice(): JSX.Element {
           <ThemeIcon size={52} radius="sm" color="dark" variant="light">
             <IconCircleCheck size={34} />
           </ThemeIcon>
-          <Title order={3}>{t('invoice.created', { number: result.number })}</Title>
+          <Title order={3}>{t('invoice.created', { number: docNo(result.number) })}</Title>
           {patient && <Text c="dimmed">{patient.full_name}</Text>}
           <Group gap="xl">
             <Stack gap={0} align="center">
@@ -289,9 +289,6 @@ export default function NewInvoice(): JSX.Element {
       </Card>
     )
   }
-
-  const productLines = lines.filter((l) => l.kind === 'product')
-  const otherLines = lines.filter((l) => l.kind !== 'product')
 
   // Column headings shown above the item rows, aligned with the inputs below.
   const linesHeader = (
@@ -365,7 +362,7 @@ export default function NewInvoice(): JSX.Element {
               <Group align="flex-end" wrap="nowrap">
                 <div style={{ flex: 1 }}>
                   <PatientPicker
-                    label={`1. ${t('invoice.patient')}`}
+                    label={t('invoice.patient')}
                     value={patientId}
                     onChange={(id, p) => {
                       setPatientId(id)
@@ -389,14 +386,12 @@ export default function NewInvoice(): JSX.Element {
               )}
             </Card>
 
-            {/* 2. Services: tap to add */}
-            <Card withBorder>
-              <Group gap={6} mb="xs">
-                <IconStethoscope size={18} />
-                <Text fw={600}>2. {t('invoice.services')}</Text>
-              </Group>
-              <Group gap="xs" wrap="nowrap" mb={otherLines.length ? 'sm' : 0}>
+            {/* What was done and used: one list; it takes the free space of the window. */}
+            <Card withBorder className="fill">
+              <Text fw={600} mb="xs">{t('invoice.items')}</Text>
+              <Group gap="xs">
                 <AddPicker
+                  icon={<IconStethoscope size={16} />}
                   placeholder={t('invoice.pickService')}
                   options={services.map((sv) => ({ value: String(sv.id), label: sv.name, right: money(sv.price) }))}
                   onPick={(id) => {
@@ -404,34 +399,8 @@ export default function NewInvoice(): JSX.Element {
                     if (sv) addService(sv)
                   }}
                 />
-                <Button variant="default" leftSection={<IconPlus size={14} />} onClick={addCustom} style={{ flexShrink: 0 }}>
-                  {t('invoice.addCustom')}
-                </Button>
-              </Group>
-              <Group gap={6}>
-                {isAdmin && services.length === 0 && (
-                  <Text size="sm" c="dimmed">
-                    {t('invoice.noServicesHint')}{' '}
-                    <Anchor size="sm" onClick={() => nav('/inventory?tab=services')}>
-                      {t('invoice.goToServices')}
-                    </Anchor>
-                  </Text>
-                )}
-              </Group>
-              <Stack gap="xs">
-                {otherLines.length > 0 && linesHeader}
-                {otherLines.map(lineRow)}
-              </Stack>
-            </Card>
-
-            {/* 3. Products: tap to add, stock shown */}
-            <Card withBorder>
-              <Group gap={6} mb="xs">
-                <IconPackage size={18} />
-                <Text fw={600}>3. {t('invoice.products')}</Text>
-              </Group>
-              <Box mb={productLines.length ? 'sm' : 0}>
                 <AddPicker
+                  icon={<IconPackage size={16} />}
                   placeholder={t('invoice.pickProduct')}
                   options={products.map((p) => ({
                     value: String(p.id),
@@ -445,20 +414,35 @@ export default function NewInvoice(): JSX.Element {
                     if (p) addProduct(p)
                   }}
                 />
-              </Box>
-              <Stack gap="xs">
-                {productLines.length > 0 && linesHeader}
-                {productLines.map(lineRow)}
-              </Stack>
-              {productLines.length > 0 && (
-                <Text size="xs" c="dimmed" mt="xs">
+                <Button variant="default" leftSection={<IconPlus size={14} />} onClick={addCustom}>
+                  {t('invoice.addCustom')}
+                </Button>
+              </Group>
+              {isAdmin && services.length === 0 && (
+                <Text size="sm" c="dimmed" mt="xs">
+                  {t('invoice.noServicesHint')}{' '}
+                  <Anchor size="sm" onClick={() => nav('/inventory?tab=services')}>
+                    {t('invoice.goToServices')}
+                  </Anchor>
+                </Text>
+              )}
+              {lines.length === 0 ? (
+                <Empty icon={<IconCart size={30} strokeWidth={1.4} />} text={t('invoice.noItems')} />
+              ) : (
+                <Stack gap="xs" mt="sm">
+                  {linesHeader}
+                  {lines.map(lineRow)}
+                </Stack>
+              )}
+              {lines.some((l) => l.kind === 'product') && (
+                <Text size="xs" c="dimmed" mt="auto" pt="sm">
                   {t('invoice.autoBox')}
                 </Text>
               )}
             </Card>
 
             {/* Clinical notes (optional) */}
-            <Card withBorder className="fill">
+            <Card withBorder>
               <Grid>
                 <Grid.Col span={6}>
                   <TextInput label={<L k="invoice.areaTreated" />} value={area} onChange={(e) => setArea(e.currentTarget.value)} />
@@ -487,10 +471,10 @@ export default function NewInvoice(): JSX.Element {
         {/* Summary + payment, always visible */}
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Card withBorder className="total">
-            <Stack gap="sm">
+            <Stack gap="sm" className="fill">
               <Group justify="space-between" wrap="nowrap">
                 <Text fw={700} size="lg">
-                  4. {t('invoice.total')}
+                  {t('invoice.payment')}
                 </Text>
                 <Select
                   w={100}
@@ -606,7 +590,7 @@ export default function NewInvoice(): JSX.Element {
               {settings?.email.enabled && (
                 <Checkbox label={<L k="invoice.emailDoctor" />} checked={emailDoctor} onChange={(e) => setEmailDoctor(e.currentTarget.checked)} />
               )}
-              <Button type="submit" leftSection={<IconCheck size={20} />} loading={busy} disabled={!canSubmit}>
+              <Button type="submit" mt="auto" leftSection={<IconCheck size={20} />} loading={busy} disabled={!canSubmit}>
                 {t('invoice.submit')}
               </Button>
               {!patientId && <Text size="xs" c="dimmed" ta="center">{t('invoice.choosePatient')}</Text>}

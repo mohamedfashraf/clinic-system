@@ -8,6 +8,7 @@ import { DatePickerInput } from '@mantine/dates'
 import { FileText as IconFile, Plus as IconPlus, Search as IconSearch } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
+import { DocNo } from '../components/DocNo'
 import type { Invoice } from '@shared/types'
 import { call, showError } from '../api'
 import { money, parseYmd, ymd } from '../format'
@@ -88,9 +89,9 @@ export default function Invoices(): JSX.Element {
         <Table highlightOnHover>
           <Table.Thead>
             <Table.Tr>
+              <Table.Th>{t('invoice.patient')}</Table.Th>
               <Table.Th>{t('invoice.number')}</Table.Th>
               <Table.Th>{t('common.date')}</Table.Th>
-              <Table.Th>{t('invoice.patient')}</Table.Th>
               <Table.Th>{t('invoice.total')}</Table.Th>
               <Table.Th>{t('invoice.paid')}</Table.Th>
               <Table.Th>{t('invoice.remaining')}</Table.Th>
@@ -100,11 +101,11 @@ export default function Invoices(): JSX.Element {
           <Table.Tbody>
             {data.rows.map((i) => (
               <Table.Tr key={i.id} className="clickable-row" onClick={() => setOpen(i.id)} style={{ opacity: i.status === 'void' ? 0.5 : 1 }}>
-                <Table.Td>
-                  #{i.number} {i.status === 'void' && <Badge size="xs" color="gray">{t('invoice.voided')}</Badge>}
+                <Table.Td><Person name={i.patient_name} /></Table.Td>
+                <Table.Td style={{ whiteSpace: 'nowrap' }}>
+                  <DocNo n={i.number} /> {i.status === 'void' && <Badge size="xs" color="gray">{t('invoice.voided')}</Badge>}
                 </Table.Td>
                 <Table.Td className="num">{i.date}</Table.Td>
-                <Table.Td><Person name={i.patient_name} /></Table.Td>
                 <Table.Td className="num">{money(i.total, i.currency)}</Table.Td>
                 <Table.Td className="num">{money(i.paid, i.currency)}</Table.Td>
                 <Table.Td>

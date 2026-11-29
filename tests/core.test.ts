@@ -21,7 +21,7 @@ import { migrate, openEncrypted, type DB } from '../src/main/db'
 import { createPatient, searchPatients } from '../src/main/services/patients'
 import { listNotices, markNoticesRead } from '../src/main/services/notices'
 import { createProduct, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
-import { addPayment, createInvoice, getInvoiceDetail, listReceipts, voidInvoice } from '../src/main/services/invoices'
+import { addPayment, createInvoice, getInvoiceDetail, listInvoices, listReceipts, voidInvoice } from '../src/main/services/invoices'
 import { decryptBackupTo, exportBackup, readBackupHeader } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
 import { dashboard } from '../src/main/services/reports'
@@ -274,6 +274,12 @@ describe('receipts list', () => {
     expect(all.rows.map((x) => [x.receipt_no, x.amount, x.method])).toEqual([[`${r.number}-2`, 600, 'card'], [String(r.number), 400, 'cash']])
     expect(listReceipts(db, { q: 'Mona' }).total).toBe(2)
     expect(listReceipts(db, { q: 'Nobody' }).total).toBe(0)
+    // Shown as 0001: typing it that way finds invoice 1.
+    const no = String(all.rows[0].invoice_number).padStart(4, '0')
+    for (const q of [no, '#' + no]) {
+      expect(listReceipts(db, { q }).total).toBeGreaterThan(0)
+      expect(listInvoices(db, { q }).rows.map((r) => r.number)).toEqual([all.rows[0].invoice_number])
+    }
   })
 })
 

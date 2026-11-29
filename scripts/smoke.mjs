@@ -197,7 +197,7 @@ try {
 
   step('receipts page')
   await page.getByRole('link', { name: 'الإيصالات' }).click()
-  await page.waitForSelector('text=#1')
+  await page.waitForSelector('text=0001')
   await shot('10a-receipts')
 
   step('insights')

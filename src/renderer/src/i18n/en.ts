@@ -206,7 +206,7 @@ const en = {
     emailDoctor: 'Email receipt to doctor',
     submit: 'Save & create receipt',
     payFull: 'Paid in full',
-    created: 'Invoice #{{number}} saved',
+    created: 'Invoice {{number}} saved',
     receiptReady: 'Receipt PDF created',
     receiptFailed: 'Invoice saved, but the receipt failed: {{error}}',
     invoice: 'Invoice',
@@ -236,6 +236,8 @@ const en = {
     createdBy: 'By',
     methods: { cash: 'Cash', card: 'Card', transfer: 'Bank transfer', wallet: 'Mobile wallet', other: 'Other' },
     lang: { ar: 'العربية', en: 'English' },
+    payment: 'Payment',
+    items: 'Services & products',
     noItems: 'Add at least one service or product',
     autoBox: 'Taken from the opened box first; a new box opens automatically when needed.'
   },

@@ -38,6 +38,7 @@ import {
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
+import { DocNo } from '../components/DocNo'
 import type { DashboardData } from '@shared/types'
 import { call, showError } from '../api'
 import { daysUntil, money, qty } from '../format'
@@ -409,13 +410,8 @@ export default function Dashboard(): JSX.Element {
                       const remaining = Math.round((s.total - s.paid) * 100) / 100
                       return (
                         <Table.Tr key={s.invoice_id} className="clickable-row" onClick={() => setInvoiceId(s.invoice_id)}>
-                          <Table.Td w={70} className="num" c="dimmed">
-                            #{s.number}
-                          </Table.Td>
-                          <Table.Td><Person name={s.patient_name} /></Table.Td>
-                          <Table.Td c="dimmed" className="num">
-                            {s.date}
-                          </Table.Td>
+                          <Table.Td><Person name={s.patient_name} sub={<span className="num">{s.date}</span>} /></Table.Td>
+                          <Table.Td w={90}><DocNo n={s.number} /></Table.Td>
                           <Table.Td className="num" ta="end" fw={600}>
                             {money(s.total, s.currency)}
                           </Table.Td>
