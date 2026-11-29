@@ -219,7 +219,7 @@ form.fill,
 .mantine-Table-tbody .mantine-Table-tr {
   transition: background-color 0.12s ease;
 }
-.mantine-Table-table[data-hover] .mantine-Table-tbody .mantine-Table-tr:hover,
+.mantine-Table-tbody .mantine-Table-tr[data-hover]:hover,
 .rows > button:hover {
   background: var(--row-hover);
 }
@@ -467,4 +467,58 @@ form.fill,
 }
 :root[data-mantine-color-scheme='dark'] .mantine-Tabs-tab[data-active] {
   border-color: var(--mantine-color-text);
+}
+
+/* Hover, the same everywhere: a soft rounded block inside the row or tab, never a square band to the edges. */
+.mantine-Table-tbody .mantine-Table-tr[data-hover]:hover,
+.rows > button:hover,
+.mantine-Tabs-tab:hover {
+  background: transparent;
+}
+.mantine-Table-tbody .mantine-Table-tr[data-hover] > .mantine-Table-td,
+.rows > button,
+.mantine-Tabs-tab {
+  position: relative;
+  isolation: isolate;
+}
+.mantine-Table-tbody .mantine-Table-tr[data-hover] > .mantine-Table-td::before,
+.rows > button::before,
+.mantine-Tabs-tab::before {
+  content: '';
+  position: absolute;
+  inset: 3px -0.5px;
+  z-index: -1;
+  background: var(--hover);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+  pointer-events: none;
+}
+.mantine-Table-tbody .mantine-Table-tr[data-hover] > .mantine-Table-td:first-child::before {
+  inset-inline-start: 5px;
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
+}
+.mantine-Table-tbody .mantine-Table-tr[data-hover] > .mantine-Table-td:last-child::before {
+  inset-inline-end: 5px;
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+}
+.rows > button::before {
+  inset: 3px 5px;
+  border-radius: 6px;
+}
+.mantine-Tabs-tab::before {
+  inset: 5px 4px;
+  border-radius: 6px;
+}
+.mantine-Table-tbody .mantine-Table-tr[data-hover]:hover > .mantine-Table-td::before,
+.rows > button:hover::before,
+.mantine-Tabs-tab:not([data-active]):hover::before {
+  opacity: 1;
+}
+:root {
+  --hover: #f1f2f4;
+}
+:root[data-mantine-color-scheme='dark'] {
+  --hover: #383838;
 }
