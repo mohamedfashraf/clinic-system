@@ -164,6 +164,26 @@ export const MIGRATIONS: string[] = [
   /* 3: sale currency + exchange rate (older sales: NULL currency = main currency, rate 1) */ `
   ALTER TABLE invoices ADD COLUMN currency TEXT;
   ALTER TABLE invoices ADD COLUMN rate REAL NOT NULL DEFAULT 1;
+  `,
+  /* 4: what a box holds: bottles, and the usual amount used for one patient */ `
+  ALTER TABLE products ADD COLUMN bottles_per_box INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE products ADD COLUMN usual_qty REAL;
+  ALTER TABLE products ADD COLUMN container TEXT;
+  UPDATE products SET container = 'bottle' WHERE unit IN ('ml','unit');
+  `,
+  /* 5: stock notifications (box / bottle opened, finished, low stock) and what each user has read */ `
+  CREATE TABLE notices(
+    id INTEGER PRIMARY KEY,
+    at TEXT NOT NULL,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    nth INTEGER, of_total INTEGER,
+    sealed INTEGER NOT NULL DEFAULT 0,
+    remaining REAL NOT NULL DEFAULT 0,
+    invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+  );
+  ALTER TABLE users ADD COLUMN notice_seen INTEGER NOT NULL DEFAULT 0;
   `
 ]
 

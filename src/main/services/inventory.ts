@@ -11,11 +11,14 @@ import type {
 import type { DB } from '../db'
 import { AppError, assert } from '../errors'
 import { audit } from '../audit'
+import { addNotice } from './notices'
 import { nowLocal, num, round2, todayLocal, trimOrNull } from '../util'
 
 const STOCK_SQL = `
   SELECT p.*,
     COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened')), 0) AS stock,
+    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened')
+      AND (b.expiry_date IS NULL OR b.expiry_date >= date('now','localtime'))), 0) AS usable,
     (SELECT count(*) FROM batches b WHERE b.product_id = p.id AND b.status = 'sealed') AS sealed_boxes,
     (SELECT count(*) FROM batches b WHERE b.product_id = p.id AND b.status = 'opened') AS opened_boxes,
     (SELECT MIN(expiry_date) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened') AND b.expiry_date IS NOT NULL) AS next_expiry
@@ -25,7 +28,10 @@ export function listProducts(db: DB, opts: { includeInactive?: boolean } = {}): 
   const rows = db
     .prepare(`${STOCK_SQL} ${opts.includeInactive ? '' : 'WHERE p.active = 1'} ORDER BY p.category, p.name`)
     .all() as ProductWithStock[]
-  for (const r of rows) r.stock = round2(r.stock)
+  for (const r of rows) {
+    r.stock = round2(r.stock)
+    r.usable = round2(r.usable)
+  }
   return rows
 }
 
@@ -45,6 +51,9 @@ function cleanProduct(input: ProductInput): Omit<Product, 'id' | 'created_at'> {
     category: trimOrNull(input.category),
     unit: trimOrNull(input.unit) ?? 'unit',
     units_per_box: upb,
+    container: trimOrNull(input.container),
+    bottles_per_box: trimOrNull(input.container) ? Math.max(1, Math.round(num(input.bottles_per_box, 1))) : 1,
+    usual_qty: num(input.usual_qty) > 0 ? round2(num(input.usual_qty)) : null,
     sell_price: Math.max(0, num(input.sell_price)),
     cost_price: Math.max(0, num(input.cost_price)),
     min_stock_alert: Math.max(0, num(input.min_stock_alert)),
@@ -59,9 +68,9 @@ export function createProduct(db: DB, user: SessionUser, input: ProductInput): n
   const id = Number(
     db
       .prepare(
-        `INSERT INTO products(name, brand, category, unit, units_per_box, sell_price, cost_price, min_stock_alert,
+        `INSERT INTO products(name, brand, category, unit, units_per_box, bottles_per_box, container, usual_qty, sell_price, cost_price, min_stock_alert,
           expires_after_opening_days, barcode, active, created_at)
-         VALUES (@name,@brand,@category,@unit,@units_per_box,@sell_price,@cost_price,@min_stock_alert,
+         VALUES (@name,@brand,@category,@unit,@units_per_box,@bottles_per_box,@container,@usual_qty,@sell_price,@cost_price,@min_stock_alert,
           @expires_after_opening_days,@barcode,@active,@created_at)`
       )
       .run({ ...p, created_at: nowLocal() }).lastInsertRowid
@@ -72,15 +81,29 @@ export function createProduct(db: DB, user: SessionUser, input: ProductInput): n
 
 export function updateProduct(db: DB, user: SessionUser, id: number, input: ProductInput): void {
   const p = cleanProduct(input)
+  db.transaction(() => {
   const r = db
     .prepare(
       `UPDATE products SET name=@name, brand=@brand, category=@category, unit=@unit, units_per_box=@units_per_box,
+        bottles_per_box=@bottles_per_box, container=@container, usual_qty=@usual_qty,
         sell_price=@sell_price, cost_price=@cost_price, min_stock_alert=@min_stock_alert,
         expires_after_opening_days=@expires_after_opening_days, barcode=@barcode, active=@active WHERE id=@id`
     )
     .run({ ...p, id })
   assert(r.changes === 1, 'product_not_found')
+  // Boxes received with the wrong size: only full, sealed ones are changed, each with a stock movement.
+  if (input.resizeSealed) {
+    const boxes = db
+      .prepare("SELECT * FROM batches WHERE product_id = ? AND status = 'sealed' AND qty_remaining = qty_total AND qty_total <> ?")
+      .all(id, p.units_per_box) as Batch[]
+    for (const b of boxes) {
+      db.prepare('UPDATE batches SET qty_total = ?, qty_remaining = ? WHERE id = ?').run(p.units_per_box, p.units_per_box, b.id)
+      move(db, { batchId: b.id, productId: id, type: 'adjust', qty: p.units_per_box - b.qty_remaining, userId: user.id })
+    }
+    audit(db, user, 'stock_adjusted', 'product', id, { boxes: boxes.length, to: p.units_per_box })
+  }
   audit(db, user, 'product_updated', 'product', id)
+  })()
 }
 
 export function getProduct(db: DB, id: number): Product {
@@ -158,6 +181,7 @@ export function openBox(db: DB, user: SessionUser, batchId: number): void {
   db.transaction(() => {
     db.prepare("UPDATE batches SET status = 'opened', opened_at = ?, opened_by = ? WHERE id = ?").run(nowLocal(), user.id, batchId)
     move(db, { batchId, productId: b.product_id, type: 'open_box', qty: 0, userId: user.id })
+    addNotice(db, user, b.product_id, 'box_opened', { remaining: b.qty_remaining })
   })()
   audit(db, user, 'box_opened', 'batch', batchId, { lot: b.lot_number })
 }
@@ -255,6 +279,7 @@ export function consumeStock(
     if (b.status === 'sealed') {
       db.prepare("UPDATE batches SET status = 'opened', opened_at = ?, opened_by = ? WHERE id = ?").run(nowLocal(), user.id, b.id)
       move(db, { batchId: b.id, productId, type: 'open_box', qty: 0, userId: user.id, note: 'auto' })
+      addNotice(db, user, productId, 'box_opened', { remaining: b.qty_remaining, invoiceId: ctx.invoiceId })
     }
     db.prepare('UPDATE batches SET qty_remaining = ?, status = ?, closed_at = ? WHERE id = ?').run(
       remaining,
@@ -263,9 +288,22 @@ export function consumeStock(
       b.id
     )
     move(db, { batchId: b.id, productId, type: 'use', qty: -take, invoiceId: ctx.invoiceId, patientId: ctx.patientId, userId: user.id })
+    // A box with several bottles: tell when this sale starts another bottle.
+    const n = product.bottles_per_box
+    if (n > 1 && remaining > 0) {
+      const started = (rest: number): number => Math.ceil(((b.qty_total - rest) * n) / b.qty_total - 1e-9)
+      if (started(remaining) > started(b.qty_remaining)) {
+        addNotice(db, user, productId, 'bottle_opened', { nth: started(remaining), of: n, remaining, invoiceId: ctx.invoiceId })
+      }
+    }
+    if (remaining === 0) addNotice(db, user, productId, 'box_finished', { remaining: 0, invoiceId: ctx.invoiceId })
     out.push({ batchId: b.id, lotNumber: b.lot_number, qty: take })
     left = round2(left - take)
   }
+  const after = round2(available - qty)
+  const min = product.min_stock_alert
+  if (after <= 0) addNotice(db, user, productId, 'out_of_stock', { remaining: 0, invoiceId: ctx.invoiceId })
+  else if (min > 0 && after <= min && available > min) addNotice(db, user, productId, 'low_stock', { remaining: after, invoiceId: ctx.invoiceId })
   return out
 }
 

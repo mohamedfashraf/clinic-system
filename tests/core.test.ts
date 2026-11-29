@@ -19,7 +19,8 @@ vi.mock('electron', () => ({
 import { generateRecoveryCode, normalizeRecoveryCode, randomKey, unwrapKey, wrapKey, encryptBuffer, decryptBuffer } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import { createPatient, searchPatients } from '../src/main/services/patients'
-import { createProduct, listBatches, listProducts, openBox, receiveStock } from '../src/main/services/inventory'
+import { listNotices, markNoticesRead } from '../src/main/services/notices'
+import { createProduct, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoiceDetail, listReceipts, voidInvoice } from '../src/main/services/invoices'
 import { decryptBackupTo, exportBackup, readBackupHeader } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
@@ -123,6 +124,50 @@ describe('inventory & invoices', () => {
     ).toThrow('insufficient_stock')
     expect((db.prepare('SELECT count(*) c FROM invoices').get() as { c: number }).c).toBe(0)
     expect(listProducts(db)[0].stock).toBe(100)
+  })
+
+  it('keeps bottles and per-patient amount; resizes only full sealed boxes', () => {
+    receiveStock(db, user, { productId, boxes: 3 })
+    openBox(db, user, listBatches(db, productId)[0].id)
+    const base = listProducts(db)[0]
+    expect([base.bottles_per_box, base.usual_qty]).toEqual([1, null])
+    updateProduct(db, user, productId, { ...base, units_per_box: 200, bottles_per_box: 2, usual_qty: 20, container: 'bottle' })
+    expect(listProducts(db)[0]).toMatchObject({ bottles_per_box: 2, usual_qty: 20, stock: 300, usable: 300 })
+    updateProduct(db, user, productId, { ...base, units_per_box: 200, resizeSealed: true })
+    expect(listProducts(db)[0].stock).toBe(500)
+    expect(listBatches(db, productId).map((b) => b.qty_total)).toEqual([100, 200, 200])
+  })
+
+  it('notifies when a sale opens a box, the next bottle, finishes a box or empties the stock', () => {
+    updateProduct(db, user, productId, { ...getProduct(db, productId), units_per_box: 2, bottles_per_box: 2, container: 'bottle', min_stock_alert: 2 })
+    receiveStock(db, user, { productId, boxes: 2 })
+    const sell = (qty: number): string[] => {
+      const before = listNotices(db, user).rows[0]?.id ?? 0
+      createInvoice(db, user, { patientId, items: [{ kind: 'product', productId, qty, unitPrice: 10 }], discount: 0, payment: { amount: 0, method: 'cash' }, receiptLang: 'en', emailDoctor: false })
+      return listNotices(db, user).rows.filter((n) => n.id > before).reverse().map((n) => n.type + (n.nth ?? ''))
+    }
+    expect(sell(0.5)).toEqual(['box_opened', 'bottle_opened1'])
+    expect(sell(0.5)).toEqual([]) // rest of bottle 1
+    expect(sell(0.5)).toEqual(['bottle_opened2'])
+    expect(sell(1)).toEqual(['box_finished', 'box_opened', 'bottle_opened1', 'low_stock'])
+    expect(() => sell(99)).toThrow('insufficient_stock')
+    expect(sell(1.5)).toEqual(['box_finished', 'out_of_stock'])
+    const { rows, seen } = listNotices(db, user)
+    expect(seen).toBe(0)
+    markNoticesRead(db, user, rows[0].id)
+    expect(listNotices(db, user).seen).toBe(rows[0].id)
+  })
+
+  it('upgrades a 0.2.5 database: products and stock stay, bottles get a starting value', () => {
+    receiveStock(db, user, { productId, boxes: 2 })
+    db.exec(`DROP TABLE notices; ALTER TABLE users DROP COLUMN notice_seen; ALTER TABLE products DROP COLUMN container;
+      ALTER TABLE products DROP COLUMN usual_qty; ALTER TABLE products DROP COLUMN bottles_per_box; PRAGMA user_version = 3;
+      INSERT INTO products(name, unit, units_per_box, created_at) VALUES ('Thread', 'piece', 10, 'now')`)
+    migrate(db)
+    const [botox, thread] = listProducts(db)
+    expect(botox).toMatchObject({ name: 'Botox', stock: 200, units_per_box: 100, bottles_per_box: 1, container: 'bottle', usual_qty: null })
+    expect(thread).toMatchObject({ name: 'Thread', container: null, bottles_per_box: 1 })
+    expect(listNotices(db, user)).toEqual({ rows: [], seen: 0 })
   })
 
   it('skips expired boxes', () => {

@@ -181,8 +181,8 @@ export default function NewInvoice(): JSX.Element {
   const addProduct = (p: ProductWithStock): void =>
     setLines((l) => {
       const existing = l.find((x) => x.kind === 'product' && x.productId === p.id)
-      if (existing) return l.map((x) => (x === existing ? { ...x, qty: Number(x.qty) + 1 } : x))
-      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: 1, unitPrice: conv(p.sell_price), basePrice: p.sell_price, unit: p.unit, stock: p.stock }]
+      if (existing) return l.map((x) => (x === existing ? { ...x, qty: Math.round((Number(x.qty) + (p.usual_qty ?? 1)) * 100) / 100 } : x))
+      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: p.usual_qty ?? 1, unitPrice: conv(p.sell_price), basePrice: p.sell_price, unit: p.unit, stock: p.stock }]
     })
 
   const addCustom = (): void => setLines((l) => [...l, { key: keySeq++, kind: 'custom', description: '', qty: 1, unitPrice: 0 }])
