@@ -185,6 +185,73 @@ try {
   await page.waitForTimeout(800)
   await shot('14-narrow-new-sale')
 
+  step('staff: inventory is view-only, sales subtract stock')
+  const api = (channel, payload) => page.evaluate(([c, p]) => window.api.invoke(c, p), [channel, payload])
+  const ok = async (channel, payload) => {
+    const r = await api(channel, payload)
+    if (!r.ok) throw new Error(`${channel}: ${r.error}`)
+    return r.data
+  }
+  const must = (cond, msg) => {
+    if (!cond) throw new Error(msg)
+  }
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1180, 760))
+  await ok('users:create', { username: 'nour', displayName: 'Nour', role: 'staff', password: 'secret456' })
+  await ok('auth:logout')
+  await ok('auth:login', { username: 'nour', password: 'secret456' })
+  await page.evaluate(() => (location.hash = '#/'))
+  await page.reload()
+  await page.getByRole('link', { name: 'Inventory' }).waitFor()
+  const changeButtons = page.getByRole('button', { name: /Receive stock|Open box|Add product|New product/i })
+  await page.waitForTimeout(1000)
+  must((await changeButtons.count()) === 0, 'staff see a stock button on the dashboard')
+  await shot('18-staff-dashboard')
+  await page.getByRole('link', { name: 'Inventory' }).click()
+  await page.waitForSelector('text=View only.')
+  await page.getByRole('row', { name: /Juvederm/ }).waitFor()
+  must((await changeButtons.count()) === 0, 'staff see a stock button in the list')
+  await shot('19-staff-inventory-en')
+  await page.getByText('Juvederm Voluma').click()
+  await page.getByRole('dialog').getByRole('row', { name: /JV-2026-A/ }).first().waitFor()
+  must((await page.getByRole('dialog').getByRole('button', { name: /Receive|Open box|Edit/i }).count()) === 0, 'staff see a stock button in the drawer')
+  await shot('20-staff-drawer-en')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(500)
+  await page.getByText('عربي', { exact: true }).click()
+  await page.waitForSelector('text=للعرض فقط')
+  await shot('21-staff-inventory-ar')
+
+  const product = async () => (await ok('products:list')).find((p) => p.name === 'Juvederm Voluma')
+  const before = await product()
+  const sealed = (await ok('products:batches', before.id)).find((b) => b.status === 'sealed')
+  must(sealed && before.opened_boxes === 0, 'the test needs only sealed boxes left')
+  // Hidden buttons are not enough: the app itself must refuse.
+  for (const [c, p] of [
+    ['products:receive', { productId: before.id, boxes: 1 }],
+    ['products:openBox', sealed.id],
+    ['products:create', { name: 'x', unit: 'ml', units_per_box: 1 }],
+    ['products:update', { id: before.id, data: before }],
+    ['products:adjust', { id: sealed.id, qty: 99, note: 'x' }],
+    ['products:discard', { id: sealed.id, note: 'x' }],
+    ['services:save', { name: 'x', price: 1 }],
+    ['services:delete', 1],
+    ['invoices:void', { id: 1, reason: 'x' }]
+  ]) {
+    const r = await api(c, p)
+    must(!r.ok && r.error === 'forbidden', `staff could call ${c}: ${JSON.stringify(r)}`)
+  }
+  must(JSON.stringify(await product()) === JSON.stringify(before), 'stock changed after refused calls')
+  // A staff sale subtracts exactly what was sold and opens the sealed box by itself.
+  const patient = (await ok('patients:search', { q: '' })).rows[0]
+  await ok('invoices:create', {
+    patientId: patient.id,
+    items: [{ kind: 'product', productId: before.id, description: before.name, qty: 0.5, unitPrice: before.sell_price }],
+    discount: 0
+  })
+  const after = await product()
+  must(after.stock === before.stock - 0.5, `staff sale: stock ${before.stock} -> ${after.stock}`)
+  must(after.opened_boxes === 1 && after.sealed_boxes === before.sealed_boxes - 1, 'staff sale did not open the sealed box')
+
   const find = (d) =>
     readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? find(join(d, f)) : [join(d, f)]))
   const receiptsRoot = join(DATA, 'documents', 'Clinic Manager', 'Receipts')

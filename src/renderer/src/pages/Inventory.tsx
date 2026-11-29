@@ -115,7 +115,6 @@ function ProductForm({ opened, onClose, product, onSaved }: { opened: boolean; o
 
 function ReceiveForm({ product, onClose, onSaved }: { product: ProductWithStock | null; onClose: () => void; onSaved: () => void }): JSX.Element {
   const { t } = useTranslation()
-  const { isAdmin } = useSession()
   const [boxes, setBoxes] = useState<number | string>(1)
   const [lot, setLot] = useState('')
   const [expiry, setExpiry] = useState<string | null>(null)
@@ -160,7 +159,7 @@ function ReceiveForm({ product, onClose, onSaved }: { product: ProductWithStock 
             <TextInput label={<L k="inventory.lot" />} value={lot} onChange={(e) => setLot(e.currentTarget.value)} classNames={{ input: 'ltr' }} />
             <DateInput label={<L k="inventory.expiry" />} value={parseYmd(expiry)} onChange={(d) => setExpiry(ymd(d as Date | null))} valueFormat="YYYY-MM-DD" clearable />
             <TextInput label={<L k="inventory.supplier" />} value={supplier} onChange={(e) => setSupplier(e.currentTarget.value)} />
-            {isAdmin && <NumberInput label={<L k="inventory.costPerBox" />} value={cost} onChange={setCost} min={0} decimalScale={2} thousandSeparator="," />}
+            <NumberInput label={<L k="inventory.costPerBox" />} value={cost} onChange={setCost} min={0} decimalScale={2} thousandSeparator="," />
           </SimpleGrid>
           <Button type="submit" leftSection={<IconPackageImport size={18} />}>{t('inventory.receive')}</Button>
         </Stack>
@@ -260,14 +259,14 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
             {b.opened_at ? `${t('inventory.openedAt')} ${short(b.opened_at)}${b.opened_by_name ? ' · ' + b.opened_by_name : ''}` : `${t('inventory.received')} ${b.received_at.slice(0, 10)}`}
           </Text>
         </Table.Td>
-        <Table.Td>
+        {isAdmin && <Table.Td>
           <Group gap={4} wrap="nowrap" justify="flex-end">
             {b.status === 'sealed' && (
               <Button size="xs" leftSection={<IconBox size={14} />} onClick={() => void open(b)}>
                 {t('inventory.openBox')}
               </Button>
             )}
-            {isAdmin && (b.status === 'sealed' || b.status === 'opened') && (
+            {(b.status === 'sealed' || b.status === 'opened') && (
               <Menu>
                 <Menu.Target>
                   <ActionIcon variant="subtle"><IconDots size={16} /></ActionIcon>
@@ -279,7 +278,7 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
               </Menu>
             )}
           </Group>
-        </Table.Td>
+        </Table.Td>}
       </Table.Tr>
     )
   }
@@ -307,7 +306,7 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
             </Group>
             <Group>
               {isAdmin && <Button variant="default" leftSection={<IconEdit size={16} />} onClick={onEdit}>{t('common.edit')}</Button>}
-              <Button leftSection={<IconPackageImport size={16} />} onClick={onReceive}>{t('inventory.receive')}</Button>
+              {isAdmin && <Button leftSection={<IconPackageImport size={16} />} onClick={onReceive}>{t('inventory.receive')}</Button>}
             </Group>
           </Group>
           <Tabs defaultValue="boxes">
@@ -319,7 +318,11 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
               {active.length === 0 ? (
                 <Stack align="center" py="lg">
                   <IconBoxOff size={40} color="gray" />
-                  <Button leftSection={<IconPackageImport size={16} />} onClick={onReceive}>{t('inventory.receive')}</Button>
+                  {isAdmin ? (
+                    <Button leftSection={<IconPackageImport size={16} />} onClick={onReceive}>{t('inventory.receive')}</Button>
+                  ) : (
+                    <Text size="sm" c="dimmed">{t('common.none')}</Text>
+                  )}
                 </Stack>
               ) : (
                 <Table>
@@ -330,7 +333,7 @@ function ProductDrawer({ product, onClose, onChanged, onReceive, onEdit }: {
                       <Table.Th>{t('inventory.expiry')}</Table.Th>
                       <Table.Th>{t('inventory.remaining')}</Table.Th>
                       <Table.Th>{t('inventory.boxInfo')}</Table.Th>
-                      <Table.Th />
+                      {isAdmin && <Table.Th />}
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>{active.map(row)}</Table.Tbody>
@@ -540,6 +543,12 @@ export default function Inventory(): JSX.Element {
           </Button>
         )}
       </PageHeader>
+      {!isAdmin && (
+        <Group gap={6} mb="sm" wrap="nowrap" c="dimmed">
+          <IconEye size={16} style={{ flexShrink: 0 }} />
+          <Text size="sm">{t('inventory.viewOnly')}</Text>
+        </Group>
+      )}
       <Tabs defaultValue={params.get('tab') === 'services' ? 'services' : 'products'}>
         <Tabs.List mb="md">
           <Tabs.Tab value="products">{t('inventory.products')}</Tabs.Tab>
@@ -573,7 +582,7 @@ export default function Inventory(): JSX.Element {
                   <Table.Th>{t('inventory.boxes')}</Table.Th>
                   <Table.Th>{t('inventory.nextExpiry')}</Table.Th>
                   <Table.Th>{t('inventory.sellPrice')}</Table.Th>
-                  <Table.Th />
+                  {isAdmin && <Table.Th />}
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -601,11 +610,11 @@ export default function Inventory(): JSX.Element {
                         {p.next_expiry ? <Text size="sm" c={exp! < 0 ? 'red' : exp! < 60 ? 'orange' : undefined}>{p.next_expiry}</Text> : '—'}
                       </Table.Td>
                       <Table.Td className="num">{money(p.sell_price)}</Table.Td>
-                      <Table.Td onClick={(e) => e.stopPropagation()}>
+                      {isAdmin && <Table.Td onClick={(e) => e.stopPropagation()}>
                         <Button size="xs" variant="light" leftSection={<IconPackageImport size={14} />} onClick={() => setReceiving(p)}>
                           {t('inventory.receive')}
                         </Button>
-                      </Table.Td>
+                      </Table.Td>}
                     </Table.Tr>
                   )
                 })}
@@ -627,7 +636,7 @@ export default function Inventory(): JSX.Element {
       </Tabs>
 
       <ProductForm opened={formOpen} onClose={() => setFormOpen(false)} product={editing} onSaved={load} />
-      <ReceiveForm product={receiving} onClose={() => setReceiving(null)} onSaved={load} />
+      {isAdmin && <ReceiveForm product={receiving} onClose={() => setReceiving(null)} onSaved={load} />}
       <ProductDrawer
         product={selected}
         onClose={() => setParams({})}

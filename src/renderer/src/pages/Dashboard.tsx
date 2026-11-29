@@ -244,9 +244,11 @@ export default function Dashboard(): JSX.Element {
           <Button variant="default" leftSection={<CalendarPlus size={16} />} onClick={() => nav('/appointments?new=1')}>
             {t('appointments.add')}
           </Button>
-          <Button variant="default" leftSection={<PackagePlus size={16} />} onClick={() => nav('/inventory')}>
-            {t('inventory.receive')}
-          </Button>
+          {isAdmin && (
+            <Button variant="default" leftSection={<PackagePlus size={16} />} onClick={() => nav('/inventory')}>
+              {t('inventory.receive')}
+            </Button>
+          )}
         </Group>
       </Group>
 

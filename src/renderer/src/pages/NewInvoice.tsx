@@ -107,7 +107,7 @@ export default function NewInvoice(): JSX.Element {
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
   const [params] = useSearchParams()
-  const { settings, user } = useSession()
+  const { settings, user, isAdmin } = useSession()
 
   const [patientId, setPatientId] = useState<number | null>(params.get('patient') ? Number(params.get('patient')) : null)
   const [patient, setPatient] = useState<PatientListRow | undefined>()
@@ -408,7 +408,7 @@ export default function NewInvoice(): JSX.Element {
                 </Button>
               </Group>
               <Group gap={6}>
-                {services.length === 0 && (
+                {isAdmin && services.length === 0 && (
                   <Text size="sm" c="dimmed">
                     {t('invoice.noServicesHint')}{' '}
                     <Anchor size="sm" onClick={() => nav('/inventory?tab=services')}>
