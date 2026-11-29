@@ -3,6 +3,7 @@ import { AUTHOR, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState, type ReactNode } from 'react'
+import { UnstyledButton } from '@mantine/core'
 import {
   Alert,
   Badge,
@@ -28,7 +29,7 @@ import {
   Anchor,
   ThemeIcon
 } from '@mantine/core'
-import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, Github as IconGithub, Plus as IconPlus } from 'lucide-react'
+import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, Github as IconGithub, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AuditEntry, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -47,10 +48,18 @@ function SaveBar({ dirty, onSave }: { dirty: boolean; onSave: () => void }): JSX
 }
 
 function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const pickLogo = async (): Promise<void> => {
+    try {
+      const logo = await call<string | null>('settings:chooseLogo')
+      if (logo) patch({ clinicLogo: logo })
+    } catch (e) {
+      showError(e)
+    }
+  }
   return (
-    <Stack>
-      <SimpleGrid cols={2}>
+    <div className="clinic-tab">
+      <div className="fields">
         <TextInput label={<L k="settings.clinicName" />} value={s.clinicName} onChange={(e) => patch({ clinicName: e.currentTarget.value })} />
         <TextInput label={<L k="settings.clinicNameAr" />} value={s.clinicNameAr} onChange={(e) => patch({ clinicNameAr: e.currentTarget.value })} dir="rtl" />
         <TextInput label={<L k="settings.address" />} value={s.clinicAddress} onChange={(e) => patch({ clinicAddress: e.currentTarget.value })} />
@@ -63,28 +72,39 @@ function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Eleme
           allowDeselect={false}
         />
         <TextInput label={<L k="settings.countryCode" />} value={s.countryCode} onChange={(e) => patch({ countryCode: e.currentTarget.value.replace(/\D/g, '') })} classNames={{ wrapper: 'ltr', input: 'ltr' }} styles={{ input: { textAlign: 'left' } }} leftSection="+" />
-      </SimpleGrid>
-      <div>
-        <Text size="sm" fw={500} mb={4}>{t('settings.logo')}</Text>
-        <Group>
-          {s.clinicLogo && <img src={s.clinicLogo} style={{ height: 64, maxWidth: 200, objectFit: 'contain', border: '1px solid var(--mantine-color-gray-3)', borderRadius: "var(--mantine-radius-sm)", padding: 4 }} />}
-          <Button
-            variant="light"
-            onClick={async () => {
-              try {
-                const logo = await call<string | null>('settings:chooseLogo')
-                if (logo) patch({ clinicLogo: logo })
-              } catch (e) {
-                showError(e)
-              }
-            }}
-          >
-            {t('settings.chooseLogo')}
-          </Button>
-          {s.clinicLogo && <Button variant="subtle" color="red" onClick={() => patch({ clinicLogo: null })}>{t('settings.removeLogo')}</Button>}
-        </Group>
       </div>
-    </Stack>
+      <aside>
+        <div>
+          <L k="settings.logo" />
+          <div className="logo-box">
+            <UnstyledButton className="logo-pick" onClick={pickLogo} aria-label={t('settings.chooseLogo')}>
+              {s.clinicLogo ? <img src={s.clinicLogo} alt="" /> : <IconImagePlus size={26} strokeWidth={1.4} />}
+            </UnstyledButton>
+            <Stack gap={8} align="flex-start" style={{ flex: 1 }}>
+              <Text size="xs" c="dimmed">{t('settings.logoHint')}</Text>
+              <Group gap={6}>
+                <Button size="xs" variant="default" onClick={pickLogo}>{s.clinicLogo ? t('settings.changeLogo') : t('settings.chooseLogo')}</Button>
+                {s.clinicLogo && <Button size="xs" variant="subtle" color="red" onClick={() => patch({ clinicLogo: null })}>{t('settings.removeLogo')}</Button>}
+              </Group>
+            </Stack>
+          </div>
+        </div>
+        <div className="paper-col">
+          <Text size="sm" mb={4}>{t('settings.receiptPreview')}</Text>
+          {/* Same top part as the printed receipt (receipts/template.ts), updated while typing. */}
+          <div className="paper" aria-hidden>
+            <div className="paper-top">
+              {s.clinicLogo && <img src={s.clinicLogo} alt="" />}
+              <div style={{ minWidth: 0 }}>
+                <b>{(i18n.language === 'ar' ? s.clinicNameAr || s.clinicName : s.clinicName || s.clinicNameAr) || t('settings.clinic')}</b>
+                <small>{s.clinicAddress}{s.clinicAddress && s.clinicPhone ? ' · ' : ''}<bdi>{s.clinicPhone}</bdi></small>
+              </div>
+            </div>
+            {[70, 100, 100, 55, 40].map((w, i) => <i key={i} style={{ width: w + '%' }} />)}
+          </div>
+        </div>
+      </aside>
+    </div>
   )
 }
 

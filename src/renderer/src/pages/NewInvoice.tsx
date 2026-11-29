@@ -38,7 +38,7 @@ import type {
   Service
 } from '@shared/types'
 import { call, showError, showOk } from '../api'
-import { docNo, money, parseYmd, qty as fmtQty, ymd } from '../format'
+import { currencyLabel, docNo, money, parseYmd, qty as fmtQty, ymd } from '../format'
 import { useSession } from '../session'
 import { PatientPicker } from '../components/common'
 import { Empty } from '../components/Empty'
@@ -520,17 +520,18 @@ export default function NewInvoice(): JSX.Element {
                 thousandSeparator=","
                 hideControls
                 description={discountPct && disc > 0 ? `= ${m(disc)}` : undefined}
-                rightSectionWidth={92}
+                rightSectionWidth={96}
+                rightSectionProps={{ className: 'in-field' }}
                 rightSection={
                   <SegmentedControl
-                    size="xs"
+                    className="unit-switch"
                     value={discountPct ? 'pct' : 'amt'}
                     onChange={(v) => {
                       setDiscountPct(v === 'pct')
                       setDiscount(0)
                     }}
                     data={[
-                      { value: 'amt', label: t('invoice.discountAmount') },
+                      { value: 'amt', label: currencyLabel(currency) },
                       { value: 'pct', label: '%' }
                     ]}
                   />
@@ -552,10 +553,10 @@ export default function NewInvoice(): JSX.Element {
                 max={total}
                 decimalScale={2}
                 thousandSeparator=","
-
-                rightSectionWidth={90}
+                rightSectionWidth={110}
+                rightSectionProps={{ className: 'in-field' }}
                 rightSection={
-                  <Button size="compact-xs" variant="default" onClick={() => { setPaid(total); setPaidTouched(false) }}>
+                  <Button h={28} px={10} fz="xs" variant="default" onClick={() => { setPaid(total); setPaidTouched(false) }}>
                     {t('invoice.payFull')}
                   </Button>
                 }

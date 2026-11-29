@@ -20,6 +20,7 @@ import {
   Badge,
   Progress,
   SegmentedControl,
+  Drawer,
   Avatar,
   ThemeIcon,
   Chip,
@@ -80,7 +81,8 @@ const theme = createTheme({
     Chip: Chip.extend({ defaultProps: { radius: 'sm' } }),
     Card: Card.extend({ defaultProps: { padding: 'sm', radius: 'sm' } }),
     // Every pop-up opens in the middle of the window.
-    Modal: Modal.extend({ defaultProps: { radius: 'sm', centered: true, zIndex: 250 } }),
+    Modal: Modal.extend({ defaultProps: { radius: 'sm', centered: true, zIndex: 250, transitionProps: { transition: 'fade', duration: 120 } } }),
+    Drawer: Drawer.extend({ defaultProps: { transitionProps: { transition: 'fade', duration: 120 } } }),
     Tooltip: Tooltip.extend({ defaultProps: { radius: 'sm' } }),
     Notification: Notification.extend({ defaultProps: { radius: 'sm' } }),
     Stepper: Stepper.extend({ defaultProps: { radius: 'sm' } })

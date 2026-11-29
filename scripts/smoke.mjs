@@ -138,7 +138,7 @@ try {
   await page.getByLabel('الخصم').fill('10')
   await page.waitForTimeout(300)
   await shot('07b-discount-pct')
-  await page.getByText('مبلغ', { exact: true }).click()
+  await page.locator('.unit-switch label').first().click()
   const paid = page.getByLabel('المدفوع الآن')
   await paid.fill('5000')
   const doneBy = page.getByRole('textbox', { name: 'تمت بواسطة' })

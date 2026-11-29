@@ -15,6 +15,11 @@ export function money(n: number | null | undefined, cur?: string | null): string
   return `${v} ${c}`
 }
 
+/** The currency as written next to amounts: "EGP", or "ج.م" in Arabic. */
+export function currencyLabel(code: string): string {
+  return i18n.language === 'ar' ? (AR_CURRENCY[code] ?? code) : code
+}
+
 export function mainCurrency(): string {
   return currency
 }

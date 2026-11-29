@@ -283,3 +283,188 @@ form.fill,
     text-align: center;
   }
 }
+
+/* Sharp pop-ups: Mantine leaves will-change on them, which keeps each on its own graphics layer. At 125% screen
+   scale that layer sits between pixels and its text is smeared. (Modal and Drawer also use a plain fade: a leftover
+   transform does the same.) */
+.mantine-Modal-content,
+.mantine-Modal-overlay,
+.mantine-Drawer-content,
+.mantine-Drawer-overlay,
+.mantine-Popover-dropdown,
+.mantine-Menu-dropdown,
+.mantine-Select-dropdown,
+.mantine-Autocomplete-dropdown,
+.mantine-Tooltip-tooltip,
+.mantine-Spotlight-content {
+  will-change: auto !important;
+}
+
+/* Settings: the bar stays at the top while the page scrolls. A card that clips (overflow) would disable sticky. */
+.mantine-Card-root:has(> .navbar) {
+  overflow: visible;
+}
+.mantine-Card-root > .navbar {
+  position: sticky;
+  top: calc(-1 * var(--mantine-spacing-sm));
+  z-index: 5;
+  background: var(--mantine-color-body);
+  border-radius: var(--mantine-radius-sm) var(--mantine-radius-sm) 0 0;
+}
+:root[data-mantine-color-scheme='dark'] .navbar {
+  background: var(--mantine-color-dark-6);
+}
+
+/* A control inside a field: 4px from every edge of it. */
+.in-field {
+  justify-content: flex-end;
+  padding-inline-end: 3px;
+}
+.unit-switch {
+  height: 28px;
+  padding: 2px;
+  background: var(--mantine-color-gray-light);
+}
+.unit-switch .mantine-SegmentedControl-control {
+  width: 42px;
+}
+.unit-switch .mantine-SegmentedControl-label {
+  height: 24px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* Settings > Clinic: fields beside the logo and a live preview of the receipt. */
+.clinic-tab {
+  flex: 1;
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.clinic-tab > aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  padding-inline-start: var(--mantine-spacing-lg);
+  border-inline-start: 1px solid var(--row-line);
+}
+.clinic-tab > aside > div:first-child {
+  font-size: var(--mantine-font-size-sm);
+}
+.logo-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+.logo-pick {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--row-head);
+  color: var(--mantine-color-dimmed);
+}
+.logo-pick:hover {
+  border-color: var(--mantine-color-dimmed);
+  color: var(--mantine-color-text);
+}
+.logo-pick img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.paper-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+/* Paper is white in dark mode too. */
+.paper {
+  flex: 1;
+  min-height: 170px;
+  padding: 16px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: #fff;
+  color: #111;
+}
+.paper-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid #111;
+}
+.paper-top img {
+  max-height: 46px;
+  max-width: 110px;
+  object-fit: contain;
+}
+.paper-top b,
+.paper-top small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.paper-top small {
+  color: #6b7280;
+}
+.paper i {
+  display: block;
+  height: 8px;
+  margin-bottom: 10px;
+  border-radius: 2px;
+  background: #f0f0f0;
+}
+@media (max-width: 1150px) {
+  .clinic-tab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clinic-tab > aside {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+/* A panel of the settings card fills it, with its save button at the bottom. */
+.fill > .mantine-Tabs-panel[hidden],
+.fill > .mantine-Tabs-panel[style*='display: none'] {
+  display: none;
+}
+.clinic-tab > .fields {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  align-content: start;
+}
+@media (max-width: 1150px) {
+  .clinic-tab > .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.paper {
+  display: flex;
+  flex-direction: column;
+}
+.paper i {
+  flex: none;
+}
+/* The total, at the end of the page. */
+.paper i:last-child {
+  height: 18px;
+  margin: auto 0 0 auto;
+  margin-inline: auto 0;
+  background: #111;
+}
+.unit-switch .mantine-SegmentedControl-control:last-of-type .mantine-SegmentedControl-label {
+  font-size: 15px;
+}
+:root[data-mantine-color-scheme='dark'] .mantine-Tabs-tab[data-active] {
+  border-color: var(--mantine-color-text);
+}
