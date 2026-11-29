@@ -291,6 +291,12 @@ describe('patient rules', () => {
 })
 
 describe('patient search', () => {
+  it('finds a patient by the file number as it is shown (#0002)', () => {
+    const { db } = freshDb()
+    for (const n of ['One', 'Two']) createPatient(db, user, { full_name: n, phone: '01099988877' } as never)
+    for (const q of ['2', '#2', '0002', '#0002']) expect(searchPatients(db, q).rows.map((r) => r.full_name)).toEqual(['Two'])
+  })
+
   it('finds by phone typed in any format', () => {
     const { db } = freshDb()
     createPatient(db, user, { full_name: 'Mona', phone: '01012345678' } as never)

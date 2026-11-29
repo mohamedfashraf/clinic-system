@@ -3,14 +3,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   ActionIcon,
-  Alert,
   AppShell,
   Avatar,
+  Box,
   Button,
   Group,
   Menu,
   NavLink,
-  Progress,
   SegmentedControl,
   Text,
   TextInput,
@@ -21,8 +20,9 @@ import { Spotlight, spotlight } from '@mantine/spotlight'
 import { useMediaQuery } from '@mantine/hooks'
 import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers, Receipt as IconReceiptNav } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { PatientListRow, UpdaterStatus } from '@shared/types'
+import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
+import { patientLine } from '../format'
 import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
@@ -62,31 +62,6 @@ export function LangSwitch(): JSX.Element {
   )
 }
 
-/** After login: a slim bar at the top while an update is found, downloading, or ready. */
-function UpdateBanner(): JSX.Element | null {
-  const { t } = useTranslation()
-  const [s, setS] = useState<UpdaterStatus>({ state: 'idle' })
-  const [hidden, setHidden] = useState(false)
-  useEffect(() => {
-    call<UpdaterStatus>('updater:status').then(setS).catch(() => {})
-    return window.api.on('updater:status', (d) => {
-      setS(d as UpdaterStatus)
-      setHidden(false)
-    })
-  }, [])
-  if (hidden || !['available', 'downloading', 'downloaded'].includes(s.state)) return null
-  return (
-    <Alert color="gray" variant="light" mb="sm" py={8} withCloseButton onClose={() => setHidden(true)}>
-      <Group justify="space-between" wrap="nowrap" gap="sm">
-        <Text size="sm" fw={600}>
-          {s.state === 'downloaded' ? t('settings.updateReady', { version: s.version }) : t('settings.newVersionFound')}
-        </Text>
-        <UpdateCheck />
-      </Group>
-    </Alert>
-  )
-}
-
 function GlobalSearch(): JSX.Element {
   const { t } = useTranslation()
   const nav = useNavigate()
@@ -115,7 +90,7 @@ function GlobalSearch(): JSX.Element {
       actions={rows.map((p) => ({
         id: String(p.id),
         label: p.full_name,
-        description: [p.file_no ? `#${p.file_no}` : '', p.phone ?? ''].filter(Boolean).join(' • '),
+        description: patientLine(p),
         leftSection: <IconUser size={18} />,
         onClick: () => nav(`/patients/${p.id}`)
       }))}
@@ -233,13 +208,16 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
           ))}
         </AppShell.Section>
         <AppShell.Section>
+          {/* A new version is offered here, quietly; nothing downloads until it is clicked. */}
+          <Box mb={6}>
+            <UpdateCheck onlyNews icon={narrow} />
+          </Box>
           <AppCredit compact={narrow} />
         </AppShell.Section>
       </AppShell.Navbar>
 
       <AppShell.Main>
         <div ref={scroller} className="page-scroll">
-          <UpdateBanner />
           {children}
         </div>
       </AppShell.Main>

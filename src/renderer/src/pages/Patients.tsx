@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
-import { money } from '../format'
+import { money, fileNo } from '../format'
 import { PageHeader } from '../components/common'
 import { Empty } from '../components/Empty'
 import PatientForm from '../components/PatientForm'
@@ -82,7 +82,6 @@ export default function Patients(): JSX.Element {
         <Table highlightOnHover>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th w={90}>{t('patients.fileNo')}</Table.Th>
               <Table.Th>{t('patients.fullName')}</Table.Th>
               <Table.Th>{t('patients.phone')}</Table.Th>
               <Table.Th>{t('patients.lastVisit')}</Table.Th>
@@ -93,8 +92,7 @@ export default function Patients(): JSX.Element {
           <Table.Tbody>
             {data.rows.map((p) => (
               <Table.Tr key={p.id} className="clickable-row" onClick={() => nav(`/patients/${p.id}`)}>
-                <Table.Td className="num">{p.file_no}</Table.Td>
-                <Table.Td><Person name={p.full_name} /></Table.Td>
+                <Table.Td><Person name={p.full_name} sub={<span className="ltr num">{fileNo(p.file_no)}</span>} /></Table.Td>
                 <Table.Td className="ltr num">{p.phone}</Table.Td>
                 <Table.Td className="num">{p.last_visit ?? '—'}</Table.Td>
                 <Table.Td>

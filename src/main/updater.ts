@@ -4,6 +4,9 @@ import type { UpdaterStatus } from '@shared/types'
 
 let status: UpdaterStatus = { state: 'idle' }
 let beforeInstall: () => void = () => {}
+// The check the app runs by itself is silent: nothing shows unless there is a new version.
+let quiet = false
+let found = ''
 
 function send(s: UpdaterStatus): void {
   status = s
@@ -30,38 +33,56 @@ export function initUpdater(onBeforeInstall: () => void): void {
   }
   autoUpdater.setFeedURL({ provider: 'generic', url: FEED })
   autoUpdater.autoDownload = false
-  autoUpdater.autoInstallOnAppQuit = true
-  autoUpdater.on('checking-for-update', () => send({ state: 'checking' }))
-  autoUpdater.on('update-available', (i) =>
+  // Only "Restart to update" installs: it backs up the database first.
+  autoUpdater.autoInstallOnAppQuit = false
+  autoUpdater.on('checking-for-update', () => {
+    if (!quiet) send({ state: 'checking' })
+  })
+  autoUpdater.on('update-available', (i) => {
+    found = i.version
     send({
       state: 'available',
       version: i.version,
       notes: notesToText(i.releaseNotes),
       size: (i.files ?? []).reduce((s, f) => s + (f.size ?? 0), 0)
     })
-  )
-  autoUpdater.on('update-not-available', (i) => send({ state: 'not-available', version: i.version }))
+  })
+  autoUpdater.on('update-not-available', (i) => {
+    if (!quiet) send({ state: 'not-available', version: i.version })
+  })
   autoUpdater.on('download-progress', (p) =>
-    send({ state: 'downloading', percent: p.percent, transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond })
+    send({ state: 'downloading', version: found, percent: p.percent, transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond })
   )
   autoUpdater.on('update-downloaded', (i) => send({ state: 'downloaded', version: i.version }))
-  autoUpdater.on('error', (e) => send({ state: 'error', message: String(e?.message ?? e).slice(0, 300) }))
+  autoUpdater.on('error', (e) => {
+    if (!quiet) send({ state: 'error', message: String(e?.message ?? e).slice(0, 300) })
+  })
 
-  setTimeout(() => void checkForUpdates(), 10_000)
-  setInterval(() => void checkForUpdates(), 6 * 60 * 60 * 1000)
+  setTimeout(() => void check(true), 10_000)
+  setInterval(() => void check(true), 6 * 60 * 60 * 1000)
 }
 
 export function getUpdaterStatus(): UpdaterStatus {
   return status
 }
 
-export async function checkForUpdates(): Promise<UpdaterStatus> {
-  if (!app.isPackaged) return { state: 'dev' }
+async function check(silent: boolean): Promise<void> {
+  // Never disturb a download, a ready update, or one that is already offered.
+  if (downloading || status.state === 'downloaded') return
+  if (silent && (status.state === 'checking' || status.state === 'available')) return
+  quiet = silent
   try {
     await autoUpdater.checkForUpdates()
   } catch (e) {
-    send({ state: 'error', message: String((e as Error).message).slice(0, 300) })
+    if (!quiet) send({ state: 'error', message: String((e as Error).message).slice(0, 300) })
   }
+}
+
+/** "Check for updates" was pressed. Only offers the update; downloading needs its own click. */
+export async function checkForUpdates(): Promise<UpdaterStatus> {
+  if (!app.isPackaged) return { state: 'dev' }
+  if (!downloading && status.state !== 'downloaded') send({ state: 'checking' })
+  await check(false)
   return status
 }
 
@@ -69,8 +90,9 @@ let downloading = false
 export async function downloadUpdate(): Promise<void> {
   if (!app.isPackaged || downloading || status.state === 'downloaded') return
   downloading = true
+  quiet = false
   // Show 0% right away so the button turns into the progress bar immediately.
-  if (status.state === 'available') send({ state: 'downloading', percent: 0, transferred: 0, total: status.size, bytesPerSecond: 0 })
+  if (status.state === 'available') send({ state: 'downloading', version: found, percent: 0, transferred: 0, total: status.size, bytesPerSecond: 0 })
   try {
     await autoUpdater.downloadUpdate()
   } catch (e) {

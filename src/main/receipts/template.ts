@@ -239,7 +239,7 @@ footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); 
   <div>
     <div class="lbl">${t.patient}</div>
     <div class="name">${esc(patient.full_name)}</div>
-    <div class="sub">${t.fileNo}: ${esc(patient.file_no ?? '—')}${patient.phone ? ` · ${t.phone}: <bdi dir="ltr">${esc(patient.phone)}</bdi>` : ''}</div>
+    <div class="sub">${t.fileNo}: ${esc(patient.file_no ? `#${patient.file_no.padStart(4, '0')}` : '—')}${patient.phone ? ` · ${t.phone}: <bdi dir="ltr">${esc(patient.phone)}</bdi>` : ''}</div>
   </div>
   ${status}
 </div>

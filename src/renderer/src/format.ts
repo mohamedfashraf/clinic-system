@@ -65,3 +65,13 @@ export function age(birth: string | null): number | null {
   if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--
   return a
 }
+
+/** Patient file number as shown everywhere: 2 -> "#0002". */
+export function fileNo(n: string | null | undefined): string {
+  return n ? `#${/^\d+$/.test(n) ? n.padStart(4, '0') : n}` : ''
+}
+
+/** Second line under a patient's name: file number and phone. */
+export function patientLine(p: { file_no?: string | null; phone?: string | null }): string {
+  return [fileNo(p.file_no), p.phone].filter(Boolean).join('  ·  ')
+}

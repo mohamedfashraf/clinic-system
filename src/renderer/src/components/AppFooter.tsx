@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Anchor, Box, Button, Group, Progress, Text, Tooltip } from '@mantine/core'
+import { Anchor, Box, Button, Group, Text, Tooltip } from '@mantine/core'
 import { CircleCheck, Download, Github, RefreshCw, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { UpdaterStatus } from '@shared/types'
@@ -26,112 +26,94 @@ export function AppCredit({ compact }: { compact?: boolean }): JSX.Element {
   )
 }
 
-const mb = (bytes: number): string => (bytes / 1048576).toFixed(1)
+const mb = (bytes: number): string => (bytes / 1048576).toFixed(0)
 
-/**
- * Check for updates. When an update is found it downloads by itself: the button turns into a
- * progress bar (MB downloaded / total MB and speed), then into "Restart to update".
- * Works before any account exists.
- */
-export function UpdateCheck(): JSX.Element {
-  const { t } = useTranslation()
+/** What the updater is doing now. */
+export function useUpdater(): [UpdaterStatus, (s: UpdaterStatus) => void] {
   const [u, setU] = useState<UpdaterStatus>({ state: 'idle' })
-  const [version, setVersion] = useState('')
-
   useEffect(() => {
     call<UpdaterStatus>('updater:status').then(setU).catch(() => {})
     return window.api.on('updater:status', (d) => setU(d as UpdaterStatus))
   }, [])
+  return [u, setU]
+}
 
-  // Found an update: remember its version and start downloading right away.
-  useEffect(() => {
-    if (u.state === 'available') {
-      setVersion(u.version)
-      call('updater:download').catch(showError)
-    }
-    if (u.state === 'downloaded') setVersion(u.version)
-  }, [u])
-
-  // "Up to date" shows inside the button for a few seconds, then it goes back to "Check for updates".
-  const [upToDate, setUpToDate] = useState(false)
+/**
+ * The one update control. It keeps the same size in every step and only moves on when clicked:
+ * Check for updates -> Update to X -> (fills up while downloading) -> Restart to update.
+ * `onlyNews`: show nothing unless there is an update (sidebar). `icon`: icon-only sidebar.
+ */
+export function UpdateCheck({ onlyNews, icon }: { onlyNews?: boolean; icon?: boolean }): JSX.Element | null {
+  const { t } = useTranslation()
+  const [u, setU] = useUpdater()
+  // "Up to date" and errors answer a click; they never appear by themselves.
+  const [asked, setAsked] = useState(false)
   useEffect(() => {
     if (u.state !== 'not-available') return
-    setUpToDate(true)
-    const h = setTimeout(() => setUpToDate(false), 4000)
+    const h = setTimeout(() => setAsked(false), 4000)
     return () => clearTimeout(h)
   }, [u])
 
-  if (u.state === 'downloading') {
-    const pct = Math.max(0, Math.min(100, u.percent))
-    return (
-      <Box
-        px="sm"
-        py={5}
-        w={300}
-        style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: "var(--mantine-radius-sm)", background: 'var(--mantine-color-body)' }}
-      >
-        <Group gap={8} wrap="nowrap">
-          <Download size={15} style={{ flexShrink: 0 }} />
-          <Box style={{ flex: 1, minWidth: 0 }}>
-            <Group justify="space-between" gap={4} wrap="nowrap">
-              <Text size="xs" fw={600} truncate>
-                {t('settings.downloadingVersion', { version: version || '' })}
-              </Text>
-              <Text size="xs" fw={700} className="num">
-                {Math.floor(pct)}%
-              </Text>
-            </Group>
-            <Progress value={pct} size={5} radius="sm" animated striped mt={3} transitionDuration={300} />
-            <Text size="10px" c="dimmed" className="num ltr" mt={2} ta="center">
-              {mb(u.transferred)} / {mb(u.total || 0)} MB{u.bytesPerSecond > 0 ? ` · ${mb(u.bytesPerSecond)} MB/s` : ''}
-            </Text>
-          </Box>
-        </Group>
-      </Box>
-    )
-  }
+  const news = u.state === 'available' || u.state === 'downloading' || u.state === 'downloaded'
+  if (onlyNews && !news) return null
 
-  if (u.state === 'downloaded') {
-    return (
-      <Button
-        size="xs"
-        className="cm-pulse"
-        leftSection={<RotateCcw size={14} />}
-        onClick={() => call('updater:install').catch(showError)}
-      >
-        {t('settings.restartToUpdate', { version })}
-      </Button>
-    )
-  }
+  const ok = asked && u.state === 'not-available'
+  const busy = u.state === 'checking' || u.state === 'downloading'
+  const pct = u.state === 'downloading' ? Math.max(0, Math.min(100, u.percent)) : 0
+  const text =
+    u.state === 'available' ? t('settings.updateTo', { version: u.version })
+    : u.state === 'downloading' ? `${Math.floor(pct)}%  ·  ${mb(u.transferred)} / ${mb(u.total || 0)} MB`
+    : u.state === 'downloaded' ? t('settings.restartToUpdate', { version: u.version })
+    : u.state === 'checking' ? t('settings.checking')
+    : ok ? t('settings.upToDate')
+    : t('settings.checkUpdates')
+  const Icon = news ? (u.state === 'downloaded' ? RotateCcw : Download) : ok ? CircleCheck : RefreshCw
 
-  const checking = u.state === 'checking' || u.state === 'available'
+  const click = (): void => {
+    if (busy) return
+    if (u.state === 'available') call('updater:download').catch(showError)
+    else if (u.state === 'downloaded') call('updater:install').catch(showError)
+    else {
+      setAsked(true)
+      call<UpdaterStatus>('updater:check').then(setU).catch(showError)
+    }
+  }
+  const filled = u.state === 'available' || u.state === 'downloaded'
   return (
     <Group gap="xs" wrap="nowrap">
-      <Button
-        size="xs"
-        className="cm-upd"
-        style={{ flexShrink: 0 }}
-        variant={upToDate ? 'light' : 'default'}
-        color={upToDate ? 'teal' : undefined}
-        leftSection={
-          upToDate ? (
-            <CircleCheck key="ok" size={14} className="cm-pop" />
+      <Tooltip label={text} disabled={!icon} position="right" withArrow>
+        <Button
+          size="xs"
+          w={icon ? '100%' : onlyNews ? '100%' : 210}
+          px={icon ? 0 : 8}
+          variant={filled ? 'filled' : 'default'}
+          aria-label={text}
+          onClick={click}
+          style={{
+            flexShrink: 0,
+            cursor: busy ? 'default' : undefined,
+            // While downloading the button itself fills up.
+            ...(u.state === 'downloading' && {
+              backgroundImage: 'linear-gradient(var(--mantine-color-default-border), var(--mantine-color-default-border))',
+              backgroundRepeat: 'no-repeat',
+              backgroundSize: `${pct}% 100%`,
+              backgroundPosition: document.documentElement.dir === 'rtl' ? 'right' : 'left',
+              transition: 'background-size 0.3s linear'
+            })
+          }}
+        >
+          {icon ? (
+            u.state === 'downloading' ? <span className="num">{Math.floor(pct)}%</span> : <Icon size={15} />
           ) : (
-            <RefreshCw key="check" size={14} className={checking ? 'cm-spin' : undefined} />
-          )
-        }
-        onClick={() => {
-          if (checking) return
-          setUpToDate(false)
-          call<UpdaterStatus>('updater:check').then(setU).catch(showError)
-        }}
-      >
-        <span key={upToDate ? 'ok' : 'check'} className="cm-fade">
-          {upToDate ? t('settings.upToDate') : t('settings.checkUpdates')}
-        </span>
-      </Button>
-      {u.state === 'dev' && <Text size="xs" c="dimmed">{t('settings.devMode')}</Text>}
-      {u.state === 'error' && (
+            <Group gap={8} wrap="nowrap">
+              <Icon size={14} className={u.state === 'checking' ? 'cm-spin' : undefined} style={{ flexShrink: 0 }} />
+              <span className={u.state === 'downloading' ? 'num ltr' : undefined}>{text}</span>
+            </Group>
+          )}
+        </Button>
+      </Tooltip>
+      {!onlyNews && u.state === 'dev' && <Text size="xs" c="dimmed">{t('settings.devMode')}</Text>}
+      {!onlyNews && u.state === 'error' && (
         // Friendly text; the technical reason is available on hover.
         <Tooltip label={u.message} multiline w={360} withArrow>
           <Text size="xs" c="orange.8" style={{ cursor: 'help' }}>

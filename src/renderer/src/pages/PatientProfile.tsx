@@ -22,7 +22,7 @@ import { Lock as IconLock, CalendarDays as IconCal, Package as IconPack, FileTex
 import { useTranslation } from 'react-i18next'
 import type { Photo, PatientProfile as Profile } from '@shared/types'
 import { call, showError } from '../api'
-import { age, money, qty } from '../format'
+import { age, money, qty, fileNo, patientLine } from '../format'
 import { useSession } from '../session'
 import PatientForm from '../components/PatientForm'
 import InvoiceDrawer from '../components/InvoiceDrawer'
@@ -147,7 +147,7 @@ export default function PatientProfile(): JSX.Element {
   const a = age(pt.birth_date)
 
   const info: [string, string | null | undefined][] = [
-    [t('patients.fileNo'), pt.file_no],
+    [t('patients.fileNo'), fileNo(pt.file_no)],
     [t('patients.phone'), pt.phone],
     [t('patients.altPhone'), pt.alt_phone],
     [t('patients.gender'), pt.gender ? t(`patients.${pt.gender}`) : null],
@@ -165,8 +165,7 @@ export default function PatientProfile(): JSX.Element {
           <div>
             <Title order={2}>{pt.full_name}</Title>
             <Group gap="xs" mt={4}>
-              {pt.file_no && <Badge variant="light">#{pt.file_no}</Badge>}
-              {pt.phone && <Text className="ltr" size="sm">{pt.phone}</Text>}
+              <Text className="ltr num" size="sm" c="dimmed">{patientLine(pt)}</Text>
               {a !== null && <Text size="sm" c="dimmed">· {t('patients.age')} {a}</Text>}
             </Group>
             {pt.allergies && (

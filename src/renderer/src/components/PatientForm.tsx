@@ -5,7 +5,7 @@ import { DateInput } from '@mantine/dates'
 import { useTranslation } from 'react-i18next'
 import type { Patient, PatientInput } from '@shared/types'
 import { call, showError, showOk } from '../api'
-import { parseYmd, ymd } from '../format'
+import { parseYmd, ymd, fileNo } from '../format'
 
 const EMPTY: PatientInput = {
   file_no: '',
@@ -82,7 +82,7 @@ export default function PatientForm({
             <TextInput label={<L k="patients.fullName" />} required data-autofocus {...tx('full_name')} style={{ gridColumn: 'span 2' }} />
             <TextInput
               label={<L k="patients.fileNo" />}
-              value={patient ? (patient.file_no ?? '') : nextNo}
+              value={fileNo(patient ? patient.file_no : nextNo)}
               // "Automatic" sits inside the box (not as a line under the label) so it lines up with the name field.
               rightSection={patient ? undefined : <Text size="xs" c="dimmed">{t('patients.autoFileNo')}</Text>}
               rightSectionWidth={90}

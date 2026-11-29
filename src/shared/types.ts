@@ -438,7 +438,7 @@ export type UpdaterStatus =
   | { state: 'checking' }
   | { state: 'available'; version: string; notes: string; size: number }
   | { state: 'not-available'; version: string }
-  | { state: 'downloading'; percent: number; transferred: number; total: number; bytesPerSecond: number }
+  | { state: 'downloading'; version: string; percent: number; transferred: number; total: number; bytesPerSecond: number }
   | { state: 'downloaded'; version: string }
   | { state: 'error'; message: string }
   | { state: 'dev' }

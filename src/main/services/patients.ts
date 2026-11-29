@@ -54,8 +54,9 @@ export function searchPatients(
   const cleanPhone = (col: string): string => `replace(replace(replace(replace(${col}, ' ', ''), '-', ''), '+', ''), '(', '')`
   const phoneMatch = digits.length >= 3 ? ` OR ${cleanPhone('p.phone')} LIKE @d OR ${cleanPhone('p.alt_phone')} LIKE @d` : ''
   const owing = opts.owingOnly ? ` AND (${BALANCE_SQL}) > 0.001` : ''
-  const where = `WHERE (p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.national_id LIKE @t${phoneMatch})${owing}`
-  const params = { t: term, d: `%${digits}%` }
+  const where = `WHERE (p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.file_no = @f OR p.national_id LIKE @t${phoneMatch})${owing}`
+  // The file number is shown as #0002: typing it that way finds file 2.
+  const params = { t: term, d: `%${digits}%`, f: raw.replace(/^#?0*/, '') || raw }
   const total = (db.prepare(`SELECT count(*) AS c FROM patients p ${where}`).get(params) as { c: number }).c
   const rows = db
     .prepare(

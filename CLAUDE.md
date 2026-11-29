@@ -49,7 +49,7 @@ launches Electron (`env -u ELECTRON_RUN_AS_NODE ...`).
 6. **Verify the release** once the workflow finishes:
    - there is exactly one release for the tag, and it is not a draft
    - `https://github.com/mohamedfashraf/clinic-system/releases/download/v0.1.X/latest.yml` returns 200
-   - installed apps then show "Update available" (on the login screen footer, or after login)
+   - installed apps then show "Update to X" (bottom of the menu, or the login screen footer)
    - `https://github.com/mohamedfashraf/clinic-system/releases/latest/download/latest.yml` returns the NEW
      version: this is the exact link the app reads (see "Updater" below)
    - `gh` may not be installed locally: check with `curl` and `https://api.github.com/repos/mohamedfashraf/clinic-system/releases`
@@ -71,6 +71,8 @@ never move or force-push them (pushing a `v*` tag starts the release workflow) a
   Test an update check for real: build a copy labelled one version lower outside `dist/`
   (`npx electron-builder --win dir --publish never -c.directories.output=<temp> -c.extraMetadata.version=0.2.X`)
   and confirm it reports the current release as available.
+- **Updates are quiet** (owner asked): the background check shows nothing unless a new version exists, then only a button
+  at the bottom of the menu. No banner, no automatic download, no install on quit. Keep it that way.
 - **Smoke test needs an empty data folder** (it starts at the setup wizard). `scripts/smoke.mjs` clears its default
   `.smoke-data/` itself; when passing a folder, pass a NEW empty one. A login screen instead of setup = leftover data.
 - Don't close the user's installed Clinic Manager (`%LOCALAPPDATA%\Programs\Clinic Manager`) during tests;

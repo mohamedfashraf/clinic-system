@@ -4,8 +4,10 @@ import { Alert, Button, Group, Modal, PasswordInput, Select, Stack, Text, Title,
 import { modals } from '@mantine/modals'
 import { TriangleAlert as IconAlertTriangle, Copy as IconCopy, Printer as IconPrinter } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Person } from './Person'
 import type { PatientListRow } from '@shared/types'
 import { call, showError, showOk } from '../api'
+import { patientLine } from '../format'
 import i18n from '../i18n'
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }): JSX.Element {
@@ -78,11 +80,15 @@ export function PatientPicker({
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [rows, setRows] = useState<PatientListRow[]>([])
+  // In the closed box: name and phone (two patients can share a name).
+  const chosenLabel = (p: PatientListRow): string => [p.full_name, p.phone].filter(Boolean).join('  ·  ')
 
   useEffect(() => {
     let alive = true
     const h = setTimeout(() => {
-      call<{ rows: PatientListRow[] }>('patients:search', { q: search, limit: 20 })
+      // The box shows the chosen patient: that text is not a search.
+      const chosen = rows.find((p) => p.id === value)
+      call<{ rows: PatientListRow[] }>('patients:search', { q: chosen && search === chosenLabel(chosen) ? '' : search, limit: 20 })
         .then((r) => {
           if (!alive) return
           setRows((prev) => {
@@ -122,8 +128,12 @@ export function PatientPicker({
       comboboxProps={{ transitionProps: { duration: 0 } }}
       data={rows.map((p) => ({
         value: String(p.id),
-        label: `${p.full_name}${p.file_no ? ` (#${p.file_no})` : ''}${p.phone ? ` — ${p.phone}` : ''}`
+        label: chosenLabel(p)
       }))}
+      renderOption={({ option }) => {
+        const p = rows.find((r) => String(r.id) === option.value)
+        return <Person name={p?.full_name} sub={p && <span className="ltr num">{patientLine(p)}</span>} />
+      }}
       value={value ? String(value) : null}
       onChange={(v) => {
         const id = v ? Number(v) : null
