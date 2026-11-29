@@ -5,7 +5,7 @@ inventory (with lots, expiry and "open a new box"), PDF receipts in Arabic or En
 appointments, before/after photos and reports. Everything is stored **encrypted on the clinic PC**.
 
 ## Features
-- **Login** with username/password, Doctor (admin) and Staff roles, lockout after 5 wrong tries, auto-lock when idle.
+- **Login** with username/password, Doctor (admin) and Staff roles (staff only view inventory; their sales subtract from it), lockout after 5 wrong tries, auto-lock when idle.
 - **Forgot password**: a recovery code is shown once at setup (print it!). It resets the password offline.
 - **Encrypted database** (SQLCipher, AES-256). Photos are encrypted too.
 - **Inventory by box**: receive boxes with lot and expiry, open a box, and sales use the opened box first

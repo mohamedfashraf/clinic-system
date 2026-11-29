@@ -292,6 +292,7 @@ function registerIpc(): void {
   handle<number>('patients:delete', 'admin', (id, u) => patients.deletePatient(getDb(), u, id))
 
   // Products & stock
+  // Staff only view the inventory. Their only way to change stock is a sale (invoices:create).
   handle<{ includeInactive?: boolean }>('products:list', 'user', (p) => withoutCosts(inv.listProducts(getDb(), p ?? {})))
   handle<Parameters<typeof inv.createProduct>[2]>('products:create', 'admin', (p, u) => inv.createProduct(getDb(), u, p))
   handle<{ id: number; data: Parameters<typeof inv.updateProduct>[3] }>('products:update', 'admin', (p, u) =>
@@ -300,11 +301,8 @@ function registerIpc(): void {
   handle<string>('products:byBarcode', 'user', (code) => inv.findByBarcode(getDb(), code))
   handle<number>('products:batches', 'user', (id) => withoutCosts(inv.listBatches(getDb(), id)))
   handle<number>('products:movements', 'user', (id) => inv.listMovements(getDb(), id))
-  handle<Parameters<typeof inv.receiveStock>[2]>('products:receive', 'user', (p, u) => {
-    if (u.role !== 'admin') delete p.costPerBox
-    return inv.receiveStock(getDb(), u, p)
-  })
-  handle<number>('products:openBox', 'user', (id, u) => inv.openBox(getDb(), u, id))
+  handle<Parameters<typeof inv.receiveStock>[2]>('products:receive', 'admin', (p, u) => inv.receiveStock(getDb(), u, p))
+  handle<number>('products:openBox', 'admin', (id, u) => inv.openBox(getDb(), u, id))
   handle<{ id: number; note: string }>('products:discard', 'admin', (p, u) => inv.discardBatch(getDb(), u, p.id, p.note))
   handle<{ id: number; qty: number; note: string }>('products:adjust', 'admin', (p, u) => inv.adjustBatch(getDb(), u, p.id, p.qty, p.note))
 
