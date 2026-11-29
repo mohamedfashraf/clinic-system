@@ -522,3 +522,44 @@ form.fill,
 :root[data-mantine-color-scheme='dark'] {
   --hover: #383838;
 }
+
+/* Scroll bars: thin, and their space is always reserved, so nothing moves when one appears or goes.
+   The reserved 8px is taken out of the end padding, which keeps both sides of the page equal. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--scroll-thumb) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+:root {
+  --scroll-thumb: #c4c7cb;
+  --scroll-thumb-hover: #8f949b;
+}
+:root[data-mantine-color-scheme='dark'] {
+  --scroll-thumb: #565656;
+  --scroll-thumb-hover: #7d7d7d;
+}
+.page-scroll,
+.mantine-Modal-content,
+.mantine-Drawer-content {
+  scrollbar-gutter: stable;
+}
+.page-scroll {
+  padding-inline-end: calc(var(--mantine-spacing-sm) - 8px);
+}
+.mantine-Modal-header,
+.mantine-Modal-body,
+.mantine-Drawer-header,
+.mantine-Drawer-body {
+  padding-inline-end: calc(var(--mb-padding, var(--mantine-spacing-md)) - 8px);
+}

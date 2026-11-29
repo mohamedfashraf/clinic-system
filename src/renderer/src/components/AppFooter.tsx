@@ -8,15 +8,13 @@ import { useSession } from '../session'
 
 export const AUTHOR = 'mohamedfashraf'
 
-/** "v0.1.0 · Built 2026-11-27 · mohamedfashraf" (links to the GitHub profile). */
+/** "v0.1.0  mohamedfashraf" (links to the GitHub profile). The release date is in Settings > About. */
 export function AppCredit({ compact }: { compact?: boolean }): JSX.Element {
-  const { t } = useTranslation()
   const { status } = useSession()
   return (
     <Group gap={6} justify="center" wrap="wrap">
       <Text size="xs" c="dimmed">
         v{status?.version}
-        {!compact && ` · ${t('app.built')} ${__BUILD_DATE__}`}
       </Text>
       <Anchor size="xs" c="dimmed" onClick={() => call('app:openAuthor').catch(showError)} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
         <Github size={12} />

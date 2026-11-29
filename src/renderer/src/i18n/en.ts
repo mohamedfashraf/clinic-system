@@ -1,5 +1,5 @@
 const en = {
-  app: { name: 'Clinic Manager', built: 'Built' },
+  app: { name: 'Clinic Manager', built: 'Released' },
   common: {
     save: 'Save',
     cancel: 'Cancel',
