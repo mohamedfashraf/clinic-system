@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileS
 import { extname, join } from 'path'
 import type { AppStatus, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, Settings } from '@shared/types'
 import { handle, setAllowedOrigin } from './ipc'
+import { listNotices, markNoticesRead } from './services/notices'
 import { AppError, assert } from './errors'
 import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb } from './session'
 import { dbPath, keystorePath, photosDir } from './paths'
@@ -305,6 +306,10 @@ function registerIpc(): void {
   handle<number>('products:openBox', 'admin', (id, u) => inv.openBox(getDb(), u, id))
   handle<{ id: number; note: string }>('products:discard', 'admin', (p, u) => inv.discardBatch(getDb(), u, p.id, p.note))
   handle<{ id: number; qty: number; note: string }>('products:adjust', 'admin', (p, u) => inv.adjustBatch(getDb(), u, p.id, p.qty, p.note))
+
+  // Stock notifications
+  handle('notices:list', 'user', (_p, u) => listNotices(getDb(), u))
+  handle<number>('notices:markRead', 'user', (id, u) => markNoticesRead(getDb(), u, id))
 
   // Services catalog
   handle<{ includeInactive?: boolean }>('services:list', 'user', (p) => inv.listServices(getDb(), !!p?.includeInactive))

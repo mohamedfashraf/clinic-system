@@ -71,7 +71,13 @@ export interface Product {
   brand: string | null
   category: string | null
   unit: string
+  /** Total amount in one box (bottles_per_box × amount in each bottle). */
   units_per_box: number
+  bottles_per_box: number
+  /** What is inside the box: bottle, vial, syringe… or any word the clinic typed. Null = pieces that are just counted. */
+  container: string | null
+  /** Usual amount used for one patient (null = not set). Prefills the sale and estimates patients left. */
+  usual_qty: number | null
   sell_price: number
   cost_price: number
   min_stock_alert: number
@@ -83,12 +89,37 @@ export interface Product {
 
 export interface ProductWithStock extends Product {
   stock: number
+  /** Stock without expired boxes (what a sale can really use). */
+  usable: number
   sealed_boxes: number
   opened_boxes: number
   next_expiry: string | null
 }
 
-export type ProductInput = Omit<Product, 'id' | 'created_at' | 'active'> & { active?: number }
+export type ProductInput = Omit<Product, 'id' | 'created_at' | 'active'> & {
+  active?: number
+  /** Edit only: also set the new box size on full sealed boxes received with another size. */
+  resizeSealed?: boolean
+}
+
+export interface StockNotice {
+  id: number
+  at: string
+  type: 'box_opened' | 'bottle_opened' | 'box_finished' | 'low_stock' | 'out_of_stock'
+  product_id: number
+  product_name: string
+  unit: string
+  container: string | null
+  /** bottle_opened: bottle number `nth` of `of` in the box. */
+  nth: number | null
+  of: number | null
+  /** Sealed boxes left at that moment, and the amount left (in the box, or of the product for stock warnings). */
+  sealed: number
+  remaining: number
+  user_name: string | null
+  invoice_number: number | null
+  patient_name: string | null
+}
 
 export type BatchStatus = 'sealed' | 'opened' | 'finished' | 'discarded'
 

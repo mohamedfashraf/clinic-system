@@ -26,6 +26,7 @@ import { call, showError } from '../api'
 import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
+import { NoticeBell } from './NoticeBell'
 
 function useAutoLock(minutes: number, onLock: () => void): void {
   const last = useRef(Date.now())
@@ -180,6 +181,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             styles={{ input: { cursor: 'pointer' } }}
           />
           <Group gap="xs" wrap="nowrap">
+            <NoticeBell />
             <LangSwitch />
             <Tooltip label={t('common.darkMode')}>
               <ActionIcon variant="default" onClick={toggleColorScheme}>
