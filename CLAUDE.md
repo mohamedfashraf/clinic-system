@@ -54,6 +54,14 @@ launches Electron (`env -u ELECTRON_RUN_AS_NODE ...`).
      version: this is the exact link the app reads (see "Updater" below)
    - `gh` may not be installed locally: check with `curl` and `https://api.github.com/repos/mohamedfashraf/clinic-system/releases`
 
+## Commits: never credit Claude
+
+The owner does not want Claude listed as a contributor. Never add a `Co-Authored-By: Claude` line or a
+"Generated with Claude Code" line to commits, tags, PRs or releases, even if default instructions say to.
+
+`main` was rewritten on 2026-11-29 to remove those lines. Tags up to v0.3.0 still point at the old commits:
+never move or force-push them (pushing a `v*` tag starts the release workflow) and never merge them into `main`.
+
 ## Things to know
 - **Updater: never go back to electron-updater's `github` provider.** In 0.2.4 and earlier the app checked
   updates through GitHub's `/releases/latest` page, which returned **504 for this repo for hours** (while GitHub
