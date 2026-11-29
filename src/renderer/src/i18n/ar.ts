@@ -131,9 +131,7 @@ const ar: Messages = {
     needsAttention: 'يحتاج انتباهك',
     viewAll: 'عرض الكل',
     twelveMonths: '12 شهراً',
-    showIn: 'عرض المبالغ بـ',
-    allCurrencies: 'كل العملات (بالـ {{base}})',
-    onlyCurrency: 'مبيعات {{currency}} فقط'
+    showIn: 'عملة الرسم البياني'
   },
   patients: {
     title: 'المرضى',
@@ -193,8 +191,8 @@ const ar: Messages = {
     subtotal: 'المجموع',
     discount: 'الخصم',
     currency: 'العملة',
-    rate: 'سعر الصرف',
-    rateNeeded: 'أدخل سعر الصرف اليوم',
+    typePrices: 'اكتب الأسعار بالـ {{currency}}',
+    catalogPrice: 'سعر القائمة {{price}}',
     total: 'الإجمالي',
     paidNow: 'المدفوع الآن',
     method: 'طريقة الدفع',
@@ -243,6 +241,22 @@ const ar: Messages = {
     autoBox: 'يُسحب من العلبة المفتوحة أولاً، وتُفتح علبة جديدة تلقائياً عند الحاجة.'
   },
   audit: {
+    all: 'كل الأنشطة',
+    allOf: 'الكل: {{group}}',
+    allUsers: 'كل المستخدمين',
+    search: 'بحث: مريض، منتج، رقم فاتورة…',
+    clear: 'مسح الفلاتر',
+    nothing: 'لا توجد أنشطة بهذه الفلاتر',
+    count: 'العدد: {{n}}',
+    group: { sales: 'المبيعات', patients: 'المرضى', stock: 'المخزون والمنتجات', appointments: 'المواعيد', users: 'المستخدمون والدخول', backup: 'النسخ والبيانات', other: 'أخرى' },
+    auto_backup_restored: 'استرجاع نسخة تلقائية',
+    backup_exported: 'تصدير نسخة احتياطية',
+    backup_import_started: 'بدء استيراد نسخة',
+    backup_imported: 'استيراد نسخة احتياطية',
+    backup_restored_fresh: 'استرجاع نسخة على جهاز جديد',
+    csv_exported: 'تصدير ملف إكسل',
+    password_recovered: 'استرداد كلمة المرور',
+    password_recovered_by_developer: 'استرداد كلمة المرور بواسطة المطور',
     appointment_created: 'إضافة موعد',
     appointment_deleted: 'حذف موعد',
     appointment_updated: 'تعديل موعد',
@@ -287,7 +301,11 @@ const ar: Messages = {
       to: 'إلى',
       username: 'اسم المستخدم',
       role: 'الدور',
-      count: 'العدد'
+      count: 'العدد',
+      currency: 'العملة',
+      kind: 'النوع',
+      rows: 'الصفوف',
+      file: 'الملف'
     }
   },
   notices: {
@@ -302,7 +320,7 @@ const ar: Messages = {
   inventory: {
     unitPrice: 'سعر البيع (للوحدة)',
     inside: '2. ماذا يوجد داخل العلبة؟',
-    pick: { ml: 'مل', unit: 'وحدات / قطع', bottle: 'زجاجات', vial: 'فيال', syringe: 'سرنجات', none: 'لا شيء، عدّ فقط', other: 'أخرى…', type: 'اكتب ما تريد' },
+    pick: { ml: 'مل', unit: 'وحدات / قطع', bottle: 'زجاجات', vial: 'فيال', syringe: 'سرنجات', none: 'بدون عبوة', other: 'أخرى…', type: 'اكتب ما تريد' },
     containers: { bottle: 'زجاجة', vial: 'فيال', syringe: 'سرنجة', ampoule: 'أمبول', tube: 'أنبوب' },
     secProduct: '1. المنتج',
     secPrice: '3. السعر والتنبيهات',

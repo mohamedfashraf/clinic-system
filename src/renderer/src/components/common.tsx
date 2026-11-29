@@ -107,7 +107,7 @@ export function PatientPicker({
   useEffect(() => {
     if (value && !rows.some((r) => r.id === value)) {
       call<PatientListRow>('patients:get', value)
-        .then((p) => setRows((prev) => [{ ...p, balance: 0, last_visit: null }, ...prev]))
+        .then((p) => setRows((prev) => [{ ...p, balance: [], last_visit: null }, ...prev]))
         .catch(() => {})
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,4 +1,5 @@
 import type {
+  Amounts,
   Appointment,
   Invoice,
   InvoiceItem,
@@ -13,6 +14,7 @@ import type { DB } from '../db'
 import { assert } from '../errors'
 import { audit } from '../audit'
 import { nowLocal, round2, trimOrNull } from '../util'
+import { baseCurrency, CUR, toAmounts } from './money'
 
 const FIELDS = [
   'file_no',
@@ -28,22 +30,25 @@ const FIELDS = [
   'medical_notes'
 ] as const
 
-/** Balance = invoice totals minus payments, for non-void invoices. */
-export const BALANCE_SQL = `
-  COALESCE((SELECT SUM(i.total * i.rate) FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active'), 0)
-  - COALESCE((SELECT SUM(pm.amount * i.rate) FROM payments pm JOIN invoices i ON i.id = pm.invoice_id
-              WHERE i.patient_id = p.id AND i.status = 'active'), 0)`
+/** What is still owed on each active invoice (alias i). */
+const OWED = `(i.total - COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id), 0))`
+/** Does patient p owe money in any currency? */
+const OWES = `EXISTS (SELECT 1 FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active' AND ${OWED} > 0.001)`
 
-export function patientBalance(db: DB, patientId: number): number {
-  const r = db.prepare(`SELECT ${BALANCE_SQL} AS b FROM patients p WHERE p.id = ?`).get(patientId) as { b: number } | undefined
-  return round2(r?.b ?? 0)
+/** Balance = invoice totals minus payments, for non-void invoices, per currency. */
+export function patientBalance(db: DB, patientId: number): Amounts {
+  const base = baseCurrency(db)
+  const rows = db
+    .prepare(`SELECT ${CUR} AS c, SUM${OWED} AS s FROM invoices i WHERE i.patient_id = @id AND i.status = 'active' GROUP BY c`)
+    .all({ id: patientId, base }) as { c: string; s: number }[]
+  return toAmounts(rows, base)
 }
 
 export function searchPatients(
   db: DB,
   q: string,
   opts: { limit?: number; offset?: number; withBalance?: boolean; owingOnly?: boolean } = {}
-): { rows: PatientListRow[]; total: number; totalOwed: number } {
+): { rows: PatientListRow[]; total: number; totalOwed: Amounts } {
   const raw = (q ?? '').trim()
   const term = `%${raw}%`
   // Phone search ignores spaces, dashes, "+" and the country code: "010 1234-5678", "+20 10…" all match.
@@ -53,24 +58,33 @@ export function searchPatients(
   digits = digits.replace(/^0+/, '')
   const cleanPhone = (col: string): string => `replace(replace(replace(replace(${col}, ' ', ''), '-', ''), '+', ''), '(', '')`
   const phoneMatch = digits.length >= 3 ? ` OR ${cleanPhone('p.phone')} LIKE @d OR ${cleanPhone('p.alt_phone')} LIKE @d` : ''
-  const owing = opts.owingOnly ? ` AND (${BALANCE_SQL}) > 0.001` : ''
+  const owing = opts.owingOnly ? ` AND ${OWES}` : ''
   const where = `WHERE (p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.file_no = @f OR p.national_id LIKE @t${phoneMatch})${owing}`
   // The file number is shown as #0002: typing it that way finds file 2.
+  const base = baseCurrency(db)
   const params = { t: term, d: `%${digits}%`, f: raw.replace(/^#?0*/, '') || raw }
+  // Biggest debt first: in the main currency, then in the others.
+  const owedIn = (op: string): string =>
+    `COALESCE((SELECT SUM${OWED} FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active' AND ${CUR} ${op} @base), 0)`
   const total = (db.prepare(`SELECT count(*) AS c FROM patients p ${where}`).get(params) as { c: number }).c
   const rows = db
     .prepare(
-      `SELECT p.*, ${BALANCE_SQL} AS balance,
+      `SELECT p.*,
         (SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active') AS last_visit
        FROM patients p ${where}
-       ORDER BY ${opts.owingOnly ? 'balance DESC' : 'COALESCE((SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id), p.created_at) DESC'}
+       ORDER BY ${opts.owingOnly ? `${owedIn('=')} DESC, ${owedIn('<>')} DESC, p.id` : 'COALESCE((SELECT MAX(i.date) FROM invoices i WHERE i.patient_id = p.id), p.created_at) DESC'}
        LIMIT @limit OFFSET @offset`
     )
-    .all({ ...params, limit: opts.limit ?? 50, offset: opts.offset ?? 0 }) as PatientListRow[]
-  for (const r of rows) r.balance = round2(r.balance)
+    .all({ ...params, ...(opts.owingOnly ? { base } : {}), limit: opts.limit ?? 50, offset: opts.offset ?? 0 }) as PatientListRow[]
+  for (const r of rows) r.balance = patientBalance(db, r.id)
   const totalOwed = opts.owingOnly
-    ? round2((db.prepare(`SELECT COALESCE(SUM(${BALANCE_SQL}), 0) AS s FROM patients p ${where}`).get(params) as { s: number }).s)
-    : 0
+    ? toAmounts(
+        db
+          .prepare(`SELECT ${CUR} AS c, SUM${OWED} AS s FROM invoices i JOIN patients p ON p.id = i.patient_id ${where} AND i.status = 'active' GROUP BY c`)
+          .all({ ...params, base }) as { c: string; s: number }[],
+        base
+      )
+    : []
   return { rows, total, totalOwed }
 }
 
@@ -175,6 +189,7 @@ export function getPatientProfile(db: DB, id: number): PatientProfile {
   const appointments = db
     .prepare('SELECT * FROM appointments WHERE patient_id = ? ORDER BY start_at DESC')
     .all(id) as Appointment[]
-  const totalSpent = round2(invoices.filter((i) => i.status === 'active').reduce((s, i) => s + i.paid * (i.rate ?? 1), 0)) // in the main currency
+  const base = baseCurrency(db)
+  const totalSpent = toAmounts(invoices.filter((i) => i.status === 'active').map((i) => ({ c: i.currency ?? base, s: i.paid })), base)
   return { patient, balance: patientBalance(db, id), totalSpent, invoices, productsUsed, photos, appointments }
 }

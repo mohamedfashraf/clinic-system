@@ -1,3 +1,4 @@
+import { Amount } from './Amount'
 import { ListSkeleton, PageLoader } from './Loading'
 import { L } from './FieldLabel'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -235,10 +236,12 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
   }, [invoiceId])
 
   useEffect(() => {
-    setD(null)
+    // Closing: keep the content (and width) until the panel is gone.
+    if (!invoiceId) return
+    setD((prev) => (prev?.invoice.id === invoiceId ? prev : null))
     setPaying(false)
     load()
-  }, [load])
+  }, [load, invoiceId])
 
   const changed = (): void => {
     load()
@@ -344,7 +347,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
               <Group justify="space-between"><Text c="teal">{t('invoice.paid')}</Text><Text c="teal" className="num">{money(inv.paid, inv.currency)}</Text></Group>
               <Group justify="space-between"><Text c={inv.remaining > 0 ? 'red' : undefined}>{t('invoice.remaining')}</Text><Text className="num" c={inv.remaining > 0 ? 'red' : undefined}>{money(inv.remaining, inv.currency)}</Text></Group>
               <Divider my={4} />
-              <Group justify="space-between"><Text size="sm" c="dimmed">{t('patients.balance')}</Text><Text size="sm" className="num">{money(d.patientBalance)}</Text></Group>
+              <Group justify="space-between"><Text size="sm" c="dimmed">{t('patients.balance')}</Text><Text size="sm" className="num"><Amount a={d.patientBalance} /></Text></Group>
             </Stack>
           </Card>
 

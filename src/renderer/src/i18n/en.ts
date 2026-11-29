@@ -129,9 +129,7 @@ const en = {
     needsAttention: 'Needs attention',
     viewAll: 'View all',
     twelveMonths: '12 months',
-    showIn: 'Show amounts in',
-    allCurrencies: 'All currencies (in {{base}})',
-    onlyCurrency: '{{currency}} sales only'
+    showIn: 'Chart currency'
   },
   patients: {
     title: 'Patients',
@@ -191,8 +189,8 @@ const en = {
     subtotal: 'Subtotal',
     discount: 'Discount',
     currency: 'Currency',
-    rate: 'Exchange rate',
-    rateNeeded: 'Enter today\'s rate',
+    typePrices: 'Type the prices in {{currency}}',
+    catalogPrice: 'Catalog price {{price}}',
     total: 'Total',
     paidNow: 'Paid now',
     method: 'Payment method',
@@ -241,6 +239,22 @@ const en = {
     autoBox: 'Taken from the opened box first; a new box opens automatically when needed.'
   },
   audit: {
+    all: 'All activity',
+    allOf: 'All: {{group}}',
+    allUsers: 'All users',
+    search: 'Search: patient, product, invoice no.…',
+    clear: 'Clear filters',
+    nothing: 'No activity matches these filters',
+    count: '{{n}} entries',
+    group: { sales: 'Sales', patients: 'Patients', stock: 'Stock & products', appointments: 'Appointments', users: 'Users & login', backup: 'Backup & data', other: 'Other' },
+    auto_backup_restored: 'Automatic backup restored',
+    backup_exported: 'Backup exported',
+    backup_import_started: 'Backup import started',
+    backup_imported: 'Backup imported',
+    backup_restored_fresh: 'Backup restored on a new PC',
+    csv_exported: 'Excel file exported',
+    password_recovered: 'Password recovered',
+    password_recovered_by_developer: 'Password recovered by the developer',
     appointment_created: 'Appointment added',
     appointment_deleted: 'Appointment deleted',
     appointment_updated: 'Appointment changed',
@@ -285,7 +299,11 @@ const en = {
       to: 'To',
       username: 'Username',
       role: 'Role',
-      count: 'Count'
+      count: 'Count',
+      currency: 'Currency',
+      kind: 'Type',
+      rows: 'Rows',
+      file: 'File'
     }
   },
   notices: {
@@ -300,7 +318,7 @@ const en = {
   inventory: {
     unitPrice: 'Selling price (per unit)',
     inside: '2. What is inside the box?',
-    pick: { ml: 'ml', unit: 'Units / pieces', bottle: 'Bottles', vial: 'Vials', syringe: 'Syringes', none: 'Nothing, just count', other: 'Other…', type: 'Type your own' },
+    pick: { ml: 'ml', unit: 'Units / pieces', bottle: 'Bottles', vial: 'Vials', syringe: 'Syringes', none: 'No container', other: 'Other…', type: 'Type your own' },
     containers: { bottle: 'bottle', vial: 'vial', syringe: 'syringe', ampoule: 'ampoule', tube: 'tube' },
     secProduct: '1. Product',
     secPrice: '3. Price and alerts',

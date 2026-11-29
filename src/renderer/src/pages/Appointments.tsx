@@ -1,3 +1,4 @@
+import { useKept } from '../kept'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
@@ -37,7 +38,8 @@ export default function Appointments(): JSX.Element {
   const [view, setView] = useState<'day' | 'week'>('day')
   const [rows, setRows] = useState<Appointment[]>([])
   const [loaded, setLoaded] = useState(false)
-  const [form, setForm] = useState<FormState | null>(null)
+  const [openForm, setForm] = useState<FormState | null>(null)
+  const form = useKept(openForm)
   const tick = useLiveTick()
 
   const load = useCallback(() => {
@@ -61,7 +63,7 @@ export default function Appointments(): JSX.Element {
   }, [params])
 
   const save = async (): Promise<void> => {
-    if (!form?.patient_id) return
+    if (!openForm || !form?.patient_id) return
     try {
       await call('appointments:save', {
         id: form.id,
@@ -198,7 +200,7 @@ export default function Appointments(): JSX.Element {
         )}
       </Card>
 
-      <Modal opened={!!form} onClose={() => setForm(null)} title={form?.id ? t('appointments.edit') : t('appointments.add')}>
+      <Modal opened={!!openForm} onClose={() => setForm(null)} title={form?.id ? t('appointments.edit') : t('appointments.add')}>
         {form && (
           <form onSubmit={(e) => { e.preventDefault(); void save() }}>
             <Stack>

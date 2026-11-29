@@ -85,3 +85,6 @@ never move or force-push them (pushing a `v*` tag starts the release workflow) a
 - Planned (not built): multi-PC / remote access design is in `docs/NETWORK_PLAN.md`. Read it before working on networking.
 - UI style: black/charcoal (no blue), compact controls, every input has an ⓘ help tooltip (`src/renderer/src/i18n/help.ts`),
   Lucide icons only. All UI text in both `i18n/en.ts` and `i18n/ar.ts`.
+- **Currencies are never converted or added together** (owner's choice): no exchange rate anywhere. Totals are `Amounts` (one amount
+  per currency, `services/money.ts`, `<Amount>` in the UI). Never `SUM` invoices without grouping by currency; `invoices.rate` is history only.
+- Pop-ups/sliders opened from a nullable value must show `useKept(value)` (`renderer/src/kept.ts`), or they go blank while closing.

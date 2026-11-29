@@ -1,3 +1,4 @@
+import { useKept } from '../kept'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
@@ -14,18 +15,19 @@ import { useSession } from '../session'
 import { PageHeader, confirmAction } from '../components/common'
 import { Empty } from '../components/Empty'
 
-function ServiceModal({ service, onClose }: { service: Partial<Service> | null; onClose: () => void }): JSX.Element {
+function ServiceModal({ service: open, onClose }: { service: Partial<Service> | null; onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
+  const service = useKept(open)
   const [name, setName] = useState('')
   const [price, setPrice] = useState<number | string>(0)
   useEffect(() => {
-    if (service) {
-      setName(service.name ?? '')
-      setPrice(service.price ?? 0)
+    if (open) {
+      setName(open.name ?? '')
+      setPrice(open.price ?? 0)
     }
-  }, [service])
+  }, [open])
   return (
-    <Modal opened={!!service} onClose={onClose} title={service?.id ? t('inventory.editService') : t('inventory.addService')} size="sm">
+    <Modal opened={!!open} onClose={onClose} title={service?.id ? t('inventory.editService') : t('inventory.addService')} size="sm">
       <form
         onSubmit={async (e) => {
           e.preventDefault()

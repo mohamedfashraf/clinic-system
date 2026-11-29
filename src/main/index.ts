@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
-import type { AppStatus, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, Settings } from '@shared/types'
+import type { AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, Settings } from '@shared/types'
 import { handle, setAllowedOrigin } from './ipc'
 import { listNotices, markNoticesRead } from './services/notices'
 import { AppError, assert } from './errors'
@@ -319,11 +319,6 @@ function registerIpc(): void {
   // Invoices (visits / purchases) + receipts
   handle<CreateInvoiceInput>('invoices:create', 'user', async (p, u): Promise<CreateInvoiceResult> => {
     const r = invoices.createInvoice(getDb(), u, p)
-    // Remember the exchange rate used, to prefill it next time.
-    if (p.currency && p.rate && p.currency !== getSettings(getDb()).currency) {
-      const s = getSettings(getDb())
-      saveSettings(getDb(), { rates: { ...s.rates, [p.currency]: Number(p.rate) } })
-    }
     const rec = await receiptAfterSave(r.invoiceId, p.receiptLang, r.paymentId, p.emailDoctor)
     return { invoiceId: r.invoiceId, number: r.number, ...rec }
   })
@@ -451,9 +446,9 @@ function registerIpc(): void {
   handle<{ currency?: string } | undefined>('reports:dashboard', 'user', (p, u) => {
     const d = reports.dashboard(getDb(), u.role === 'admin' ? p?.currency : null)
     if (u.role !== 'admin') {
-      d.todayRevenue = 0
-      d.monthRevenue = 0
-      d.outstanding = 0
+      d.todayRevenue = []
+      d.monthRevenue = []
+      d.outstanding = []
       d.monthly = []
       d.daily = []
       d.lastMonthSamePeriod = 0
@@ -461,7 +456,7 @@ function registerIpc(): void {
     return d
   })
   handle<{ from: string; to: string; currency?: string }>('reports:get', 'admin', (p) => reports.report(getDb(), p.from, p.to, p.currency))
-  handle<{ limit?: number; offset?: number }>('audit:list', 'admin', (p) => listAudit(getDb(), p?.limit, p?.offset))
+  handle<AuditFilter | undefined>('audit:list', 'admin', (p) => listAudit(getDb(), p ?? {}))
 
   // CSV export (admin, password re-check)
   handle<{ kind: 'patients' | 'inventory' | 'invoices'; password: string }>('export:csv', 'admin', async (p, u) => {

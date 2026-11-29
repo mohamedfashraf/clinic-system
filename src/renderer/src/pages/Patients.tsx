@@ -7,9 +7,10 @@ import { Badge, Button, Card, Group, Pagination, Table, Text, TextInput, Segment
 import { Users as IconPeople, Plus as IconPlus, Search as IconSearch, MessageCircle as IconWhatsapp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
-import type { PatientListRow } from '@shared/types'
+import type { Amounts, PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
-import { money, fileNo } from '../format'
+import { amountsText, fileNo } from '../format'
+import { Amount } from '../components/Amount'
 import { PageHeader } from '../components/common'
 import { Empty } from '../components/Empty'
 import PatientForm from '../components/PatientForm'
@@ -25,14 +26,14 @@ export default function Patients(): JSX.Element {
   const [params] = useSearchParams()
   // "Owes money" view: only patients with a remaining balance, biggest first.
   const [owing, setOwing] = useState(params.get('owing') === '1')
-  const [data, setData] = useState<{ rows: PatientListRow[]; total: number; totalOwed?: number }>({ rows: [], total: 0 })
+  const [data, setData] = useState<{ rows: PatientListRow[]; total: number; totalOwed?: Amounts }>({ rows: [], total: 0 })
   const [loaded, setLoaded] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const tick = useLiveTick()
 
   useEffect(() => {
     const h = setTimeout(() => {
-      call<{ rows: PatientListRow[]; total: number; totalOwed: number }>('patients:search', { q, owingOnly: owing, limit: PAGE, offset: (page - 1) * PAGE })
+      call<{ rows: PatientListRow[]; total: number; totalOwed: Amounts }>('patients:search', { q, owingOnly: owing, limit: PAGE, offset: (page - 1) * PAGE })
         .then((r) => {
           setData(r)
           setLoaded(true)
@@ -63,7 +64,7 @@ export default function Patients(): JSX.Element {
         />
         {owing && loaded && (
           <Text fw={600} c="red.7">
-            {t('patients.totalOwed')}: <span className="num">{money(data.totalOwed ?? 0)}</span> · {data.total} {t('patients.title')}
+            {t('patients.totalOwed')}: <Amount a={data.totalOwed ?? []} /> · {data.total} {t('patients.title')}
           </Text>
         )}
       </Group>
@@ -96,9 +97,9 @@ export default function Patients(): JSX.Element {
                 <Table.Td className="ltr num">{p.phone}</Table.Td>
                 <Table.Td className="num">{p.last_visit ?? '—'}</Table.Td>
                 <Table.Td>
-                  {p.balance > 0 ? (
+                  {p.balance.length > 0 ? (
                     <Badge color="red" variant="light" className="num">
-                      {money(p.balance)}
+                      <Amount a={p.balance} />
                     </Badge>
                   ) : (
                     <Text size="sm" c="dimmed">—</Text>
@@ -115,7 +116,7 @@ export default function Patients(): JSX.Element {
                               phone: p.phone,
                               text: t('patients.balanceReminder', {
                                 name: p.full_name,
-                                amount: money(p.balance),
+                                amount: amountsText(p.balance),
                                 clinic: (i18n.language === 'ar' && settings?.clinicNameAr) || settings?.clinicName || ''
                               })
                             }).catch(showError)

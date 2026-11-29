@@ -1,3 +1,4 @@
+import { useKept } from '../kept'
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   ActionIcon,
@@ -320,26 +321,34 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
   )
 }
 
-export function ReceiveForm({ product, onClose, onSaved }: { product: ProductWithStock | null; onClose: () => void; onSaved: () => void }): JSX.Element {
+export function ReceiveForm({ product: open, onClose, onSaved }: { product: ProductWithStock | null; onClose: () => void; onSaved: () => void }): JSX.Element {
   const { t } = useTranslation()
+  const product = useKept(open)
   const [boxes, setBoxes] = useState<number | string>(1)
   const [lot, setLot] = useState('')
   const [expiry, setExpiry] = useState<string | null>(null)
   const [supplier, setSupplier] = useState('')
   const [cost, setCost] = useState<number | string>(0)
-  const [units, setUnits] = useState<number | string>(1)
+  // Same words as the product form: what one bottle (vial, …) holds, or the whole box when nothing is inside.
+  const [per, setPer] = useState<number | string>(1)
   useEffect(() => {
+    const product = open
     if (product) {
       setBoxes(1)
       setLot('')
       setExpiry(null)
       setSupplier('')
       setCost(product.cost_price)
-      setUnits(product.units_per_box)
+      setPer(r2(product.units_per_box / (product.container ? product.bottles_per_box : 1)))
     }
-  }, [product])
+  }, [open])
   const unit = product ? t(`inventory.units.${product.unit}`, product.unit) : ''
-  const total = r2((Number(boxes) || 0) * (Number(units) || 0))
+  const bottles = product?.container ? product.bottles_per_box : 1
+  const item = product?.container ? t(`inventory.containers.${product.container}`, product.container) : ''
+  // Untouched: exactly the product's own size (no rounding, e.g. 5 ml in 3 bottles).
+  const asUsual = !!product && Number(per) === r2(product.units_per_box / bottles)
+  const units = asUsual ? product.units_per_box : r2((Number(per) || 0) * bottles)
+  const total = r2((Number(boxes) || 0) * units)
   const save = async (): Promise<void> => {
     try {
       await call('products:receive', {
@@ -349,7 +358,7 @@ export function ReceiveForm({ product, onClose, onSaved }: { product: ProductWit
         expiryDate: expiry,
         supplier,
         costPerBox: Number(cost),
-        unitsPerBox: Number(units)
+        unitsPerBox: units
       })
       showOk(t('common.saved'))
       onSaved()
@@ -359,12 +368,12 @@ export function ReceiveForm({ product, onClose, onSaved }: { product: ProductWit
     }
   }
   return (
-    <Modal opened={!!product} onClose={onClose} title={`${t('inventory.receiveTitle')} — ${product?.name ?? ''}`}>
+    <Modal opened={!!open} onClose={onClose} title={`${t('inventory.receiveTitle')} — ${product?.name ?? ''}`}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <Stack>
           <SimpleGrid cols={2}>
             <NumberInput label={<L k="inventory.numBoxes" />} value={boxes} onChange={setBoxes} min={1} max={500} data-autofocus />
-            <NumberInput label={<L k="inventory.perBox" v={{ unit }} />} value={units} onChange={setUnits} min={0.01} decimalScale={2} />
+            <NumberInput label={item ? <L k="inventory.perBottle" v={{ item, unit }} /> : <L k="inventory.perBox" v={{ unit }} />} value={per} onChange={setPer} min={0.01} decimalScale={2} />
             <TextInput label={<L k="inventory.lot" />} value={lot} onChange={(e) => setLot(e.currentTarget.value)} classNames={{ input: 'ltr' }} />
             <DateInput label={<L k="inventory.expiry" />} value={parseYmd(expiry)} onChange={(d) => setExpiry(ymd(d as Date | null))} valueFormat="YYYY-MM-DD" clearable />
             <TextInput label={<L k="inventory.supplier" />} value={supplier} onChange={(e) => setSupplier(e.currentTarget.value)} />
@@ -372,7 +381,8 @@ export function ReceiveForm({ product, onClose, onSaved }: { product: ProductWit
           </SimpleGrid>
           <Flow
             items={[
-              { value: `${Number(boxes) || 0} × ${qty(Number(units) || 0)} ${unit}`, label: t('inventory.arriving') },
+              { value: qty(Number(boxes) || 0), label: t('inventory.boxes') },
+              { value: `${qty(item ? (Number(boxes) || 0) * bottles : Number(boxes) || 0)} × ${qty(Number(per) || 0)} ${unit}`, label: item || t('inventory.arriving') },
               { value: `${qty(total)} ${unit}`, label: t('inventory.inTotal') },
               ...(product?.usual_qty ? [{ value: patientsFor(total, product.usual_qty), label: t('inventory.patientsApprox') }] : [])
             ]}
@@ -396,7 +406,7 @@ function Stat({ value, label, badge }: { value: ReactNode; label: string; badge?
   )
 }
 
-export function ProductDrawer({ product, covered, onClose, onChanged, onReceive, onEdit }: {
+export function ProductDrawer({ product: open, covered, onClose, onChanged, onReceive, onEdit }: {
   product: ProductWithStock | null
   /** A pop-up is open in front: Escape and focus belong to it, not to this panel. */
   covered: boolean
@@ -405,8 +415,9 @@ export function ProductDrawer({ product, covered, onClose, onChanged, onReceive,
   onReceive: () => void
   onEdit: () => void
 }): JSX.Element {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { isAdmin } = useSession()
+  const product = useKept(open)
   const [batches, setBatches] = useState<Batch[]>([])
   const [moves, setMoves] = useState<StockMovement[]>([])
   const [showClosed, setShowClosed] = useState(false)
@@ -417,7 +428,7 @@ export function ProductDrawer({ product, covered, onClose, onChanged, onReceive,
     call<Batch[]>('products:batches', product.id).then(setBatches).catch(showError)
     call<StockMovement[]>('products:movements', product.id).then(setMoves).catch(showError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [product?.id, tick])
+  }, [product?.id, !!open, tick])
   useEffect(load, [load])
   useEffect(() => {
     setBatches([])
@@ -430,7 +441,7 @@ export function ProductDrawer({ product, covered, onClose, onChanged, onReceive,
     onChanged()
   }
 
-  const open = async (b: Batch): Promise<void> => {
+  const openBox = async (b: Batch): Promise<void> => {
     if (!(await confirmAction({ title: t('inventory.openBox'), message: t('inventory.openBoxConfirm') }))) return
     try {
       await call('products:openBox', b.id)
@@ -508,7 +519,7 @@ export function ProductDrawer({ product, covered, onClose, onChanged, onReceive,
   )
 
   return (
-    <Drawer opened onClose={onClose} size="lg" position={i18n.dir() === 'rtl' ? 'left' : 'right'} closeOnEscape={!inFront} trapFocus={!inFront}
+    <Drawer opened={!!open} onClose={onClose} size="lg" position="right" closeOnEscape={!inFront} trapFocus={!inFront}
       title={
         <div>
           <Text fw={700} size="lg" lh={1.2}>{product.name}</Text>
@@ -590,7 +601,7 @@ export function ProductDrawer({ product, covered, onClose, onChanged, onReceive,
                       </div>
                       {isAdmin && (
                         <Group gap={4} wrap="nowrap">
-                          <Button size="xs" variant="default" onClick={() => void open(b)}>{t('inventory.openBox')}</Button>
+                          <Button size="xs" variant="default" onClick={() => void openBox(b)}>{t('inventory.openBox')}</Button>
                           {menu(b, g.length > 1)}
                         </Group>
                       )}

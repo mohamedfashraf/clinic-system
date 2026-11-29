@@ -18,13 +18,15 @@ vi.mock('electron', () => ({
 
 import { generateRecoveryCode, normalizeRecoveryCode, randomKey, unwrapKey, wrapKey, encryptBuffer, decryptBuffer } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
-import { createPatient, searchPatients } from '../src/main/services/patients'
+import { createPatient, getPatientProfile, searchPatients } from '../src/main/services/patients'
 import { listNotices, markNoticesRead } from '../src/main/services/notices'
 import { createProduct, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoiceDetail, listInvoices, listReceipts, voidInvoice } from '../src/main/services/invoices'
 import { decryptBackupTo, exportBackup, readBackupHeader } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
-import { dashboard } from '../src/main/services/reports'
+import { listAudit } from '../src/main/audit'
+import { exportCsv } from '../src/main/services/misc'
+import { dashboard, report } from '../src/main/services/reports'
 import { patientBalance } from '../src/main/services/patients'
 import { defaultSettings } from '../src/main/services/settings'
 import type { SessionUser } from '../src/shared/types'
@@ -203,7 +205,7 @@ describe('inventory & invoices', () => {
     expect(listProducts(db)[0].stock).toBe(80)
     voidInvoice(db, user, r.invoiceId, 'mistake')
     expect(listProducts(db)[0].stock).toBe(100)
-    expect(getInvoiceDetail(db, r.invoiceId).patientBalance).toBe(0)
+    expect(getInvoiceDetail(db, r.invoiceId).patientBalance).toEqual([])
   })
 
   it('renders an Arabic receipt with products, lot, and payment summary', () => {
@@ -228,32 +230,81 @@ describe('inventory & invoices', () => {
 })
 
 describe('currencies', () => {
-  it('stores sales in their own currency and converts totals to the main currency', () => {
+  it('keeps every currency separate: no exchange rate, nothing added together', () => {
     const { db } = freshDb()
     const pid = createPatient(db, user, { full_name: 'Visitor', phone: '01011112233' } as never)
-    // 100 USD at 1 USD = 48 EGP, 60 USD paid now
-    const usd = createInvoice(db, user, {
-      patientId: pid, items: [{ kind: 'custom', description: 'Filler', qty: 1, unitPrice: 100 }], discount: 0,
-      payment: { amount: 60, method: 'cash' }, currency: 'USD', rate: 48, receiptLang: 'en', emailDoctor: false
-    })
-    // 1000 EGP sale, fully paid
-    createInvoice(db, user, {
-      patientId: pid, items: [{ kind: 'custom', description: 'Consult', qty: 1, unitPrice: 1000 }], discount: 0,
-      payment: { amount: 1000, method: 'cash' }, receiptLang: 'en', emailDoctor: false
-    })
+    const other = createPatient(db, user, { full_name: 'Local', phone: '01011112244' } as never)
+    const sale = (patientId: number, unitPrice: number, amount: number, currency?: string, kind: 'custom' | 'service' = 'custom') =>
+      createInvoice(db, user, {
+        patientId, items: [{ kind, description: 'Filler', qty: 1, unitPrice }], discount: 0,
+        payment: { amount, method: 'cash' }, currency, receiptLang: 'en', emailDoctor: false
+      })
+    const usd = sale(pid, 100, 60, 'USD')
+    sale(pid, 1000, 1000)
+    sale(other, 500, 200, 'EGP') // the main currency, written out
+    const E = (amount: number) => ({ currency: 'EGP', amount })
+    const U = (amount: number) => ({ currency: 'USD', amount })
     const inv = getInvoiceDetail(db, usd.invoiceId).invoice
-    expect([inv.currency, inv.rate, inv.total, inv.remaining]).toEqual(['USD', 48, 100, 40])
-    expect(patientBalance(db, pid)).toBe(40 * 48) // owed, in EGP
-    const all = dashboard(db)
-    expect(all.shownCurrency).toBe('EGP')
-    expect(all.todayRevenue).toBe(60 * 48 + 1000)
-    expect(all.outstanding).toBe(40 * 48)
-    expect(all.currencies.sort()).toEqual(['EGP', 'USD'])
-    const onlyUsd = dashboard(db, 'USD')
-    expect([onlyUsd.todayRevenue, onlyUsd.outstanding, onlyUsd.todayInvoices]).toEqual([60, 40, 1])
+    expect([inv.currency, inv.total, inv.remaining]).toEqual(['USD', 100, 40])
+    expect(patientBalance(db, pid)).toEqual([U(40)])
+    expect(patientBalance(db, other)).toEqual([E(300)])
+    const d = dashboard(db)
+    expect(d.todayRevenue).toEqual([E(1200), U(60)])
+    expect(d.outstanding).toEqual([E(300), U(40)])
+    expect(d.todayInvoices).toBe(3)
+    expect([d.shownCurrency, d.daily[d.daily.length - 1].revenue]).toEqual(['EGP', 1200])
+    expect(dashboard(db, 'USD').daily.slice(-1)[0].revenue).toBe(60)
+    const day = new Date().toLocaleDateString('sv')
+    const r = report(db, day, day)
+    expect(r.totals.revenue).toEqual([E(1200), U(60)])
+    expect(r.totals.invoiced).toEqual([E(1500), U(100)])
+    expect(r.topServices).toEqual([{ name: 'Filler', count: 3, total: [E(1500), U(100)] }])
+    expect(r.byMethod).toEqual([{ method: 'cash', total: [E(1200), U(60)] }])
+    expect(r.revenueByDay).toEqual([{ day, revenue: 1200 }])
+    const owing = searchPatients(db, '', { owingOnly: true })
+    expect(owing.rows.map((x) => [x.full_name, x.balance])).toEqual([['Local', [E(300)]], ['Visitor', [U(40)]]])
+    expect(owing.totalOwed).toEqual([E(300), U(40)])
+    expect(searchPatients(db, 'Visitor').rows[0].balance).toEqual([U(40)])
+    expect(getPatientProfile(db, pid).totalSpent).toEqual([E(1000), U(60)])
+    // Paying the rest in USD clears the balance, and an older sale with a stored rate is not converted either.
+    addPayment(db, user, usd.invoiceId, 40, 'cash')
+    expect(patientBalance(db, pid)).toEqual([])
+    db.prepare("UPDATE invoices SET rate = 48 WHERE currency = 'USD'").run()
+    expect(dashboard(db).todayRevenue).toEqual([E(1200), U(100)])
+    db.prepare("UPDATE invoices SET rate = 0 WHERE currency = 'USD'").run()
     const html = receiptHtml({ detail: getInvoiceDetail(db, usd.invoiceId), settings: defaultSettings(), lang: 'en', payment: null, issuedBy: 'Dr', fontsCss: '' })
     expect(html).toContain('100.00 USD')
-    expect(html).toContain('1 USD = 48.00 EGP')
+    expect(html).not.toContain('Exchange rate')
+    expect(html).not.toContain('EGP')
+    const csv = join(dir, 'p.csv')
+    exportCsv(db, 'patients', csv)
+    const [head, first] = readFileSync(csv, 'utf8').split(/\r?\n/)
+    expect(head).toContain('total_invoiced_EGP,total_paid_EGP,total_invoiced_USD,total_paid_USD')
+    expect(first.endsWith(',1000,1000,100,100')).toBe(true)
+    exportCsv(db, 'invoices', csv)
+    expect(readFileSync(csv, 'utf8')).toContain('USD')
+  })
+
+  it('filters the activity log', () => {
+    const { db } = freshDb()
+    const rana = createPatient(db, user, { full_name: 'Rana', phone: '01011112233' } as never)
+    createPatient(db, user, { full_name: '50%_Off', phone: '01011112244' } as never)
+    createInvoice(db, user, {
+      patientId: rana, items: [{ kind: 'custom', description: 'x', qty: 1, unitPrice: 10 }], discount: 0,
+      payment: { amount: 10, method: 'cash' }, receiptLang: 'en', emailDoctor: false
+    })
+    const acts = (f: object): string[] => listAudit(db, f).rows.map((r) => r.action)
+    expect(acts({ actions: ['invoice_created', 'payment_added'] })).toEqual(['invoice_created'])
+    expect(acts({ q: 'rana' })).toEqual(['invoice_created', 'patient_created'])
+    expect(listAudit(db, { q: 'rana' }).rows[0].subject).toBe('Rana')
+    expect(acts({ q: '0001' })).toEqual(['invoice_created'])
+    expect(acts({ q: '%_' })).toEqual(['patient_created'])
+    expect(acts({ q: 'sale', qActions: ['invoice_created'] })).toEqual(['invoice_created'])
+    expect(acts({ username: 'nobody' })).toEqual([])
+    expect(acts({ to: '2000-01-01' })).toEqual([])
+    const page = listAudit(db, { limit: 1, offset: 1 })
+    expect([page.rows.length, page.total, page.users]).toEqual([1, 3, [user.username]])
+    expect(page.actions.sort()).toEqual(['invoice_created', 'patient_created'])
   })
 })
 

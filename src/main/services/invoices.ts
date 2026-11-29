@@ -13,6 +13,7 @@ import type { DB } from '../db'
 import { AppError, assert } from '../errors'
 import { audit } from '../audit'
 import { nowLocal, num, round2, todayLocal, trimOrNull } from '../util'
+import { baseCurrency } from './money'
 import { consumeStock, getProduct, returnStock } from './inventory'
 import { getPatient, INVOICE_SELECT, patientBalance, withRemaining } from './patients'
 
@@ -38,10 +39,10 @@ export function createInvoice(
   const method = input.payment?.method ?? 'cash'
   assert(METHODS.includes(method), 'invalid_method')
 
-  // Sale currency: null = the clinic's main currency (rate 1).
-  const currency = input.currency && /^[A-Z]{3}$/.test(input.currency) ? input.currency : null
-  const rate = currency ? round2(num(input.rate)) : 1
-  if (currency) assert(rate > 0, 'invalid_rate')
+  // Sale currency: null = the clinic's main currency. Other currencies are kept as they are, never converted:
+  // rate is 0 (older sales stored the exchange rate of the day).
+  const currency = input.currency && /^[A-Z]{3}$/.test(input.currency) && input.currency !== baseCurrency(db) ? input.currency : null
+  const rate = currency ? 0 : 1
 
   return db.transaction(() => {
     const number = nextInvoiceNumber(db)
@@ -112,7 +113,7 @@ export function createInvoice(
           .run(invoiceId, input.patientId, amount, method, nowLocal(), user.id).lastInsertRowid
       )
     }
-    audit(db, user, 'invoice_created', 'invoice', invoiceId, { number, total, paid: amount })
+    audit(db, user, 'invoice_created', 'invoice', invoiceId, { number, total, paid: amount, currency })
     return { invoiceId, number, paymentId }
   })()
 }
@@ -136,7 +137,7 @@ export function addPayment(
       .prepare('INSERT INTO payments(invoice_id, patient_id, amount, method, at, user_id, note) VALUES (?,?,?,?,?,?,?)')
       .run(invoiceId, inv.patient_id, amount, method, nowLocal(), user.id, trimOrNull(note)).lastInsertRowid
   )
-  audit(db, user, 'payment_added', 'invoice', invoiceId, { amount, method })
+  audit(db, user, 'payment_added', 'invoice', invoiceId, { number: inv.number, amount, method, currency: inv.currency })
   return id
 }
 

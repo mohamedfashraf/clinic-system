@@ -29,6 +29,7 @@ import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCir
 import { useTranslation } from 'react-i18next'
 import { CURRENCIES } from '@shared/types'
 import type {
+  Amounts,
   CreateInvoiceResult,
   InvoiceItemInput,
   Lang,
@@ -41,18 +42,19 @@ import { call, showError, showOk } from '../api'
 import { currencyLabel, docNo, money, parseYmd, qty as fmtQty, ymd } from '../format'
 import { useSession } from '../session'
 import { PatientPicker } from '../components/common'
+import { Amount } from '../components/Amount'
 import { Empty } from '../components/Empty'
 import PatientForm from '../components/PatientForm'
 import { METHODS, ReceiptActions, ReceiptView } from '../components/InvoiceDrawer'
 
-interface Line extends InvoiceItemInput {
+interface Line extends Omit<InvoiceItemInput, 'unitPrice'> {
+  /** '' = not typed yet (sale in another currency). */
+  unitPrice: number | ''
   key: number
   unit?: string
   stock?: number
-  /** Catalog price in the main currency; converted when the sale is in another currency. */
+  /** Catalog price, in the main currency. In another currency the price is typed; nothing is converted. */
   basePrice?: number
-  /** The price was typed by hand, so changing the currency/rate leaves it alone. */
-  manual?: boolean
 }
 
 let keySeq = 1
@@ -138,7 +140,7 @@ export default function NewInvoice(): JSX.Element {
   // including for a patient just created from this screen.
   useEffect(() => {
     if (!patientId) return setPatient(undefined)
-    call<{ patient: PatientListRow; balance: number }>('patients:profile', patientId)
+    call<{ patient: PatientListRow; balance: Amounts }>('patients:profile', patientId)
       .then((p) => setPatient({ ...p.patient, balance: p.balance, last_visit: null }))
       .catch(() => {})
   }, [patientId])
@@ -159,33 +161,35 @@ export default function NewInvoice(): JSX.Element {
     if (!paidTouched) setPaid(total)
   }, [total, paidTouched])
 
-  // Sale currency: main currency by default; a foreign currency needs today's rate (1 unit = N main currency).
+  // Sale currency: the main one by default. In another currency every price is typed in it: no exchange rate.
   const base = settings?.currency ?? 'EGP'
   const [currency, setCurrency] = useState(base)
-  const [rate, setRate] = useState<number | string>(1)
   const foreign = currency !== base
-  const rateNum = foreign ? Number(rate) || 0 : 1
-  const conv = (p: number): number => (foreign && rateNum > 0 ? Math.round((p / rateNum) * 100) / 100 : p)
+  const startPrice = (p: number): number | '' => (foreign ? '' : p)
   const m = (n: number): string => money(n, currency)
-  useEffect(() => {
-    setLines((ls) => ls.map((l) => (l.basePrice != null && !l.manual ? { ...l, unitPrice: conv(l.basePrice) } : l)))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currency, rateNum])
+  /** Amounts typed in one currency mean nothing in another: they are cleared, never carried over. */
+  const changeCurrency = (c: string): void => {
+    if (c === currency) return
+    setCurrency(c)
+    setLines((ls) => ls.map((l) => ({ ...l, unitPrice: c === base && l.basePrice != null ? l.basePrice : '' })))
+    if (!discountPct) setDiscount(0)
+    setPaidTouched(false)
+  }
 
   const paidNum = Math.min(Number(paid) || 0, total)
   const remaining = Math.round((total - paidNum) * 100) / 100
 
   const addService = (s: Service): void =>
-    setLines((l) => [...l, { key: keySeq++, kind: 'service', serviceId: s.id, description: s.name, qty: 1, unitPrice: conv(s.price), basePrice: s.price }])
+    setLines((l) => [...l, { key: keySeq++, kind: 'service', serviceId: s.id, description: s.name, qty: 1, unitPrice: startPrice(s.price), basePrice: s.price }])
 
   const addProduct = (p: ProductWithStock): void =>
     setLines((l) => {
       const existing = l.find((x) => x.kind === 'product' && x.productId === p.id)
       if (existing) return l.map((x) => (x === existing ? { ...x, qty: Math.round((Number(x.qty) + (p.usual_qty ?? 1)) * 100) / 100 } : x))
-      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: p.usual_qty ?? 1, unitPrice: conv(p.sell_price), basePrice: p.sell_price, unit: p.unit, stock: p.stock }]
+      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: p.usual_qty ?? 1, unitPrice: startPrice(p.sell_price), basePrice: p.sell_price, unit: p.unit, stock: p.stock }]
     })
 
-  const addCustom = (): void => setLines((l) => [...l, { key: keySeq++, kind: 'custom', description: '', qty: 1, unitPrice: 0 }])
+  const addCustom = (): void => setLines((l) => [...l, { key: keySeq++, kind: 'custom', description: '', qty: 1, unitPrice: foreign ? '' : 0 }])
 
   const update = (key: number, patch: Partial<Line>): void => setLines((l) => l.map((x) => (x.key === key ? { ...x, ...patch } : x)))
   const remove = (key: number): void => setLines((l) => l.filter((x) => x.key !== key))
@@ -201,6 +205,7 @@ export default function NewInvoice(): JSX.Element {
     setResult(null)
     setPatientId(null)
     setPatient(undefined)
+    setCurrency(base)
     call<ProductWithStock[]>('products:list').then(setProducts).catch(showError)
   }
 
@@ -220,8 +225,7 @@ export default function NewInvoice(): JSX.Element {
         receiptLang: lang,
         emailDoctor,
         performedBy,
-        currency: foreign ? currency : undefined,
-        rate: foreign ? rateNum : undefined
+        currency: foreign ? currency : undefined
       })
       setResult(r)
       showOk(t('invoice.created', { number: docNo(r.number) }))
@@ -323,7 +327,7 @@ export default function NewInvoice(): JSX.Element {
           error={over ? ' ' : undefined}
         />
         <NumberInput w={100} aria-label={t('common.qty')} placeholder={t('common.qty')} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
-        <NumberInput w={130} aria-label={t('invoice.unitPrice')} placeholder={t('invoice.unitPrice')} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: Number(v) || 0, manual: true })} min={0} decimalScale={2} thousandSeparator="," />
+        <NumberInput w={130} aria-label={t('invoice.unitPrice')} placeholder={t('invoice.unitPrice')} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: v === '' ? '' : Number(v) || 0 })} error={l.unitPrice === '' || undefined} min={0} decimalScale={2} thousandSeparator="," />
         <Text w={120} pt={8} ta="end" className="num" fw={500}>
           {m((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}
         </Text>
@@ -332,16 +336,19 @@ export default function NewInvoice(): JSX.Element {
         </ActionIcon>
       </Group>
       {/* Stock on a small line under the row, so the boxes stay aligned and the name is not cut off. */}
-      {l.kind === 'product' && (
+      {(l.kind === 'product' || (foreign && l.basePrice != null)) && (
         <Text size="xs" c={over ? 'orange.8' : 'dimmed'} px={4}>
-          {t('invoice.inStock', { qty: fmtQty(l.stock ?? 0), unit: l.unit ?? '' })}
+          {[
+            l.kind === 'product' && t('invoice.inStock', { qty: fmtQty(l.stock ?? 0), unit: l.unit ?? '' }),
+            foreign && l.basePrice != null && t('invoice.catalogPrice', { price: money(l.basePrice) })
+          ].filter(Boolean).join(' · ')}
         </Text>
       )}
       </Stack>
     )
   }
 
-  const canSubmit = !!patientId && lines.length > 0 && lines.every((l) => l.description && Number(l.qty) > 0) && (!foreign || rateNum > 0)
+  const canSubmit = !!patientId && lines.length > 0 && lines.every((l) => l.description && Number(l.qty) > 0 && l.unitPrice !== '')
 
   return (
     <form
@@ -374,9 +381,9 @@ export default function NewInvoice(): JSX.Element {
                   {t('patients.add')}
                 </Button>
               </Group>
-              {patient && patient.balance > 0 && (
+              {patient && patient.balance.length > 0 && (
                 <Alert mt="sm" color="orange" variant="light" icon={<IconInfoCircle size={18} />}>
-                  {t('patients.balance')}: {money(patient.balance)}
+                  {t('patients.balance')}: <Amount a={patient.balance} />
                 </Alert>
               )}
               {patient?.allergies && (
@@ -483,29 +490,10 @@ export default function NewInvoice(): JSX.Element {
                   data={[...CURRENCIES]}
                   value={currency}
                   allowDeselect={false}
-                  onChange={(v) => {
-                    const c = v ?? base
-                    setCurrency(c)
-                    setRate(c === base ? 1 : (settings?.rates?.[c] ?? ''))
-                  }}
+                  onChange={(v) => changeCurrency(v ?? base)}
                   comboboxProps={{ transitionProps: { duration: 0 } }}
                 />
               </Group>
-              {foreign && (
-                <NumberInput
-                  label={<L k="invoice.rate" />}
-                  value={rate}
-                  onChange={setRate}
-                  min={0}
-                  decimalScale={4}
-                  hideControls
-                  error={rateNum > 0 ? undefined : t('invoice.rateNeeded')}
-                  leftSection={<Text size="xs" c="dimmed" className="ltr">1 {currency} =</Text>}
-                  leftSectionWidth={70}
-                  rightSection={<Text size="xs" c="dimmed">{base}</Text>}
-                  rightSectionWidth={44}
-                />
-              )}
               <Group justify="space-between">
                 <Text>{t('invoice.subtotal')}</Text>
                 <Text className="num">{m(subtotal)}</Text>
@@ -594,6 +582,7 @@ export default function NewInvoice(): JSX.Element {
               <Button type="submit" mt="auto" leftSection={<IconCheck size={20} />} loading={busy} disabled={!canSubmit}>
                 {t('invoice.submit')}
               </Button>
+              {patientId && lines.some((l) => l.unitPrice === '') && <Text size="xs" c="dimmed" ta="center">{t('invoice.typePrices', { currency: currencyLabel(currency) })}</Text>}
               {!patientId && <Text size="xs" c="dimmed" ta="center">{t('invoice.choosePatient')}</Text>}
               {patientId && lines.length === 0 && <Text size="xs" c="dimmed" ta="center">{t('invoice.noItems')}</Text>}
             </Stack>

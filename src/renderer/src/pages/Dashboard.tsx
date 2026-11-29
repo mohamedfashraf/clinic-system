@@ -38,6 +38,7 @@ import {
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
+import { Amount } from '../components/Amount'
 import { DocNo } from '../components/DocNo'
 import type { DashboardData } from '@shared/types'
 import { call, showError } from '../api'
@@ -59,7 +60,7 @@ function Stat({ label, value, icon, extra, onClick }: { label: string; value: Re
           <Text size="sm" c="dimmed">
             {label}
           </Text>
-          <Text fw={700} size="xl" className="num">
+          <Text fw={700} size="xl" className="num" component="div">
             {value}
           </Text>
           {extra}
@@ -108,8 +109,8 @@ export default function Dashboard(): JSX.Element {
   const { isAdmin, user, settings } = useSession()
   const tick = useLiveTick()
   const [d, setD] = useState<DashboardData | null>(null)
-  // 'ALL' = every sale converted to the main currency; or one currency only
-  const [cur, setCur] = useState('ALL')
+  // Currency of the chart (empty = the main one). The totals always show every currency.
+  const [cur, setCur] = useState('')
   const [chart, setChart] = useState<'month' | 'year'>('month')
   const [newPatient, setNewPatient] = useState(false)
   const [invoiceId, setInvoiceId] = useState<number | null>(null)
@@ -127,7 +128,8 @@ export default function Dashboard(): JSX.Element {
   const dateLabel = new Date().toLocaleDateString(rtl ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   // This month vs the same days of last month
-  const delta = d.lastMonthSamePeriod > 0 ? Math.round(((d.monthRevenue - d.lastMonthSamePeriod) / d.lastMonthSamePeriod) * 100) : null
+  const shownMonth = d.monthRevenue.find((a) => a.currency === d.shownCurrency)?.amount ?? 0
+  const delta = d.lastMonthSamePeriod > 0 ? Math.round(((shownMonth - d.lastMonthSamePeriod) / d.lastMonthSamePeriod) * 100) : null
   const deltaBadge =
     delta === null ? (
       <Text size="xs" c="dimmed">
@@ -304,18 +306,12 @@ export default function Dashboard(): JSX.Element {
         </Group>
       </Group>
 
-      {isAdmin && (
-        <Group justify="flex-end" mb={-6}>
-          <CurrencyPicker currencies={d.currencies} value={cur} onChange={setCur} />
-        </Group>
-      )}
-
       {/* Stats: one style for all */}
       <SimpleGrid cols={{ base: 2, md: isAdmin ? 4 : 2 }} spacing="sm">
         {isAdmin && (
           <Stat
             label={t('dashboard.todayRevenue')}
-            value={money(d.todayRevenue, d.shownCurrency)}
+            value={<Amount a={d.todayRevenue} stacked />}
             icon={<Banknote size={20} />}
             extra={
               <Text size="xs" c="dimmed">
@@ -324,11 +320,11 @@ export default function Dashboard(): JSX.Element {
             }
           />
         )}
-        {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={money(d.monthRevenue, d.shownCurrency)} icon={<Receipt size={20} />} extra={deltaBadge} />}
+        {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={<Amount a={d.monthRevenue} stacked />} icon={<Receipt size={20} />} extra={deltaBadge} />}
         {isAdmin && (
           <Stat
             label={t('dashboard.outstanding')}
-            value={money(d.outstanding, d.shownCurrency)}
+            value={<Amount a={d.outstanding} stacked />}
             icon={<Clock size={20} />}
             onClick={() => nav('/patients?owing=1')}
             extra={
@@ -361,6 +357,8 @@ export default function Dashboard(): JSX.Element {
                 title={t('reports.revenue')}
                 icon={<Banknote size={18} />}
                 action={
+                  <Group gap="xs" wrap="nowrap">
+                  <CurrencyPicker currencies={d.currencies} value={d.shownCurrency} onChange={setCur} />
                   <SegmentedControl
                     size="xs"
                     value={chart}
@@ -370,6 +368,7 @@ export default function Dashboard(): JSX.Element {
                       { value: 'year', label: t('dashboard.twelveMonths') }
                     ]}
                   />
+                  </Group>
                 }
               >
                 <div style={{ flex: 1, minHeight: 180, position: 'relative', direction: 'ltr' }}>

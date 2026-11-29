@@ -1,5 +1,5 @@
 import type { DB } from './db'
-import type { AuditEntry, SessionUser } from '@shared/types'
+import type { AuditEntry, AuditFilter, AuditPage, SessionUser } from '@shared/types'
 import { nowLocal } from './util'
 
 export function audit(
@@ -23,6 +23,60 @@ export function audit(
   )
 }
 
-export function listAudit(db: DB, limit = 200, offset = 0): AuditEntry[] {
-  return db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?').all(limit, offset) as AuditEntry[]
+/** The patient or product an entry is about. */
+const SUBJECT = `CASE a.entity
+  WHEN 'patient' THEN (SELECT full_name FROM patients WHERE id = a.entity_id)
+  WHEN 'invoice' THEN (SELECT p.full_name FROM invoices i JOIN patients p ON p.id = i.patient_id WHERE i.id = a.entity_id)
+  WHEN 'appointment' THEN (SELECT p.full_name FROM appointments x JOIN patients p ON p.id = x.patient_id WHERE x.id = a.entity_id)
+  WHEN 'product' THEN (SELECT name FROM products WHERE id = a.entity_id)
+  WHEN 'batch' THEN (SELECT pr.name FROM batches b JOIN products pr ON pr.id = b.product_id WHERE b.id = a.entity_id)
+  WHEN 'service' THEN (SELECT name FROM services WHERE id = a.entity_id)
+  WHEN 'user' THEN (SELECT display_name FROM users WHERE id = a.entity_id)
+END`
+
+/** One page of the activity log, filtered; plus the users and activities it contains (for the filters). */
+export function listAudit(db: DB, f: AuditFilter): AuditPage {
+  const where: string[] = []
+  const p: Record<string, unknown> = {}
+  if (f.actions?.length) {
+    where.push(`a.action IN (${f.actions.map((_, i) => `@a${i}`).join(',')})`)
+    f.actions.forEach((x, i) => (p[`a${i}`] = String(x)))
+  }
+  if (f.username) {
+    where.push('a.username = @username')
+    p.username = f.username
+  }
+  if (f.from) {
+    where.push('substr(a.at, 1, 10) >= @from')
+    p.from = f.from
+  }
+  if (f.to) {
+    where.push('substr(a.at, 1, 10) <= @to')
+    p.to = f.to
+  }
+  const q = f.q?.trim()
+  if (q) {
+    p.q = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`
+    const any = [`${SUBJECT} LIKE @q ESCAPE '\\'`, "a.details LIKE @q ESCAPE '\\'", "a.username LIKE @q ESCAPE '\\'"]
+    // An invoice number as shown on screen: 0003, #3 or 3.
+    if (/^#?\d+$/.test(q)) {
+      any.push("(json_valid(a.details) AND json_extract(a.details, '$.number') = @no)")
+      p.no = Number(q.replace('#', ''))
+    }
+    // What the activity is called on screen ("Sale saved"), in the user's language.
+    if (f.qActions?.length) {
+      any.push(`a.action IN (${f.qActions.map((_, i) => `@q${i}`).join(',')})`)
+      f.qActions.forEach((x, i) => (p[`q${i}`] = String(x)))
+    }
+    where.push(`(${any.join(' OR ')})`)
+  }
+  const w = where.length ? 'WHERE ' + where.join(' AND ') : ''
+  return {
+    rows: db
+      .prepare(`SELECT a.*, ${SUBJECT} AS subject FROM audit_log a ${w} ORDER BY a.id DESC LIMIT @limit OFFSET @offset`)
+      .all({ ...p, limit: f.limit ?? 50, offset: f.offset ?? 0 }) as AuditEntry[],
+    total: (db.prepare(`SELECT count(*) AS c FROM audit_log a ${w}`).get(p) as { c: number }).c,
+    users: (db.prepare('SELECT DISTINCT username AS u FROM audit_log WHERE username IS NOT NULL ORDER BY u').all() as { u: string }[]).map((r) => r.u),
+    actions: (db.prepare('SELECT DISTINCT action AS a FROM audit_log').all() as { a: string }[]).map((r) => r.a)
+  }
 }

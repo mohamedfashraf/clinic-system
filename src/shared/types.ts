@@ -2,6 +2,9 @@
 
 export type Role = 'admin' | 'staff'
 
+/** Money per currency, main currency first. Different currencies are never added together or converted. */
+export type Amounts = { currency: string; amount: number }[]
+
 /** Currencies a sale can be made in. The clinic's main currency is Settings.currency (usually EGP). */
 export const CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'SAR', 'AED', 'KWD', 'QAR', 'JOD'] as const
 export type Lang = 'ar' | 'en'
@@ -59,7 +62,7 @@ export interface Patient {
 }
 
 export interface PatientListRow extends Patient {
-  balance: number
+  balance: Amounts
   last_visit: string | null
 }
 
@@ -197,9 +200,8 @@ export interface CreateInvoiceInput {
   doctorNotes?: string
   nextFollowup?: string | null
   notes?: string
-  /** Sale currency (default: the clinic's main currency) and how much 1 unit is worth in the main currency. */
+  /** Sale currency (default: the clinic's main currency). The prices above are in it; nothing is converted. */
   currency?: string
-  rate?: number
   /** Who did the procedure/sale (shown on the receipt). Defaults to the logged-in user. */
   performedBy?: string
   receiptLang: Lang
@@ -224,7 +226,7 @@ export interface Invoice {
   performed_by: string | null
   /** null = the clinic's main currency (older sales). */
   currency: string | null
-  /** Value of 1 unit of `currency` in the main currency (1 for the main currency). */
+  /** Old sales only: the exchange rate of the day. 1 = main currency, 0 = another currency without a rate. */
   rate: number
   status: 'active' | 'void'
   created_by: number | null
@@ -290,7 +292,7 @@ export interface InvoiceDetail {
   items: InvoiceItem[]
   payments: Payment[]
   receipts: Receipt[]
-  patientBalance: number
+  patientBalance: Amounts
 }
 
 export interface CreateInvoiceResult {
@@ -326,8 +328,8 @@ export interface Photo {
 
 export interface PatientProfile {
   patient: Patient
-  balance: number
-  totalSpent: number
+  balance: Amounts
+  totalSpent: Amounts
   invoices: Invoice[]
   productsUsed: (InvoiceItem & { date: string; invoice_number: number })[]
   photos: Photo[]
@@ -335,10 +337,10 @@ export interface PatientProfile {
 }
 
 export interface DashboardData {
-  todayRevenue: number
+  todayRevenue: Amounts
   todayInvoices: number
-  monthRevenue: number
-  outstanding: number
+  monthRevenue: Amounts
+  outstanding: Amounts
   patientsCount: number
   newPatientsMonth: number
   todayAppointments: Appointment[]
@@ -353,19 +355,19 @@ export interface DashboardData {
   daily: { day: string; revenue: number }[]
   /** Last 6 sales/visits (amounts in each sale's own currency). */
   recentSales: { invoice_id: number; number: number; date: string; patient_id: number; patient_name: string; total: number; paid: number; currency: string | null; receipt_id: number | null }[]
-  /** Currencies that have sales (for the currency dropdown) and the currency the numbers above are in. */
+  /** Currencies that have sales, and the one the charts (monthly, daily, lastMonthSamePeriod) are in. */
   currencies: string[]
   shownCurrency: string
 }
 
 export interface ReportData {
   revenueByDay: { day: string; revenue: number }[]
-  byMethod: { method: string; total: number }[]
-  topServices: { name: string; count: number; total: number }[]
-  productUsage: { name: string; unit: string; qty: number; total: number }[]
+  byMethod: { method: string; total: Amounts }[]
+  topServices: { name: string; count: number; total: Amounts }[]
+  productUsage: { name: string; unit: string; qty: number; total: Amounts }[]
   referral: { source: string; count: number }[]
   waste: { name: string; unit: string; qty: number }[]
-  totals: { revenue: number; invoiced: number; discounts: number; invoices: number; stockCost: number }
+  totals: { revenue: Amounts; invoiced: Amounts; discounts: Amounts; invoices: number; stockCost: number }
   currencies: string[]
   shownCurrency: string
 }
@@ -379,6 +381,27 @@ export interface AuditEntry {
   entity_id: number | null
   details: string | null
   at: string
+  /** Name of the patient, product, service or user it is about. */
+  subject: string | null
+}
+
+export interface AuditFilter {
+  q?: string
+  /** Activities whose on-screen name matches q. */
+  qActions?: string[]
+  actions?: string[]
+  username?: string
+  from?: string
+  to?: string
+  limit?: number
+  offset?: number
+}
+
+export interface AuditPage {
+  rows: AuditEntry[]
+  total: number
+  users: string[]
+  actions: string[]
 }
 
 export interface EmailSettings {

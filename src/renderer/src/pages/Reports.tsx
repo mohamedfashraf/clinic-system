@@ -6,9 +6,10 @@ import { Card, Center, Group, Progress, SegmentedControl, Stack, Text } from '@m
 import { DatePickerInput } from '@mantine/dates'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
-import type { ReportData } from '@shared/types'
+import type { Amounts, ReportData } from '@shared/types'
 import { call, showError } from '../api'
-import { addDays, money, parseYmd, qty, today, ymd } from '../format'
+import { addDays, amountsText, money, parseYmd, qty, today, ymd } from '../format'
+import { Amount } from '../components/Amount'
 import { PageHeader } from '../components/common'
 
 function presets(): Record<string, [string, string]> {
@@ -23,10 +24,13 @@ function presets(): Record<string, [string, string]> {
   }
 }
 
-function Box({ title, children, className }: { title: string; children: ReactNode; className?: string }): JSX.Element {
+function Box({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }): JSX.Element {
   return (
     <Card withBorder className={className}>
-      <Text fw={600} mb="xs">{title}</Text>
+      <Group justify="space-between" mb="xs">
+        <Text fw={600}>{title}</Text>
+        {action}
+      </Group>
       {children}
     </Card>
   )
@@ -76,7 +80,7 @@ export default function Reports(): JSX.Element {
   const [preset, setPreset] = useState('month')
   const [range, setRange] = useState<[string, string]>(presets().month)
   const [d, setD] = useState<ReportData | null>(null)
-  const [cur, setCur] = useState('ALL')
+  const [cur, setCur] = useState('')
   const tick = useLiveTick()
 
   useEffect(() => {
@@ -84,12 +88,13 @@ export default function Reports(): JSX.Element {
   }, [range, tick, cur])
 
   const empty = <Text size="sm" c="dimmed" ta="center" py="xl">{t('common.none')}</Text>
+  // Bars compare amounts of one currency only.
+  const inShown = (a: Amounts): number => a.find((x) => x.currency === d?.shownCurrency)?.amount ?? 0
   const unit = (u: string): string => t(`inventory.units.${u}`, u)
 
   return (
     <Stack gap="sm" className="fill">
       <PageHeader title={t('reports.title')}>
-        {d && <CurrencyPicker currencies={d.currencies} value={cur} onChange={setCur} />}
         <SegmentedControl
           value={preset}
           onChange={(v) => {
@@ -121,21 +126,21 @@ export default function Reports(): JSX.Element {
       {d && (
         <>
           <div className="stats">
-            {[
-              [t('reports.revenue'), money(d.totals.revenue, d.shownCurrency)],
-              [t('reports.invoiced'), money(d.totals.invoiced, d.shownCurrency)],
-              [t('reports.discounts'), money(d.totals.discounts, d.shownCurrency)],
+            {([
+              [t('reports.revenue'), <Amount a={d.totals.revenue} stacked />],
+              [t('reports.invoiced'), <Amount a={d.totals.invoiced} stacked />],
+              [t('reports.discounts'), <Amount a={d.totals.discounts} stacked />],
               [t('reports.invoices'), String(d.totals.invoices)],
               [t('reports.stockCost'), money(d.totals.stockCost)]
-            ].map(([k, v]) => (
+            ] as [string, ReactNode][]).map(([k, v]) => (
               <Card withBorder key={k}>
                 <Text size="sm" c="dimmed">{k}</Text>
-                <Text fw={700} size="lg" className="num">{v}</Text>
+                <Text fw={700} size="lg" className="num" component="div">{v}</Text>
               </Card>
             ))}
           </div>
 
-          <Box title={t('reports.byDay')}>
+          <Box title={t('reports.byDay')} action={<CurrencyPicker currencies={d.currencies} value={d.shownCurrency} onChange={setCur} />}>
             {d.revenueByDay.length === 0 ? empty : (
               <div style={{ width: '100%', height: 190, direction: 'ltr' }}>
                 <ResponsiveContainer>
@@ -153,13 +158,13 @@ export default function Reports(): JSX.Element {
 
           <div className="insights fill">
             <Box title={t('reports.topServices')} className="half">
-              <BarList rows={d.topServices.map((s) => ({ key: s.name, name: s.name, n: s.total, note: `${qty(s.count)}×`, value: money(s.total, d.shownCurrency) }))} />
+              <BarList rows={d.topServices.map((s) => ({ key: s.name, name: s.name, n: inShown(s.total), note: `${qty(s.count)}×`, value: amountsText(s.total) }))} />
             </Box>
             <Box title={t('reports.productUsage')} className="half">
-              <BarList rows={d.productUsage.map((s) => ({ key: s.name, name: s.name, n: s.total, note: `${qty(s.qty)} ${unit(s.unit)}`, value: money(s.total, d.shownCurrency) }))} />
+              <BarList rows={d.productUsage.map((s) => ({ key: s.name, name: s.name, n: inShown(s.total), note: `${qty(s.qty)} ${unit(s.unit)}`, value: amountsText(s.total) }))} />
             </Box>
             <Box title={t('reports.byMethod')}>
-              <BarList rows={d.byMethod.map((m) => ({ key: m.method, name: t(`invoice.methods.${m.method}`, m.method), n: m.total, value: money(m.total, d.shownCurrency) }))} />
+              <BarList rows={d.byMethod.map((m) => ({ key: m.method, name: t(`invoice.methods.${m.method}`, m.method), n: inShown(m.total), value: amountsText(m.total) }))} />
             </Box>
             <Box title={t('reports.referral')}>
               <BarList rows={d.referral.map((r) => ({ key: r.source, name: r.source === '-' ? t('reports.noSource') : t(`patients.referral.${r.source}`, r.source), n: r.count, value: String(r.count) }))} />

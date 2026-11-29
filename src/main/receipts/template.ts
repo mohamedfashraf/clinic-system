@@ -109,11 +109,12 @@ export function receiptHtml(d: ReceiptData): string {
   const t = L[d.lang]
   const { invoice, patient, items, payments } = d.detail
   const s = d.settings
-  // Amounts in the sale's own currency; the patient's overall balance is in the clinic's main currency.
+  // Amounts in the sale's own currency; the patient's overall balance is per currency (never converted).
   const cur = invoice.currency || s.currency
   const m = (n: number): string => money(n, cur, d.lang)
-  const mBase = (n: number): string => money(n, s.currency, d.lang)
   const foreign = cur !== s.currency
+  // The patient also owes something on other invoices: show the whole balance.
+  const otherDebt = d.detail.patientBalance.some((a) => a.currency !== cur || a.amount !== invoice.remaining)
   const dir = d.lang === 'ar' ? 'rtl' : 'ltr'
   const clinicName = d.lang === 'ar' && s.clinicNameAr ? s.clinicNameAr : s.clinicName
   const isLater = !!d.payment && payments.length > 0 && payments[0].id !== d.payment.id
@@ -152,7 +153,7 @@ export function receiptHtml(d: ReceiptData): string {
     invoice.area_treated ? `<div><b>${t.area}:</b> ${esc(invoice.area_treated)}</div>` : '',
     invoice.next_followup ? `<div><b>${t.followup}:</b> ${esc(invoice.next_followup)}</div>` : '',
     invoice.notes ? `<div><b>${t.notes}:</b> ${esc(invoice.notes)}</div>` : '',
-    foreign ? `<div><b>${t.rate}:</b> <bdi>1 ${esc(cur)} = ${invoice.rate.toFixed(2)} ${esc(s.currency)}</bdi></div>` : ''
+    foreign && invoice.rate > 0 ? `<div><b>${t.rate}:</b> <bdi>1 ${esc(cur)} = ${invoice.rate.toFixed(2)} ${esc(s.currency)}</bdi></div>` : ''
   ].join('')
 
   const history =
@@ -254,7 +255,7 @@ ${table(t.products, products, true)}
     ${sumRow(`${t.paidNow}${d.payment ? ` (${t.methods[d.payment.method] ?? esc(d.payment.method)})` : ''}`, d.payment ? m(paidNow) : t.noPayment, 'paid')}
     ${invoice.paid !== paidNow ? sumRow(t.totalPaid, m(invoice.paid)) : ''}
     ${sumRow(t.remaining, m(invoice.remaining), invoice.remaining > 0 ? 'due' : '')}
-    ${foreign || d.detail.patientBalance !== invoice.remaining ? sumRow(t.balance, mBase(d.detail.patientBalance), 'muted') : ''}
+    ${otherDebt ? sumRow(t.balance, d.detail.patientBalance.map((a) => money(a.amount, a.currency, d.lang)).join(' + '), 'muted') : ''}
   </table>
 </div>
 ${history}

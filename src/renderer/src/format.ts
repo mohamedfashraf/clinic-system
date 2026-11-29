@@ -1,3 +1,4 @@
+import type { Amounts } from '@shared/types'
 import i18n from './i18n'
 
 const AR_CURRENCY: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', JOD: 'د.أ', USD: '$', EUR: '€' }
@@ -22,6 +23,11 @@ export function currencyLabel(code: string): string {
 
 export function mainCurrency(): string {
   return currency
+}
+
+/** Amounts as plain text: "9,500.00 EGP + 110.00 USD". */
+export function amountsText(a: Amounts): string {
+  return a.length ? a.map((x) => money(x.amount, x.currency)).join(' + ') : money(0)
 }
 
 export function qty(n: number): string {

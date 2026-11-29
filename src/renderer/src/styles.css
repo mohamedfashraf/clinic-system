@@ -560,3 +560,32 @@ form.fill,
 .mantine-Drawer-body {
   padding-inline-end: calc(var(--mb-padding, var(--mantine-spacing-md)) - 8px);
 }
+
+/* Amounts in several currencies: one per line in a total card. */
+.amount-line {
+  display: block;
+}
+.amount-line + .amount-line {
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+}
+
+/* Activity log filters. */
+.filters {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1.1fr) auto;
+  margin-bottom: var(--card-padding);
+}
+.mantine-Card-root > .mantine-Tabs-panel > .filters + table {
+  margin-top: 0;
+}
+.filters + table > thead > tr {
+  border-top: 1px solid var(--row-line);
+}
+@media (max-width: 900px) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

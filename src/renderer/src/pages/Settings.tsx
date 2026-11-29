@@ -1,9 +1,14 @@
+import { useKept } from '../kept'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { AUTHOR, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState, type ReactNode } from 'react'
-import { UnstyledButton } from '@mantine/core'
+import { ActionIcon, Pagination, Tooltip, UnstyledButton } from '@mantine/core'
+import { DatePickerInput } from '@mantine/dates'
+import { useLiveTick } from '../live'
+import { parseYmd, ymd } from '../format'
+import { Empty } from '../components/Empty'
 import {
   Alert,
   Badge,
@@ -29,9 +34,9 @@ import {
   Anchor,
   ThemeIcon
 } from '@mantine/core'
-import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, Github as IconGithub, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
+import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { AuditEntry, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
+import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { useSession, type PublicSettings } from '../session'
 import { askPassword, confirmAction, RecoveryCodeBox } from '../components/common'
@@ -230,7 +235,8 @@ function UsersTab(): JSX.Element {
   const { t } = useTranslation()
   const { user: me } = useSession()
   const [users, setUsers] = useState<User[]>([])
-  const [form, setForm] = useState<{ username: string; displayName: string; role: Role; password: string } | null>(null)
+  const [openForm, setForm] = useState<{ username: string; displayName: string; role: Role; password: string } | null>(null)
+  const form = useKept(openForm)
   const load = (): void => void call<User[]>('users:list').then(setUsers).catch(showError)
   useEffect(load, [])
 
@@ -297,7 +303,7 @@ function UsersTab(): JSX.Element {
           ))}
         </Table.Tbody>
       </Table>
-      <Modal opened={!!form} onClose={() => setForm(null)} title={t('settings.addUser')}>
+      <Modal opened={!!openForm} onClose={() => setForm(null)} title={t('settings.addUser')}>
         {form && (
           <form
             onSubmit={async (e) => {
@@ -374,17 +380,18 @@ function ExportModal({ opened, onClose }: { opened: boolean; onClose: () => void
   )
 }
 
-function ImportModal({ file, onClose }: { file: { file: string; header: BackupHeader } | null; onClose: () => void }): JSX.Element {
+function ImportModal({ file: openFile, onClose }: { file: { file: string; header: BackupHeader } | null; onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
   const { refresh } = useSession()
+  const file = useKept(openFile)
   const [pw, setPw] = useState('')
   const [ex, setEx] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    if (file) { setPw(''); setEx('') }
-  }, [file])
+    if (openFile) { setPw(''); setEx('') }
+  }, [openFile])
   return (
-    <Modal opened={!!file} onClose={onClose} title={t('settings.importTitle')}>
+    <Modal opened={!!openFile} onClose={onClose} title={t('settings.importTitle')}>
       {file && (
         <form
           onSubmit={async (e) => {
@@ -623,7 +630,7 @@ function auditDetails(r: AuditEntry, t: (k: string, d: string) => string): strin
     const d = JSON.parse(r.details) as unknown
     if (!d || typeof d !== 'object' || Array.isArray(d)) return r.details
     return Object.entries(d)
-      .filter(([, v]) => v !== null && v !== '' && typeof v !== 'object')
+      .filter(([k, v]) => v !== null && v !== '' && typeof v !== 'object' && !(k === 'name' && v === r.subject))
       .map(([k, v]) => `${t(`audit.field.${k}`, k)}: ${v}`)
       .join(' · ')
   } catch {
@@ -631,33 +638,145 @@ function auditDetails(r: AuditEntry, t: (k: string, d: string) => string): strin
   }
 }
 
+const AUDIT_GROUPS: Record<string, string[]> = {
+  sales: ['invoice_created', 'payment_added', 'invoice_voided'],
+  patients: ['patient_created', 'patient_updated', 'patient_deleted', 'photos_added', 'photo_deleted'],
+  stock: ['stock_received', 'box_opened', 'stock_adjusted', 'box_discarded', 'product_created', 'product_updated', 'service_created', 'service_updated', 'service_deleted'],
+  appointments: ['appointment_created', 'appointment_updated', 'appointment_deleted'],
+  users: ['login', 'logout', 'user_created', 'user_updated', 'user_password_reset', 'password_changed', 'password_recovered', 'password_recovered_by_developer', 'recovery_code_regenerated'],
+  backup: ['backup_exported', 'backup_import_started', 'backup_imported', 'auto_backup_restored', 'backup_restored_fresh', 'csv_exported', 'setup']
+}
+const AUDIT_PAGE = 50
+
 function AuditTab(): JSX.Element {
   const { t } = useTranslation()
-  const [rows, setRows] = useState<AuditEntry[]>([])
+  const tick = useLiveTick()
+  const [q, setQ] = useState('')
+  // '' = everything, 'g:sales' = a whole group, or one activity.
+  const [what, setWhat] = useState('')
+  const [who, setWho] = useState('')
+  const [range, setRange] = useState<[string | null, string | null]>([null, null])
+  const [page, setPage] = useState(1)
+  const [d, setD] = useState<AuditPage | null>(null)
+  const label = (a: string): string => t(`audit.${a}`, a.replace(/_/g, ' '))
+
+  // Activities in the log that have no group (from an older or newer version) can still be chosen.
+  const known = Object.values(AUDIT_GROUPS).flat()
+  const loose = (d?.actions ?? []).filter((a) => !known.includes(a))
+  const groups: [string, string[]][] = [...Object.entries(AUDIT_GROUPS), ...(loose.length ? [['other', loose] as [string, string[]]] : [])]
+  const actions = what.startsWith('g:') ? groups.find(([g]) => g === what.slice(2))?.[1] : what ? [what] : undefined
+
   useEffect(() => {
-    call<AuditEntry[]>('audit:list', { limit: 300 }).then(setRows).catch(showError)
-  }, [])
+    let old = false
+    const h = setTimeout(() => {
+      const term = q.trim().toLowerCase()
+      call<AuditPage>('audit:list', {
+        q,
+        qActions: term ? known.filter((a) => label(a).toLowerCase().includes(term)) : [],
+        actions,
+        username: who || undefined,
+        from: range[0] ?? undefined,
+        to: range[1] ?? undefined,
+        limit: AUDIT_PAGE,
+        offset: (page - 1) * AUDIT_PAGE
+      })
+        .then((r) => !old && setD(r))
+        .catch(showError)
+    }, 200)
+    return () => {
+      old = true
+      clearTimeout(h)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, what, who, range, page, tick])
+
+  const filtered = !!(q || what || who || range[0] || range[1])
+  const clear = (): void => {
+    setQ('')
+    setWhat('')
+    setWho('')
+    setRange([null, null])
+    setPage(1)
+  }
   return (
-    <Table highlightOnHover>
-      <Table.Thead>
-        <Table.Tr>
-          <Table.Th>{t('common.date')}</Table.Th>
-          <Table.Th>{t('settings.user')}</Table.Th>
-          <Table.Th>{t('settings.action')}</Table.Th>
-          <Table.Th>{t('settings.details')}</Table.Th>
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>
-        {rows.map((r) => (
-          <Table.Tr key={r.id}>
-            <Table.Td className="num" w={160}>{r.at}</Table.Td>
-            <Table.Td>{r.username}</Table.Td>
-            <Table.Td><Text size="sm" fw={500}>{t(`audit.${r.action}`, r.action.replace(/_/g, ' '))}</Text></Table.Td>
-            <Table.Td c="dimmed">{auditDetails(r, t)}</Table.Td>
+    <>
+      <div className="filters">
+        <TextInput leftSection={<IconSearch size={16} />} placeholder={t('audit.search')} aria-label={t('audit.search')} value={q} onChange={(e) => { setQ(e.currentTarget.value); setPage(1) }} />
+        <Select
+          aria-label={t('settings.action')}
+          searchable
+          allowDeselect={false}
+          value={what}
+          onChange={(v) => { setWhat(v ?? ''); setPage(1) }}
+          maxDropdownHeight={320}
+          data={[
+            { value: '', label: t('audit.all') },
+            ...groups.map(([g, list]) => ({
+              group: t(`audit.group.${g}`),
+              items: [{ value: `g:${g}`, label: t('audit.allOf', { group: t(`audit.group.${g}`) }) }, ...list.map((a) => ({ value: a, label: label(a) }))]
+            }))
+          ]}
+        />
+        <Select
+          aria-label={t('settings.user')}
+          allowDeselect={false}
+          value={who}
+          onChange={(v) => { setWho(v ?? ''); setPage(1) }}
+          data={[{ value: '', label: t('audit.allUsers') }, ...(d?.users ?? []).map((u) => ({ value: u, label: u }))]}
+        />
+        <DatePickerInput
+          type="range"
+          placeholder={`${t('common.from')} – ${t('common.to')}`}
+          aria-label={t('common.date')}
+          valueFormat="YYYY-MM-DD"
+          value={[parseYmd(range[0]), parseYmd(range[1])]}
+          onChange={(v) => {
+            const [a, b] = v as [Date | null, Date | null]
+            setRange([ymd(a), ymd(b)])
+            setPage(1)
+          }}
+        />
+        <Tooltip label={t('audit.clear')}>
+          <ActionIcon variant="default" size={36} aria-label={t('audit.clear')} disabled={!filtered} onClick={clear}><IconFilterX size={16} /></ActionIcon>
+        </Tooltip>
+      </div>
+      <Table highlightOnHover>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th w={170}>{t('common.date')}</Table.Th>
+            <Table.Th w={140}>{t('settings.user')}</Table.Th>
+            <Table.Th w={230}>{t('settings.action')}</Table.Th>
+            <Table.Th>{t('settings.details')}</Table.Th>
           </Table.Tr>
-        ))}
-      </Table.Tbody>
-    </Table>
+        </Table.Thead>
+        <Table.Tbody>
+          {d?.rows.map((r) => (
+            <Table.Tr key={r.id}>
+              <Table.Td className="num">{r.at}</Table.Td>
+              <Table.Td>{r.username}</Table.Td>
+              <Table.Td><Text size="sm" fw={500}>{label(r.action)}</Text></Table.Td>
+              <Table.Td c="dimmed">
+                {r.subject && <Text span size="sm" c="var(--mantine-color-text)">{r.subject}</Text>}
+                {r.subject && auditDetails(r, t) ? ' · ' : ''}
+                {auditDetails(r, t)}
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      {!d && <ListSkeleton />}
+      {d?.rows.length === 0 && (
+        <Empty icon={<IconHistory size={34} strokeWidth={1.4} />} text={t(filtered ? 'audit.nothing' : 'common.none')}>
+          {filtered && <Button size="xs" variant="light" onClick={clear}>{t('audit.clear')}</Button>}
+        </Empty>
+      )}
+      {d && d.total > 0 && (
+        <Group justify="space-between" pt="md" mt="auto">
+          <Text size="xs" c="dimmed">{t('audit.count', { n: d.total })}</Text>
+          {d.total > AUDIT_PAGE && <Pagination size="sm" total={Math.ceil(d.total / AUDIT_PAGE)} value={page} onChange={setPage} />}
+        </Group>
+      )}
+    </>
   )
 }
 
@@ -691,7 +810,7 @@ export default function SettingsPage(): JSX.Element {
   return (
     <>
       <Title order={2} mb="md">{t('settings.title')}</Title>
-      <Tabs className="fill" defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'}>
+      <Tabs className="fill" onChange={() => document.querySelector('.page-scroll')?.scrollTo(0, 0)} defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'}>
         <Card withBorder className="fill">
           <Tabs.List className="navbar">
             <Tabs.Tab value="clinic" leftSection={<IconBuildingHospital size={16} />}>{t('settings.clinic')}</Tabs.Tab>

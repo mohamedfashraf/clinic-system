@@ -1,3 +1,5 @@
+import { useKept } from '../kept'
+import { Amount } from '../components/Amount'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useCallback, useEffect, useState } from 'react'
@@ -60,6 +62,7 @@ function PhotosTab({ profile, reload }: { profile: Profile; reload: () => void }
   const { isAdmin } = useSession()
   const [kind, setKind] = useState<'before' | 'after' | 'other'>('before')
   const [big, setBig] = useState<string | null>(null)
+  const shownBig = useKept(big)
   const add = async (): Promise<void> => {
     try {
       await call('photos:add', { patientId: profile.patient.id, kind })
@@ -122,7 +125,7 @@ function PhotosTab({ profile, reload }: { profile: Profile; reload: () => void }
         </SimpleGrid>
       )}
       <Modal opened={!!big} onClose={() => setBig(null)} size="80%" withCloseButton={false} centered>
-        {big && <Image src={big} fit="contain" mah="80vh" />}
+        {shownBig && <Image src={shownBig} fit="contain" mah="80vh" />}
       </Modal>
     </Stack>
   )
@@ -179,11 +182,11 @@ export default function PatientProfile(): JSX.Element {
           <Group>
             <Stack gap={0} align="center">
               <Text size="xs" c="dimmed">{t('patients.balance')}</Text>
-              <Text fw={700} c={p.balance > 0 ? 'red' : 'teal'} className="num">{money(p.balance)}</Text>
+              <Text fw={700} c={p.balance.length > 0 ? 'red' : 'teal'}><Amount a={p.balance} /></Text>
             </Stack>
             <Stack gap={0} align="center" mx="md">
               <Text size="xs" c="dimmed">{t('patients.totalSpent')}</Text>
-              <Text fw={700} className="num">{money(p.totalSpent)}</Text>
+              <Text fw={700}><Amount a={p.totalSpent} /></Text>
             </Stack>
             {pt.phone && (
               <Button
