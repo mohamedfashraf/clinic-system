@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3-multiple-ciphers'
+import { ID_TABLES, ID_TRIGGERS } from './ids'
 
 export type DB = Database.Database
 
@@ -187,14 +188,83 @@ export const MIGRATIONS: string[] = [
   `,
   /* 6: custom access (JSON list of pages; NULL = normal access for the role) */ `
   ALTER TABLE users ADD COLUMN access TEXT;
+  `,
+  /* 7: several laptops: letters in invoice and file numbers, ids per laptop, stock calculated from its movements */ `
+  CREATE TABLE device(no INTEGER NOT NULL, letter TEXT NOT NULL);
+  INSERT INTO device(no, letter) VALUES (0, 'A');
+
+  -- invoices.number was unique by itself; now it is unique per letter. SQLite needs the table rebuilt for that.
+  CREATE TABLE invoices_new(
+    id INTEGER PRIMARY KEY,
+    letter TEXT NOT NULL DEFAULT 'A',
+    number INTEGER NOT NULL,
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    date TEXT NOT NULL,
+    subtotal REAL NOT NULL, discount REAL NOT NULL DEFAULT 0, total REAL NOT NULL,
+    area_treated TEXT, doctor_notes TEXT, next_followup TEXT, notes TEXT,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','void')),
+    created_by INTEGER, created_at TEXT NOT NULL,
+    voided_at TEXT, voided_by INTEGER, void_reason TEXT,
+    performed_by TEXT,
+    currency TEXT,
+    rate REAL NOT NULL DEFAULT 1,
+    UNIQUE(letter, number)
+  );
+  INSERT INTO invoices_new(id, letter, number, patient_id, date, subtotal, discount, total, area_treated, doctor_notes, next_followup, notes,
+      status, created_by, created_at, voided_at, voided_by, void_reason, performed_by, currency, rate)
+    SELECT id, 'A', number, patient_id, date, subtotal, discount, total, area_treated, doctor_notes, next_followup, notes,
+      status, created_by, created_at, voided_at, voided_by, void_reason, performed_by, currency, rate FROM invoices;
+  DROP TABLE invoices;
+  ALTER TABLE invoices_new RENAME TO invoices;
+  CREATE INDEX idx_invoices_patient ON invoices(patient_id);
+  CREATE INDEX idx_invoices_date ON invoices(date);
+  UPDATE patients SET file_no = 'A-' || CAST(file_no AS INTEGER) WHERE file_no <> '' AND file_no NOT GLOB '*[^0-9]*'
+    AND NOT EXISTS (SELECT 1 FROM patients o WHERE o.id <> patients.id AND o.file_no NOT GLOB '*[^0-9]*'
+                    AND CAST(o.file_no AS INTEGER) = CAST(patients.file_no AS INTEGER) AND o.id < patients.id);
+
+  -- What each user has read, by time: ids of several laptops are not in time order.
+  ALTER TABLE users ADD COLUMN notice_read TEXT NOT NULL DEFAULT '';
+  UPDATE users SET notice_read = COALESCE((SELECT at || '|' || printf('%015d', id) FROM notices WHERE id <= users.notice_seen ORDER BY id DESC LIMIT 1), '');
+
+  -- Stock = the sum of its movements. Old differences become one hidden movement, so no quantity changes today.
+  INSERT INTO stock_movements(batch_id, product_id, type, qty, note, at)
+    SELECT b.id, b.product_id, 'baseline', ROUND(b.qty_remaining - COALESCE((SELECT SUM(qty) FROM stock_movements m WHERE m.batch_id = b.id), 0), 4), NULL, b.received_at
+    FROM batches b
+    WHERE ABS(b.qty_remaining - COALESCE((SELECT SUM(qty) FROM stock_movements m WHERE m.batch_id = b.id), 0)) > 0.0001;
+  CREATE INDEX idx_moves_batch ON stock_movements(batch_id);
+  CREATE TRIGGER stock_sum AFTER INSERT ON stock_movements WHEN NEW.batch_id IS NOT NULL
+  BEGIN UPDATE batches SET qty_remaining = ROUND((SELECT SUM(qty) FROM stock_movements WHERE batch_id = NEW.batch_id), 2) + 0.0 WHERE id = NEW.batch_id; END;
+
+  CREATE TABLE id_seq(tbl TEXT PRIMARY KEY, next INTEGER NOT NULL);
+  ${ID_TABLES.map((t) => `INSERT INTO id_seq(tbl, next) SELECT '${t}', COALESCE(MAX(id), 0) + 1 FROM ${t};`).join('\n  ')}
+  ${ID_TRIGGERS}
   `
 ]
 
+/** This laptop's letter, in the numbers it gives. */
+export function deviceLetter(db: DB): string {
+  return (db.prepare('SELECT letter FROM device').get() as { letter: string }).letter
+}
+
 export function migrate(db: DB): void {
   const current = db.pragma('user_version', { simple: true }) as number
+  if (current >= MIGRATIONS.length) return
+  // Rebuilding a table that others point to needs the checks off; the result is verified before it is kept.
+  const broken = (): number => (db.pragma('foreign_key_check') as unknown[]).length
+  db.pragma('foreign_keys = OFF')
+  try {
+    applyMigrations(db, current, broken)
+  } finally {
+    db.pragma('foreign_keys = ON')
+  }
+}
+
+function applyMigrations(db: DB, current: number, broken: () => number): void {
+  const before = broken()
   for (let v = current; v < MIGRATIONS.length; v++) {
     db.transaction(() => {
       db.exec(MIGRATIONS[v])
+      if (broken() > before) throw new Error('migration ' + (v + 1) + ' broke a reference')
       db.pragma(`user_version = ${v + 1}`)
     })()
   }

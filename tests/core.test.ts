@@ -17,10 +17,12 @@ vi.mock('electron', () => ({
 }))
 
 import { generateRecoveryCode, normalizeRecoveryCode, randomKey, unwrapKey, wrapKey, encryptBuffer, decryptBuffer } from '../src/main/crypto'
-import { migrate, openEncrypted, type DB } from '../src/main/db'
-import { createPatient, getPatientProfile, searchPatients } from '../src/main/services/patients'
+import { migrate, MIGRATIONS, openEncrypted, type DB } from '../src/main/db'
+import { docNo, parseNo } from '../src/shared/numbers'
+import { BLOCK, ID_TABLES } from '../src/main/ids'
+import { createPatient, deletePatient, getPatientProfile, searchPatients } from '../src/main/services/patients'
 import { listNotices, markNoticesRead } from '../src/main/services/notices'
-import { createProduct, discardBatch, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
+import { adjustBatch, createProduct, discardBatch, listMovements, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoiceDetail, listInvoices, listReceipts, voidInvoice } from '../src/main/services/invoices'
 import { loadKeystore, saveKeystore } from '../src/main/keystore'
 import { copyPhotos, decryptBackupTo, exportBackup, mirror, photoFiles, pruneBackups, reconcileUsers, readBackupHeader, restoreAutoOnFreshInstall, snapshot } from '../src/main/services/backup'
@@ -43,6 +45,14 @@ function freshDb(): { db: DB; key: Buffer; file: string } {
   migrate(db)
   db.prepare("INSERT INTO users(id, username, display_name, role, created_at) VALUES (1,'doc','Dr. Test','admin','now')").run()
   return { db, key, file }
+}
+
+/** A database as an older version of the app left it. */
+function oldDb(version: number): DB {
+  const db = openEncrypted(join(dir, `t${n++}.db`), randomKey())
+  for (let v = 0; v < version; v++) db.exec(MIGRATIONS[v])
+  db.pragma(`user_version = ${version}`)
+  return db
 }
 
 describe('crypto', () => {
@@ -147,9 +157,9 @@ describe('inventory & invoices', () => {
     updateProduct(db, user, productId, { ...getProduct(db, productId), units_per_box: 2, bottles_per_box: 2, container: 'bottle', min_stock_alert: 2 })
     receiveStock(db, user, { productId, boxes: 2 })
     const sell = (qty: number): string[] => {
-      const before = listNotices(db, user).rows[0]?.id ?? 0
+      const before = listNotices(db, user).rows[0]?.key ?? ''
       createInvoice(db, user, { patientId, items: [{ kind: 'product', productId, qty, unitPrice: 10 }], discount: 0, payment: { amount: 0, method: 'cash' }, receiptLang: 'en', emailDoctor: false })
-      return listNotices(db, user).rows.filter((n) => n.id > before).reverse().map((n) => n.type + (n.nth ?? ''))
+      return listNotices(db, user).rows.filter((n) => n.key > before).reverse().map((n) => n.type + (n.nth ?? ''))
     }
     expect(sell(0.5)).toEqual(['box_opened', 'bottle_opened1'])
     expect(sell(0.5)).toEqual([]) // rest of bottle 1
@@ -158,21 +168,23 @@ describe('inventory & invoices', () => {
     expect(() => sell(99)).toThrow('insufficient_stock')
     expect(sell(1.5)).toEqual(['box_finished', 'out_of_stock'])
     const { rows, seen } = listNotices(db, user)
-    expect(seen).toBe(0)
-    markNoticesRead(db, user, rows[0].id)
-    expect(listNotices(db, user).seen).toBe(rows[0].id)
+    expect(seen).toBe('')
+    markNoticesRead(db, user, rows[0].key)
+    expect(listNotices(db, user).seen).toBe(rows[0].key)
+    markNoticesRead(db, user, rows[3].key) // an older position never un-reads
+    expect(listNotices(db, user).seen).toBe(rows[0].key)
   })
 
   it('upgrades a 0.2.5 database: products and stock stay, bottles get a starting value', () => {
-    receiveStock(db, user, { productId, boxes: 2 })
-    db.exec(`DROP TABLE notices; ALTER TABLE users DROP COLUMN notice_seen; ALTER TABLE products DROP COLUMN container;
-      ALTER TABLE products DROP COLUMN usual_qty; ALTER TABLE products DROP COLUMN bottles_per_box; ALTER TABLE users DROP COLUMN access; PRAGMA user_version = 3;
-      INSERT INTO products(name, unit, units_per_box, created_at) VALUES ('Thread', 'piece', 10, 'now')`)
-    migrate(db)
-    const [botox, thread] = listProducts(db)
+    const old = oldDb(3)
+    old.exec(`INSERT INTO users(id, username, display_name, role, created_at) VALUES (1,'doc','D','admin','now');
+      INSERT INTO products(id, name, unit, units_per_box, created_at) VALUES (1,'Botox','unit',100,'now'), (2,'Thread','piece',10,'now');
+      INSERT INTO batches(id, product_id, received_at, qty_total, qty_remaining) VALUES (1,1,'2026-01-01',100,100), (2,1,'2026-01-01',100,100)`)
+    migrate(old)
+    const [botox, thread] = listProducts(old)
     expect(botox).toMatchObject({ name: 'Botox', stock: 200, units_per_box: 100, bottles_per_box: 1, container: 'bottle', usual_qty: null })
     expect(thread).toMatchObject({ name: 'Thread', container: null, bottles_per_box: 1 })
-    expect(listNotices(db, user)).toEqual({ rows: [], seen: 0 })
+    expect(listNotices(old, user)).toEqual({ rows: [], seen: '' })
   })
 
   it('skips expired boxes', () => {
@@ -358,6 +370,149 @@ describe('currencies', () => {
   })
 })
 
+describe('several laptops: numbers, ids and stock', () => {
+  const sale = (db: DB, patientId: number, items: object[], amount = 0): { invoiceId: number; number: string } =>
+    createInvoice(db, user, { patientId, items: items as never, discount: 0, payment: { amount, method: 'cash' }, receiptLang: 'en', emailDoctor: false })
+  const custom = { kind: 'custom', description: 'x', qty: 1, unitPrice: 10 }
+  const ids = (db: DB, t: string): number[] => (db.prepare('SELECT id FROM ' + t + ' ORDER BY id').all() as { id: number }[]).map((r) => r.id)
+
+  /** Data as the app 0.5.0 stored it, including the untidy things real data has. */
+  function v6(): DB {
+    const db = oldDb(6)
+    db.exec(`
+      INSERT INTO users(id, username, display_name, role, created_at, notice_seen) VALUES (1,'doc','D','admin','now',2);
+      INSERT INTO patients(id, file_no, full_name, phone, created_at) VALUES
+        (1,'1','Mona','01011112222','2026-01-01 10:00:00'), (2,'12','Rana','01011112233','2026-01-02 10:00:00'),
+        (3,'OLD7','Typed','01011112244','2026-01-02 11:00:00'), (4,NULL,'None','01011112255','2026-01-02 12:00:00'), (5,'012','Twin','01011112266','2026-01-02 13:00:00');
+      INSERT INTO products(id, name, unit, units_per_box, sell_price, created_at) VALUES (1,'Filler','ml',10,100,'now');
+      INSERT INTO batches(id, product_id, received_at, cost, qty_total, qty_remaining, status) VALUES (1,1,'2026-01-01 09:00:00',200,10,7,'opened'), (2,1,'2026-01-01 09:00:00',300,10,10,'sealed'), (3,1,'2026-01-01 09:00:00',300,10,0,'finished');
+      INSERT INTO stock_movements(id, batch_id, product_id, type, qty, at) VALUES (1,1,1,'purchase',10,'2026-01-01 09:00:00'), (2,1,1,'use',-3,'2026-01-02 09:00:00'), (3,2,1,'purchase',8,'2026-01-01 09:00:00');
+      INSERT INTO services(id, name, price) VALUES (5,'Visit',300);
+      INSERT INTO invoices(id, number, patient_id, date, subtotal, total, created_by, created_at, performed_by, currency, rate, status) VALUES
+        (1,1,1,'2026-01-02',300,300,1,'2026-01-02 09:00:00','Dr',NULL,1,'active'), (2,3,2,'2026-01-03',100,90,1,'2026-01-03 09:00:00','Dr','USD',48,'active'), (9,11,1,'2026-01-04',50,50,1,'2026-01-04 09:00:00',NULL,NULL,1,'void');
+      INSERT INTO invoice_items(id, invoice_id, kind, product_id, batch_id, description, qty, unit_price, line_total) VALUES (1,1,'product',1,1,'Filler',3,100,300), (2,2,'custom',NULL,NULL,'x',1,100,100), (3,9,'custom',NULL,NULL,'x',1,50,50);
+      INSERT INTO payments(id, invoice_id, patient_id, amount, method, at, user_id) VALUES (1,1,1,200,'cash','2026-01-02 09:00:00',1), (2,1,1,50,'card','2026-01-05 09:00:00',1), (3,2,2,90,'cash','2026-01-03 09:00:00',1);
+      INSERT INTO receipts(id, invoice_id, payment_id, lang, file_path, created_at) VALUES (1,1,1,'ar','C:/r/receipt-1-Mona-ar.pdf','2026-01-02 09:00:01'), (2,1,2,'ar','C:/r/receipt-1-p2-Mona-ar.pdf','2026-01-05 09:00:01');
+      INSERT INTO notices(id, at, product_id, type) VALUES (1,'2026-01-01 09:00:00',1,'box_opened'), (2,'2026-01-02 09:00:00',1,'low_stock'), (3,'2026-01-03 09:00:00',1,'low_stock');
+      INSERT INTO audit_log(id, user_id, username, action, entity, entity_id, details, at) VALUES (1,1,'doc','invoice_created','invoice',2,'{"number":3,"total":90,"paid":90}','2026-01-03 09:00:00');
+      INSERT INTO appointments(id, patient_id, start_at) VALUES (1,1,'2026-02-01 10:00');
+      INSERT INTO photos(id, patient_id, taken_at, file, mime, created_at) VALUES (1,1,'2026-01-01','x.bin','image/png','now');`)
+    return db
+  }
+
+  it('migration from 0.5.0: only the numbers change', () => {
+    const db = v6()
+    const tables = ['users', 'patients', 'products', 'batches', 'services', 'invoices', 'invoice_items', 'payments', 'receipts', 'appointments', 'photos', 'audit_log', 'notices']
+    const dump = (drop: string[]): unknown => tables.map((t) => (db.prepare('SELECT * FROM ' + t + ' ORDER BY id').all() as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !drop.includes(k)).sort())))
+    const drop = ['file_no', 'letter', 'notice_read']
+    const before = dump(drop)
+    migrate(db)
+    expect(dump(drop)).toEqual(before)
+    expect(db.pragma('foreign_key_check')).toEqual([])
+    expect(db.pragma('foreign_keys', { simple: true })).toBe(1)
+    expect((db.prepare('SELECT letter, number FROM invoices ORDER BY id').all() as object[])).toEqual([{ letter: 'A', number: 1 }, { letter: 'A', number: 3 }, { letter: 'A', number: 11 }])
+    expect((db.prepare('SELECT file_no FROM patients ORDER BY id').all() as { file_no: string }[]).map((r) => r.file_no)).toEqual(['A-1', 'A-12', 'OLD7', null, '012'])
+    // Wrong old totals are kept by a hidden movement; correct ones get none.
+    expect(db.prepare("SELECT batch_id, qty FROM stock_movements WHERE type = 'baseline'").all()).toEqual([{ batch_id: 2, qty: 2 }])
+    expect(listMovements(db, 1).some((m) => (m.type as string) === 'baseline')).toBe(false)
+    expect(listProducts(db)[0].stock).toBe(17)
+    expect(patientBalance(db, 1)).toEqual([{ currency: 'EGP', amount: 50 }])
+    const n = listNotices(db, user)
+    expect(n.rows.filter((r) => r.key > n.seen).map((r) => r.id)).toEqual([3])
+    expect(listReceipts(db, {}).rows.map((r) => r.receipt_no)).toEqual(['A-1-2', 'A-1'])
+    expect(listInvoices(db, { q: '3' }).rows.map((r) => r.number)).toEqual(['A-3'])
+    expect(listInvoices(db, { q: 'B-3' }).rows).toEqual([])
+    expect(listAudit(db, { q: 'A-0003' }).rows.map((r) => r.id)).toEqual([1]) // logged as 3, before the letters
+    expect(listAudit(db, { q: '0003' }).total).toBe(1)
+    expect(listAudit(db, { q: 'B-3' }).total).toBe(0)
+    // New ones continue where the old ones stopped.
+    expect(sale(db, 1, [custom]).number).toBe('A-12')
+    const p = createPatient(db, user, { full_name: 'New', phone: '01099998888' } as never)
+    expect(getPatientProfile(db, p).patient.file_no).toBe('A-13')
+    expect(p).toBe(6)
+    migrate(db) // running it again changes nothing
+    expect(listInvoices(db, {}).total).toBe(4)
+  })
+
+  it('a migration that would break a reference is undone', () => {
+    const db = v6()
+    db.pragma('foreign_keys = OFF')
+    db.exec("CREATE TRIGGER sabotage AFTER INSERT ON stock_movements BEGIN DELETE FROM products; END")
+    expect(() => migrate(db)).toThrow()
+    expect([db.pragma('user_version', { simple: true }), (db.prepare('SELECT count(*) c FROM products').get() as { c: number }).c, db.pragma('foreign_keys', { simple: true })]).toEqual([6, 1, 1])
+  })
+
+  it('every version of the database can be upgraded', () => {
+    for (let v = 1; v < MIGRATIONS.length; v++) {
+      const db = oldDb(v)
+      db.exec("INSERT INTO patients(id, file_no, full_name, created_at) VALUES (1,'4','P','x')")
+      migrate(db)
+      expect([db.pragma('user_version', { simple: true }), searchPatients(db, 'A-0004').total]).toEqual([MIGRATIONS.length, 1])
+    }
+  })
+
+  it('each laptop has its own ids and numbers, and never reuses an id', () => {
+    const { db } = freshDb()
+    const a = createPatient(db, user, { full_name: 'A', phone: '01011112222' } as never)
+    deletePatient(db, user, a)
+    const b = createPatient(db, user, { full_name: 'B', phone: '01011112223' } as never)
+    expect([a, b]).toEqual([1, 2])
+    expect(sale(db, b, [custom]).number).toBe('A-1')
+    // A row that came from laptop 2 must not move this laptop's counter.
+    const far = 2 * BLOCK + 5
+    db.prepare("INSERT INTO patients(id, file_no, full_name, phone, created_at) VALUES (?, 'C-9', 'Far', '01011119999', 'x')").run(far)
+    db.prepare("INSERT INTO invoices(id, letter, number, patient_id, date, subtotal, total, created_at) VALUES (?, 'C', 1, ?, '2026-01-01', 1, 1, 'x')").run(far, far)
+    const c = createPatient(db, user, { full_name: 'C', phone: '01011112224' } as never)
+    expect([c, getPatientProfile(db, c).patient.file_no, sale(db, c, [custom]).number]).toEqual([3, 'A-2', 'A-2'])
+    expect(searchPatients(db, 'C-0009').rows.map((r) => r.id)).toEqual([far])
+    expect(searchPatients(db, '9').rows.map((r) => r.id)).toContain(far)
+    expect(listInvoices(db, { q: 'c1' }).rows.map((r) => r.number)).toEqual(['C-1'])
+    expect(listInvoices(db, { q: '0001' }).rows.map((r) => r.number).sort()).toEqual(['A-1', 'C-1'])
+    // The same database as laptop 2, letter C: its own block and numbers.
+    db.prepare("UPDATE device SET no = 2, letter = 'C'").run()
+    db.prepare('UPDATE id_seq SET next = ?').run(2 * BLOCK + 100)
+    const d = createPatient(db, user, { full_name: 'D', phone: '01011112225' } as never)
+    expect([d, getPatientProfile(db, d).patient.file_no, sale(db, d, [custom]).number]).toEqual([2 * BLOCK + 100, 'C-10', 'C-2'])
+    for (const t of ['invoices', 'invoice_items', 'audit_log']) expect(ids(db, t).slice(-1)[0]).toBeGreaterThan(2 * BLOCK)
+  })
+
+  it('every INSERT in the app takes its id from the counter', () => {
+    const files = ['src/main', 'src/main/services', 'src/main/receipts'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.ts') && f !== 'db.ts' && f !== 'ids.ts').map((f) => d + '/' + f))
+    const missing: string[] = []
+    for (const f of files) {
+      for (const m of readFileSync(f, 'utf8').matchAll(/INSERT INTO (\w+)\(([\s\S]{0,400}?)VALUES ?\(([\s\S]{0,60})/g)) {
+        if ((ID_TABLES as readonly string[]).includes(m[1]) && !(m[2].startsWith('id, ') && m[3].startsWith("${ID('" + m[1] + "')}"))) missing.push(f + ' ' + m[1])
+      }
+    }
+    expect(missing).toEqual([])
+  })
+
+  it('stock is always the sum of its movements', () => {
+    const { db } = freshDb()
+    const pid = createPatient(db, user, { full_name: 'A', phone: '01011112222' } as never)
+    const prod = createProduct(db, user, { name: 'F', unit: 'ml', units_per_box: 1, sell_price: 1, cost_price: 1 } as never)
+    receiveStock(db, user, { productId: prod, boxes: 3 } as never)
+    const check = (): void => {
+      for (const b of db.prepare('SELECT b.qty_remaining AS q, ROUND((SELECT SUM(qty) FROM stock_movements WHERE batch_id = b.id), 2) AS s FROM batches b').all() as { q: number; s: number }[]) expect(b.q).toBeCloseTo(b.s, 6)
+    }
+    for (const q of [0.1, 0.2, 0.3, 0.33, 0.07, 0.9]) sale(db, pid, [{ kind: 'product', productId: prod, qty: q, unitPrice: 1 }])
+    check()
+    const bad = sale(db, pid, [{ kind: 'product', productId: prod, qty: 0.5, unitPrice: 1 }])
+    voidInvoice(db, user, bad.invoiceId, 'x')
+    check()
+    expect(listProducts(db)[0].stock).toBe(1.1)
+    const open = listBatches(db, prod).find((b) => b.status === 'opened')!
+    adjustBatch(db, user, open.id, 0.05, 'count')
+    discardBatch(db, user, listBatches(db, prod).find((b) => b.status === 'sealed')?.id ?? open.id, 'x')
+    check()
+  })
+
+  it('shows and reads numbers', () => {
+    expect([docNo('A-3'), docNo('AB-12345'), docNo('A-3-2'), docNo('OLD7'), docNo(null)]).toEqual(['A-0003', 'AB-12345', 'A-0003-2', 'OLD7', ''])
+    expect([parseNo('a-0003'), parseNo('#12'), parseNo(' c7 '), parseNo('Mona'), parseNo('01011112222')]).toEqual([{ letter: 'A', n: 3 }, { letter: null, n: 12 }, { letter: 'C', n: 7 }, null, null])
+  })
+})
+
 describe('receipts list', () => {
   it('lists receipts with numbers, amounts and search', () => {
     const { db } = freshDb()
@@ -372,12 +527,12 @@ describe('receipts list', () => {
     ins.run(r.invoiceId, p2)
     const all = listReceipts(db, {})
     expect(all.total).toBe(2)
-    expect(all.rows.map((x) => [x.receipt_no, x.amount, x.method])).toEqual([[`${r.number}-2`, 600, 'card'], [String(r.number), 400, 'cash']])
+    expect(all.rows.map((x) => [x.receipt_no, x.amount, x.method])).toEqual([[`${r.number}-2`, 600, 'card'], [r.number, 400, 'cash']])
     expect(listReceipts(db, { q: 'Mona' }).total).toBe(2)
     expect(listReceipts(db, { q: 'Nobody' }).total).toBe(0)
     // Shown as 0001: typing it that way finds invoice 1.
-    const no = String(all.rows[0].invoice_number).padStart(4, '0')
-    for (const q of [no, '#' + no]) {
+    expect(r.number).toBe('A-1')
+    for (const q of ['A-0001', 'a1', '0001', '#0001', '1', 'A-0001-2']) {
       expect(listReceipts(db, { q }).total).toBeGreaterThan(0)
       expect(listInvoices(db, { q }).rows.map((r) => r.number)).toEqual([all.rows[0].invoice_number])
     }
@@ -392,8 +547,8 @@ describe('patient rules', () => {
     const a = createPatient(db, user, { full_name: 'A', phone: '01000000001', file_no: '999' } as never)
     const b = createPatient(db, user, { full_name: 'B', phone: '01000000002' } as never)
     const fileNo = (id: number): string => (db.prepare('SELECT file_no FROM patients WHERE id = ?').get(id) as { file_no: string }).file_no
-    expect(fileNo(a)).toBe('1') // a typed file number is ignored
-    expect(fileNo(b)).toBe('2')
+    expect(fileNo(a)).toBe('A-1') // a typed file number is ignored
+    expect(fileNo(b)).toBe('A-2')
   })
 })
 
@@ -401,7 +556,7 @@ describe('patient search', () => {
   it('finds a patient by the file number as it is shown (#0002)', () => {
     const { db } = freshDb()
     for (const n of ['One', 'Two']) createPatient(db, user, { full_name: n, phone: '01099988877' } as never)
-    for (const q of ['2', '#2', '0002', '#0002']) expect(searchPatients(db, q).rows.map((r) => r.full_name)).toEqual(['Two'])
+    for (const q of ['2', '#2', '0002', '#0002', 'A-0002', 'a2']) expect(searchPatients(db, q).rows.map((r) => r.full_name)).toEqual(['Two'])
   })
 
   it('finds by phone typed in any format', () => {

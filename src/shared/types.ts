@@ -127,7 +127,9 @@ export interface StockNotice {
   sealed: number
   remaining: number
   user_name: string | null
-  invoice_number: number | null
+  invoice_number: string | null
+  /** Time, then id: what "read" positions are compared by. */
+  key: string
   patient_name: string | null
 }
 
@@ -158,7 +160,7 @@ export interface StockMovement {
   type: string
   qty: number
   invoice_id: number | null
-  invoice_number?: number | null
+  invoice_number?: string | null
   patient_id: number | null
   patient_name?: string | null
   user_id: number | null
@@ -217,7 +219,7 @@ export interface CreateInvoiceInput {
 
 export interface Invoice {
   id: number
-  number: number
+  number: string
   patient_id: number
   patient_name?: string
   date: string
@@ -283,7 +285,7 @@ export interface Receipt {
 /** One row of the Receipts page. */
 export interface ReceiptListRow extends Receipt {
   receipt_no: string
-  invoice_number: number
+  invoice_number: string
   invoice_status: 'active' | 'void'
   patient_id: number
   patient_name: string
@@ -304,7 +306,7 @@ export interface InvoiceDetail {
 
 export interface CreateInvoiceResult {
   invoiceId: number
-  number: number
+  number: string
   receipt: Receipt | null
   receiptError?: string
 }
@@ -338,7 +340,7 @@ export interface PatientProfile {
   balance: Amounts
   totalSpent: Amounts
   invoices: Invoice[]
-  productsUsed: (InvoiceItem & { date: string; invoice_number: number })[]
+  productsUsed: (InvoiceItem & { date: string; invoice_number: string })[]
   photos: Photo[]
   appointments: Appointment[]
 }
@@ -361,7 +363,7 @@ export interface DashboardData {
   /** Collected per day this month (for the small chart). */
   daily: { day: string; revenue: number }[]
   /** Last 6 sales/visits (amounts in each sale's own currency). */
-  recentSales: { invoice_id: number; number: number; date: string; patient_id: number; patient_name: string; total: number; paid: number; currency: string | null; receipt_id: number | null }[]
+  recentSales: { invoice_id: number; number: string; date: string; patient_id: number; patient_name: string; total: number; paid: number; currency: string | null; receipt_id: number | null }[]
   /** Currencies that have sales, and the one the charts (monthly, daily, lastMonthSamePeriod) are in. */
   currencies: string[]
   shownCurrency: string

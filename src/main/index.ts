@@ -21,7 +21,7 @@ import * as misc from './services/misc'
 import * as backup from './services/backup'
 import { backupIfDue, backupStatus, reason, runBackup } from './backup-jobs'
 import { getPublicSettings, getSettings, saveSettings, SYSTEM_KEYS } from './services/settings'
-import { fontsCssForPrint, generateReceipt, printHtml, clearReceiptCopies, ensureReceiptFile, receiptCopy } from './receipts/pdf'
+import { fontsCssForPrint, generateReceipt, printHtml, renumberOldReceipts, clearReceiptCopies, ensureReceiptFile, receiptCopy } from './receipts/pdf'
 import { pendingEmailCount, processEmailQueue, queueReceiptEmail, sendReceiptEmail } from './receipts/mailer'
 import { receiptHtml, receiptSummary } from './receipts/template'
 import { checkForUpdates, downloadUpdate, getUpdaterStatus, initUpdater, installUpdate } from './updater'
@@ -227,6 +227,8 @@ function registerIpc(): void {
     const u = await auth.login(p.username, p.password)
     void backupIfDue()
     void processEmailQueue(getDb())
+    const db = getDb()
+    void renumberOldReceipts(db, () => hasOpenDb() && getDb() === db)
     return u
   })
   handle('auth:logout', 'public', () => auth.logout())
@@ -319,7 +321,7 @@ function registerIpc(): void {
     const r = listNotices(getDb(), u)
     return { ...r, rows: cutNames(u, r.rows) }
   })
-  handle<number>('notices:markRead', 'user', (id, u) => markNoticesRead(getDb(), u, id))
+  handle<string>('notices:markRead', 'user', (key, u) => markNoticesRead(getDb(), u, key))
 
   // Services catalog
   handle<{ includeInactive?: boolean }>('services:list', 'user', (p) => inv.listServices(getDb(), !!p?.includeInactive))

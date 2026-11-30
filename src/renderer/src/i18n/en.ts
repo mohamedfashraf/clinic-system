@@ -656,6 +656,7 @@ const en = {
     photo_not_found: 'Photo not found',
     file_not_found: 'File not found',
     backup_no_keys: 'The key file next to this backup is missing (same name, ending in .keystore.json). Copy both files.',
+    premigrate_failed: 'The update needs a safety copy of your data first, and it could not be made ({{message}}). Your data was not changed. Free some disk space and try again.',
     backup_failed: 'The backup failed: {{message}}',
     backup_incomplete: 'The backup was not copied completely',
     same_folder: 'The second copy must be in a different folder',

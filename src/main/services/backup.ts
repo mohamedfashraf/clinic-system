@@ -1,3 +1,4 @@
+import { ID } from '../ids'
 import crypto from 'crypto'
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'fs'
 import { tmpdir } from 'os'
@@ -312,7 +313,7 @@ export function reconcileUsers(db: DB, ks: Keystore, admin: { username: string; 
   if (!row) {
     const id = Number(
       db
-        .prepare("INSERT INTO users(username, display_name, role, active, created_at) VALUES (?,?,'admin',1,?)")
+        .prepare(`INSERT INTO users(id, username, display_name, role, active, created_at) VALUES (${ID('users')},?,?,'admin',1,?)`)
         .run(admin.username, admin.displayName, nowLocal()).lastInsertRowid
     )
     row = { id, username: admin.username }

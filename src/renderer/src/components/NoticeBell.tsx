@@ -19,9 +19,9 @@ export function NoticeBell(): JSX.Element {
   const { can } = useSession()
   const tick = useLiveTick()
   const [rows, setRows] = useState<StockNotice[]>([])
-  const [seen, setSeen] = useState(0)
+  const [seen, setSeen] = useState('')
   const [opened, setOpened] = useState(false)
-  const last = useRef<number | null>(null)
+  const last = useRef<string | null>(null)
 
   const text = (n: StockNotice): string =>
     t(`notices.${n.type}`, {
@@ -33,14 +33,14 @@ export function NoticeBell(): JSX.Element {
     })
 
   useEffect(() => {
-    call<{ rows: StockNotice[]; seen: number }>('notices:list')
+    call<{ rows: StockNotice[]; seen: string }>('notices:list')
       .then((r) => {
         setRows(r.rows)
-        setSeen((s) => Math.max(s, r.seen))
-        const top = r.rows[0]?.id ?? 0
+        setSeen((s) => (s > r.seen ? s : r.seen))
+        const top = r.rows[0]?.key ?? ''
         // The first load only sets the starting point; later ones pop up what is new, one pop-up per product.
         if (last.current !== null) {
-          const fresh = r.rows.filter((n) => n.id > last.current!).reverse()
+          const fresh = r.rows.filter((n) => n.key > last.current!).reverse()
           for (const product of new Set(fresh.map((n) => n.product_id))) {
             const mine = fresh.filter((n) => n.product_id === product)
             notifications.show({
@@ -51,14 +51,14 @@ export function NoticeBell(): JSX.Element {
             })
           }
         }
-        last.current = Math.max(last.current ?? 0, top)
+        last.current = (last.current ?? '') > top ? last.current : top
       })
       .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick])
 
   const toggle = (): void => {
-    const top = rows[0]?.id ?? 0
+    const top = rows[0]?.key ?? ''
     // Closing marks everything as read, so new ones stay highlighted while the list is open.
     if (opened && top > seen) {
       setSeen(top)
@@ -66,7 +66,7 @@ export function NoticeBell(): JSX.Element {
     }
     setOpened(!opened)
   }
-  const unread = rows.filter((n) => n.id > seen).length
+  const unread = rows.filter((n) => n.key > seen).length
 
   return (
     <Popover opened={opened} onChange={(o) => !o && opened && toggle()} position="bottom-end" width={340} shadow="md" radius="sm">
@@ -86,7 +86,7 @@ export function NoticeBell(): JSX.Element {
               <UnstyledButton
                 key={n.id}
                 p="xs"
-                bg={n.id > seen ? 'var(--mantine-color-gray-light)' : undefined}
+                bg={n.key > seen ? 'var(--mantine-color-gray-light)' : undefined}
                 style={{ borderRadius: 'var(--mantine-radius-sm)' }}
                 onClick={() => {
                   toggle()

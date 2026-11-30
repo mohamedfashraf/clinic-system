@@ -1,3 +1,4 @@
+import { ID } from '../ids'
 import type {
   CreateInvoiceInput,
   Invoice,
@@ -15,12 +16,14 @@ import { audit } from '../audit'
 import { nowLocal, num, round2, todayLocal, trimOrNull } from '../util'
 import { baseCurrency } from './money'
 import { consumeStock, getProduct, returnStock } from './inventory'
+import { FILE_IS, NO, NO_IS, noParams } from '../numbers'
+import { deviceLetter } from '../db'
 import { getPatient, INVOICE_SELECT, patientBalance, withRemaining } from './patients'
 
 const METHODS: PaymentMethod[] = ['cash', 'card', 'transfer', 'wallet', 'other']
 
-function nextInvoiceNumber(db: DB): number {
-  const r = db.prepare('SELECT MAX(number) AS m FROM invoices').get() as { m: number | null }
+function nextInvoiceNumber(db: DB, letter: string): number {
+  const r = db.prepare('SELECT MAX(number) AS m FROM invoices WHERE letter = ?').get(letter) as { m: number | null }
   return (r.m ?? 0) + 1
 }
 
@@ -33,7 +36,7 @@ export function createInvoice(
   db: DB,
   user: SessionUser,
   input: CreateInvoiceInput
-): { invoiceId: number; number: number; paymentId: number | null } {
+): { invoiceId: number; number: string; paymentId: number | null } {
   getPatient(db, input.patientId)
   assert(Array.isArray(input.items) && input.items.length > 0, 'no_items')
   const method = input.payment?.method ?? 'cash'
@@ -45,17 +48,20 @@ export function createInvoice(
   const rate = currency ? 0 : 1
 
   return db.transaction(() => {
-    const number = nextInvoiceNumber(db)
+    const letter = deviceLetter(db)
+    const n = nextInvoiceNumber(db, letter)
+    const number = `${letter}-${n}`
     const date = trimOrNull(input.date) ?? todayLocal()
     const invoiceId = Number(
       db
         .prepare(
-          `INSERT INTO invoices(number, patient_id, date, subtotal, discount, total, area_treated, doctor_notes,
+          `INSERT INTO invoices(id, letter, number, patient_id, date, subtotal, discount, total, area_treated, doctor_notes,
             next_followup, notes, performed_by, currency, rate, status, created_by, created_at)
-           VALUES (?,?,?,0,0,0,?,?,?,?,?,?,?,'active',?,?)`
+           VALUES (${ID('invoices')},?,?,?,?,0,0,0,?,?,?,?,?,?,?,'active',?,?)`
         )
         .run(
-          number,
+          letter,
+          n,
           input.patientId,
           date,
           trimOrNull(input.areaTreated),
@@ -71,8 +77,8 @@ export function createInvoice(
     )
 
     const insertItem = db.prepare(
-      `INSERT INTO invoice_items(invoice_id, kind, service_id, product_id, batch_id, description, qty, unit, unit_price, line_total, lot_number)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`
+      `INSERT INTO invoice_items(id, invoice_id, kind, service_id, product_id, batch_id, description, qty, unit, unit_price, line_total, lot_number)
+       VALUES (${ID('invoice_items')}, ?,?,?,?,?,?,?,?,?,?,?)`
     )
     let subtotal = 0
     for (const item of input.items) {
@@ -109,7 +115,7 @@ export function createInvoice(
     if (amount > 0) {
       paymentId = Number(
         db
-          .prepare('INSERT INTO payments(invoice_id, patient_id, amount, method, at, user_id) VALUES (?,?,?,?,?,?)')
+          .prepare(`INSERT INTO payments(id, invoice_id, patient_id, amount, method, at, user_id) VALUES (${ID('payments')},?,?,?,?,?,?)`)
           .run(invoiceId, input.patientId, amount, method, nowLocal(), user.id).lastInsertRowid
       )
     }
@@ -134,7 +140,7 @@ export function addPayment(
   if (amount > inv.remaining + 0.001) throw new AppError('payment_exceeds', { remaining: inv.remaining })
   const id = Number(
     db
-      .prepare('INSERT INTO payments(invoice_id, patient_id, amount, method, at, user_id, note) VALUES (?,?,?,?,?,?,?)')
+      .prepare(`INSERT INTO payments(id, invoice_id, patient_id, amount, method, at, user_id, note) VALUES (${ID('payments')},?,?,?,?,?,?,?)`)
       .run(invoiceId, inv.patient_id, amount, method, nowLocal(), user.id, trimOrNull(note)).lastInsertRowid
   )
   audit(db, user, 'payment_added', 'invoice', invoiceId, { number: inv.number, amount, method, currency: inv.currency })
@@ -174,9 +180,9 @@ export function getInvoiceDetail(db: DB, id: number): InvoiceDetail {
     patient: getPatient(db, invoice.patient_id),
     items: db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY id').all(id) as InvoiceItem[],
     payments: db
-      .prepare('SELECT pm.*, u.display_name AS user_name FROM payments pm LEFT JOIN users u ON u.id = pm.user_id WHERE invoice_id = ? ORDER BY pm.id')
+      .prepare('SELECT pm.*, u.display_name AS user_name FROM payments pm LEFT JOIN users u ON u.id = pm.user_id WHERE invoice_id = ? ORDER BY pm.at, pm.id')
       .all(id) as Payment[],
-    receipts: db.prepare('SELECT * FROM receipts WHERE invoice_id = ? ORDER BY id DESC').all(id) as Receipt[],
+    receipts: db.prepare('SELECT * FROM receipts WHERE invoice_id = ? ORDER BY created_at DESC, id DESC').all(id) as Receipt[],
     patientBalance: patientBalance(db, invoice.patient_id)
   }
 }
@@ -197,9 +203,8 @@ export function listReceipts(
     params.to = f.to
   }
   if (f.q?.trim()) {
-    where.push('(p.full_name LIKE @q OR p.phone LIKE @q OR p.file_no = @qn OR CAST(i.number AS TEXT) = @qn)')
-    params.q = `%${f.q.trim()}%`
-    params.qn = f.q.trim().replace(/^#?0*/, '').split('-')[0]
+    where.push(`(p.full_name LIKE @q OR p.phone LIKE @q OR ${FILE_IS} OR ${NO_IS})`)
+    Object.assign(params, { q: `%${f.q.trim()}%`, ...noParams(f.q) })
   }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : ''
   const from = `FROM receipts r JOIN invoices i ON i.id = r.invoice_id JOIN patients p ON p.id = i.patient_id
@@ -207,14 +212,14 @@ export function listReceipts(
   const total = (db.prepare(`SELECT count(*) AS c ${from} ${w}`).get(params) as { c: number }).c
   const rows = db
     .prepare(
-      `SELECT r.*, i.number AS invoice_number, i.status AS invoice_status, p.id AS patient_id,
+      `SELECT r.*, ${NO} AS invoice_number, i.status AS invoice_status, p.id AS patient_id,
          p.full_name AS patient_name, p.phone AS patient_phone, pm.amount, pm.method, i.currency,
          CASE WHEN r.payment_id IS NULL THEN 1
-              ELSE (SELECT count(*) FROM payments p2 WHERE p2.invoice_id = i.id AND p2.id <= r.payment_id) END AS pay_index
-       ${from} ${w} ORDER BY r.id DESC LIMIT @limit OFFSET @offset`
+              ELSE (SELECT count(*) FROM payments p2 WHERE p2.invoice_id = i.id AND (p2.at, p2.id) <= (pm.at, pm.id)) END AS pay_index
+       ${from} ${w} ORDER BY r.created_at DESC, r.id DESC LIMIT @limit OFFSET @offset`
     )
     .all({ ...params, limit: f.limit ?? 50, offset: f.offset ?? 0 }) as (ReceiptListRow & { pay_index: number })[]
-  for (const r of rows) r.receipt_no = r.pay_index > 1 ? `${r.invoice_number}-${r.pay_index}` : String(r.invoice_number)
+  for (const r of rows) r.receipt_no = r.pay_index > 1 ? `${r.invoice_number}-${r.pay_index}` : r.invoice_number
   return { rows, total }
 }
 
@@ -233,15 +238,14 @@ export function listInvoices(
     params.to = f.to
   }
   if (f.q?.trim()) {
-    where.push('(p.full_name LIKE @q OR p.phone LIKE @q OR CAST(i.number AS TEXT) = @qn)')
-    params.q = `%${f.q.trim()}%`
-    params.qn = f.q.trim().replace(/^#?0*/, '').split('-')[0]
+    where.push(`(p.full_name LIKE @q OR p.phone LIKE @q OR ${NO_IS})`)
+    Object.assign(params, { q: `%${f.q.trim()}%`, ...noParams(f.q) })
   }
   if (f.unpaidOnly) where.push("i.status = 'active' AND i.total > COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id), 0) + 0.001")
   const w = where.length ? 'WHERE ' + where.join(' AND ') : ''
   const total = (db.prepare(`SELECT count(*) AS c FROM invoices i JOIN patients p ON p.id = i.patient_id ${w}`).get(params) as { c: number }).c
   const rows = (
-    db.prepare(`${INVOICE_SELECT} ${w} ORDER BY i.date DESC, i.id DESC LIMIT @limit OFFSET @offset`).all({
+    db.prepare(`${INVOICE_SELECT} ${w} ORDER BY i.date DESC, i.created_at DESC, i.id DESC LIMIT @limit OFFSET @offset`).all({
       ...params,
       limit: f.limit ?? 50,
       offset: f.offset ?? 0

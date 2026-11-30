@@ -1,3 +1,5 @@
+import { NO } from '../numbers'
+import { ID } from '../ids'
 import { randomUUID } from 'crypto'
 import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs'
 import { extname, join } from 'path'
@@ -35,7 +37,7 @@ export function saveAppointment(db: DB, user: SessionUser, a: AppointmentInput &
     return a.id
   }
   const id = Number(
-    db.prepare('INSERT INTO appointments(patient_id, start_at, duration_min, type, status, notes) VALUES (?,?,?,?,?,?)').run(...values)
+    db.prepare(`INSERT INTO appointments(id, patient_id, start_at, duration_min, type, status, notes) VALUES (${ID('appointments')},?,?,?,?,?,?)`).run(...values)
       .lastInsertRowid
   )
   audit(db, user, 'appointment_created', 'appointment', id)
@@ -74,7 +76,7 @@ export function addPhotos(
     ids.push(
       Number(
         db
-          .prepare('INSERT INTO photos(patient_id, kind, taken_at, caption, file, mime, created_at) VALUES (?,?,?,?,?,?,?)')
+          .prepare(`INSERT INTO photos(id, patient_id, kind, taken_at, caption, file, mime, created_at) VALUES (${ID('photos')},?,?,?,?,?,?,?)`)
           .run(patientId, ['before', 'after', 'other'].includes(kind) ? kind : 'other', takenAt || todayLocal(), trimOrNull(caption), name, mime, nowLocal())
           .lastInsertRowid
       )
@@ -124,7 +126,7 @@ export function exportCsv(db: DB, kind: 'patients' | 'inventory' | 'invoices', f
         `SELECT p.file_no, p.full_name, p.phone, p.alt_phone, p.gender, p.birth_date, p.national_id, p.address, p.how_heard,
            p.allergies, p.medical_notes, p.created_at,
            p.id
-         FROM patients p ORDER BY p.id`
+         FROM patients p ORDER BY p.created_at, p.id`
       )
       .all() as Record<string, unknown>[]
     // Two columns per currency that has sales: amounts in different currencies are never added together.
@@ -157,10 +159,10 @@ export function exportCsv(db: DB, kind: 'patients' | 'inventory' | 'invoices', f
   } else {
     rows = db
       .prepare(
-        `SELECT i.number, i.date, p.full_name AS patient, p.file_no, i.subtotal, i.discount, i.total,
+        `SELECT ${NO} AS number, i.date, p.full_name AS patient, p.file_no, i.subtotal, i.discount, i.total,
            COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id),0) AS paid, ${CUR} AS currency, CASE WHEN i.currency IS NULL OR i.rate = 0 THEN '' ELSE i.rate END AS old_rate,
            i.status, i.area_treated, i.notes
-         FROM invoices i JOIN patients p ON p.id = i.patient_id ORDER BY i.number`
+         FROM invoices i JOIN patients p ON p.id = i.patient_id ORDER BY i.created_at, i.id`
       )
       .all({ base: baseCurrency(db) }) as Record<string, unknown>[]
   }

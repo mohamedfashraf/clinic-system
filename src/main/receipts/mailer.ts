@@ -1,3 +1,4 @@
+import { docNo } from '@shared/numbers'
 import { ensureReceiptFile } from './pdf'
 import nodemailer from 'nodemailer'
 import type { Receipt } from '@shared/types'
@@ -46,8 +47,8 @@ export async function sendReceiptEmail(db: DB, receiptId: number): Promise<void>
   const total = money(detail.invoice.total, detail.invoice.currency || settings.currency, r.lang)
   const subject =
     r.lang === 'ar'
-      ? `إيصال #${detail.invoice.number} - ${detail.patient.full_name} - ${total}`
-      : `Receipt #${detail.invoice.number} - ${detail.patient.full_name} - ${total}`
+      ? `إيصال ${docNo(detail.invoice.number)} - ${detail.patient.full_name} - ${total}`
+      : `Receipt ${docNo(detail.invoice.number)} - ${detail.patient.full_name} - ${total}`
   try {
     await t.sendMail({
       from: e.from || e.user,

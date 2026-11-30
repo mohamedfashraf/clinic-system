@@ -1,3 +1,4 @@
+import { docNo } from '@shared/numbers'
 import type { Amounts } from '@shared/types'
 import i18n from './i18n'
 
@@ -77,14 +78,11 @@ export function age(birth: string | null): number | null {
   return a
 }
 
-/** Patient file number as shown everywhere: 2 -> "#0002". */
-export function fileNo(n: string | null | undefined): string {
-  return n ? `#${/^\d+$/.test(n) ? n.padStart(4, '0') : n}` : ''
-}
+export { docNo } from '@shared/numbers'
 
-/** Invoice or receipt number as shown everywhere: 3 -> "0003", "3-2" -> "0003-2" (second receipt of invoice 3). */
-export function docNo(n: string | number | null | undefined): string {
-  return String(n ?? '').replace(/^\d+/, (d) => d.padStart(4, '0'))
+/** Patient file number as shown everywhere: "A-2" -> "A-0002". */
+export function fileNo(n: string | null | undefined): string {
+  return docNo(n)
 }
 
 /** Second line under a patient's name: file number and phone. */
