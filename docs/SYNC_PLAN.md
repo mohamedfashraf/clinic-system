@@ -25,7 +25,7 @@ Decided by the owner:
 **Service: Cloudflare Worker + SQLite Durable Object**, in the owner's account (`relay/`). Free plan today: 100k requests
 and 100k row writes a day, 5 GB total, 1 GB per object. Chosen over Supabase, whose free projects pause after a week
 without use (a clinic holiday). **The service is a mailbox, not storage:** a change or a photo (full quality) is deleted from it once every
-laptop that is not blocked has it, so the space (one object, about 900 MB) only holds what is waiting. A new laptop gets a snapshot, and an existing laptop sends
+laptop that is not blocked has it, so the 5 GB (files are spread over 5 objects, 1 GB each at most) only hold what is waiting. A new laptop gets a snapshot, and an existing laptop sends
 it the photos in batches. A laptop that stays away for 60 days is shown to the admin, who can block it so that nothing piles up.
 Limits can change, so the app must keep working (offline mode) when the service refuses.
 

@@ -31,7 +31,18 @@ const MAX_BODY = 1_500_000
 const MAX_SKEW = 5 * 60_000
 const JOIN_MS = 15 * 60_000
 const MAX_JOIN_TRIES = 10
-const STORAGE_LIMIT = 900_000_000
+/** Cloudflare's free plan: 5 GB in all, 1 GB per object. Files are spread over SHARDS objects; a little is kept free. */
+export const SHARDS = 5
+const SHARD_LIMIT = 880_000_000
+const MSG_LIMIT = 500_000_000
+const PLAN = { bytes: 5_000_000_000, requests: 100_000, rows: 100_000 }
+
+/** Where the parts of files are kept (other objects, so that one clinic can use the whole 5 GB). */
+export interface Store {
+  put(shard: number, key: string, body: Uint8Array): Promise<void>
+  get(shard: number, key: string): Promise<Uint8Array | null>
+  del(shard: number, keys: string[]): Promise<void>
+}
 
 const fail = (status: number, error: string): Res => ({ status, json: { error } })
 const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
@@ -54,14 +65,18 @@ export class Relay {
     private sql: Sql,
     /** Told after every change that other laptops should fetch. */
     private notify: (exceptDevice: string) => void,
+    private store: Store,
+    /** Rows written since the last call (Cloudflare counts them). */
+    private rowsWritten: () => number,
     private now: () => number = Date.now
   ) {
     sql.all(`CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, pub TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0, ack INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS msgs(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, dev TEXT NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL)`)
-    sql.all(`CREATE TABLE IF NOT EXISTS blobs(name TEXT NOT NULL, part INTEGER NOT NULL, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(name, part))`)
+    sql.all(`CREATE TABLE IF NOT EXISTS blobs(name TEXT NOT NULL, part INTEGER NOT NULL, shard INTEGER NOT NULL, key TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(name, part))`)
     sql.all(`CREATE TABLE IF NOT EXISTS blob_info(name TEXT PRIMARY KEY, parts INTEGER NOT NULL, dev TEXT NOT NULL, at INTEGER NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS blob_for(name TEXT NOT NULL, dev TEXT NOT NULL, PRIMARY KEY(name, dev))`)
     sql.all(`CREATE TABLE IF NOT EXISTS joins(code TEXT PRIMARY KEY, dev TEXT NOT NULL, expires INTEGER NOT NULL, offer BLOB, answer BLOB, reply BLOB)`)
+    sql.all(`CREATE TABLE IF NOT EXISTS trash(shard INTEGER NOT NULL, key TEXT NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)`)
   }
 
@@ -92,7 +107,43 @@ export class Relay {
     return { id, blocked: d.blocked === 1 }
   }
 
+  private counted = { day: '', requests: 0, rows: 0 }
+
+  /** Today's use, for the bars in the app. Kept in memory and stored now and then: counting must not use the limit up. */
+  private count(): void {
+    const day = new Date(this.now()).toISOString().slice(0, 10)
+    if (!this.counted.day) {
+      const v = this.one("SELECT v FROM meta WHERE k = 'use'")?.v
+      this.counted = v ? (JSON.parse(String(v)) as typeof this.counted) : { day, requests: 0, rows: 0 }
+    }
+    if (this.counted.day !== day) this.counted = { day, requests: 0, rows: 0 }
+    this.counted.requests++
+    this.counted.rows += this.rowsWritten()
+    if (this.counted.requests % 25 === 0) this.sql.all("INSERT INTO meta(k, v) VALUES ('use', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", JSON.stringify(this.counted))
+  }
+
   async handle(r: Req): Promise<Res> {
+    this.count()
+    const res = await this.answerTo(r)
+    await this.emptyTrash()
+    return res
+  }
+
+  private async emptyTrash(): Promise<void> {
+    const rows = this.sql.all('SELECT rowid AS id, shard, key FROM trash LIMIT 500')
+    for (let s = 0; s < SHARDS; s++) {
+      const mine = rows.filter((x) => x.shard === s)
+      if (!mine.length) continue
+      try {
+        await this.store.del(s, mine.map((x) => x.key as string))
+      } catch {
+        continue // tried again at the next request
+      }
+      for (const x of mine) this.sql.all('DELETE FROM trash WHERE rowid = ?', x.id as number)
+    }
+  }
+
+  private async answerTo(r: Req): Promise<Res> {
     if (r.body.length > MAX_BODY) return fail(413, 'too_big')
     if (r.method === 'GET' && r.path === '/time') return { status: 200, json: { now: this.now() } }
     if (r.method === 'POST' && r.path === '/create') return this.create(r)
@@ -100,7 +151,8 @@ export class Relay {
     const me = await this.who(r)
     if (!me) return fail(401, 'unsigned')
     if (me.blocked) return fail(403, 'blocked')
-    this.sql.all('UPDATE devices SET seen = ? WHERE id = ?', this.now(), me.id)
+    // Once a minute is enough for "last seen", and saves the daily writes.
+    this.sql.all('UPDATE devices SET seen = ? WHERE id = ? AND seen < ?', this.now(), me.id, this.now() - 60_000)
     switch (r.method + ' ' + r.path) {
       case 'POST /push': return this.push(r, me.id)
       case 'GET /pull': return this.pull(r, me.id)
@@ -145,7 +197,7 @@ export class Relay {
     if (!/^[0-9a-f]{32}$/.test(id) || r.body.length === 0) return fail(400, 'bad_push')
     const had = this.one('SELECT seq FROM msgs WHERE id = ?', id)
     if (had) return { status: 200, json: { seq: had.seq } } // sent again after a lost answer
-    if (this.used() > STORAGE_LIMIT) return fail(507, 'full')
+    if ((this.one('SELECT COALESCE(SUM(size), 0) AS s FROM msgs')!.s as number) > MSG_LIMIT) return fail(507, 'full')
     this.sql.all('INSERT INTO msgs(id, dev, at, size, body) VALUES (?,?,?,?,?)', id, me, this.now(), r.body.length, buf(r.body))
     const seq = this.one('SELECT seq FROM msgs WHERE id = ?', id)!.seq as number
     this.sql.all("INSERT INTO meta(k, v) VALUES ('top', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", String(seq))
@@ -158,7 +210,7 @@ export class Relay {
     const after = Number(r.query.get('after') ?? 0) || 0
     const top = this.top()
     if (after > top) return fail(409, 'ahead')
-    this.sql.all('UPDATE devices SET ack = MAX(ack, ?) WHERE id = ?', after, me)
+    this.sql.all('UPDATE devices SET ack = ? WHERE id = ? AND ack < ?', after, me, after)
     this.clean()
     const rows = this.sql.all('SELECT seq, dev, body, size FROM msgs WHERE seq > ? ORDER BY seq LIMIT 50', after)
     const out: { seq: number; dev: string; body: string }[] = []
@@ -179,7 +231,7 @@ export class Relay {
   private status(): Res {
     const devices = this.sql.all('SELECT id, blocked, ack, seen FROM devices ORDER BY added, id')
     const top = this.top()
-    return { status: 200, json: { devices, top, used: this.used(), limit: STORAGE_LIMIT, now: this.now() } }
+    return { status: 200, json: { devices, top, used: this.used(), limit: PLAN.bytes, today: { requests: this.counted.requests, rows: this.counted.rows }, perDay: { requests: PLAN.requests, rows: PLAN.rows }, now: this.now() } }
   }
 
   private addDevice(r: Req, me: string): Res {
@@ -260,16 +312,28 @@ export class Relay {
 
   // ---------- files: photos and snapshots, encrypted, in parts ----------
 
-  private putBlob(r: Req, me: string): Res {
+  private async putBlob(r: Req, me: string): Promise<Res> {
     const name = r.query.get('name') ?? ''
     const part = Number(r.query.get('part')), parts = Number(r.query.get('parts'))
     if (!/^[0-9a-z.-]{8,80}$/.test(name) || !Number.isInteger(part) || !Number.isInteger(parts) || part < 0 || part >= parts || parts > 4000) return fail(400, 'bad_blob')
     const done = this.one('SELECT 1 AS x FROM blob_info WHERE name = ?', name)
     if (done) return { status: 200, json: { done: true } }
-    if (this.used() + r.body.length > STORAGE_LIMIT) return fail(507, 'full')
+    // The object with the most room.
+    const full = new Array<number>(SHARDS).fill(0)
+    for (const x of this.sql.all('SELECT shard, SUM(size) AS s FROM blobs GROUP BY shard')) full[x.shard as number] = x.s as number
+    const shard = full.indexOf(Math.min(...full))
+    if (full[shard] + r.body.length > SHARD_LIMIT) return fail(507, 'full')
     const only = r.query.get('for')
+    const key = hex(crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer)
+    await this.store.put(shard, key, r.body)
     this.sql.tx(() => {
-      this.sql.all('INSERT INTO blobs(name, part, body, size, at) VALUES (?,?,?,?,?) ON CONFLICT(name, part) DO UPDATE SET body = excluded.body, size = excluded.size, at = excluded.at', name, part, buf(r.body), r.body.length, this.now())
+      if (this.one('SELECT 1 AS x FROM blob_info WHERE name = ?', name)) {
+        // Another laptop finished the same file meanwhile.
+        this.sql.all('INSERT INTO trash(shard, key) VALUES (?,?)', shard, key)
+        return
+      }
+      this.sql.all('INSERT INTO trash(shard, key) SELECT shard, key FROM blobs WHERE name = ? AND part = ?', name, part)
+      this.sql.all('INSERT INTO blobs(name, part, shard, key, size, at) VALUES (?,?,?,?,?,?) ON CONFLICT(name, part) DO UPDATE SET shard = excluded.shard, key = excluded.key, size = excluded.size, at = excluded.at', name, part, shard, key, r.body.length, this.now())
       const have = this.one('SELECT count(*) AS c FROM blobs WHERE name = ?', name)!.c as number
       if (have < parts) return
       this.sql.all('INSERT INTO blob_info(name, parts, dev, at) VALUES (?,?,?,?)', name, parts, me, this.now())
@@ -280,13 +344,13 @@ export class Relay {
     return { status: 200, json: { done: this.one('SELECT count(*) AS c FROM blobs WHERE name = ?', name)!.c === 0 || !!this.one('SELECT 1 AS x FROM blob_info WHERE name = ?', name) } }
   }
 
-  private getBlob(r: Req): Res {
+  private async getBlob(r: Req): Promise<Res> {
     const name = r.query.get('name') ?? ''
     const info = this.one('SELECT parts FROM blob_info WHERE name = ?', name)
     if (!info) return fail(404, 'no_blob')
-    const p = this.one('SELECT body FROM blobs WHERE name = ? AND part = ?', name, Number(r.query.get('part') ?? 0))
-    if (!p) return fail(404, 'no_part')
-    const body = new Uint8Array(p.body as ArrayBuffer)
+    const p = this.one('SELECT shard, key FROM blobs WHERE name = ? AND part = ?', name, Number(r.query.get('part') ?? 0))
+    const body = p ? await this.store.get(p.shard as number, p.key as string) : null
+    if (!body) return fail(404, 'no_part')
     const head = new Uint8Array(4)
     new DataView(head.buffer).setUint32(0, info.parts as number)
     const all = new Uint8Array(4 + body.length)
@@ -303,8 +367,11 @@ export class Relay {
 
   /** Files nobody is waiting for any more. Uploads that never finished go after a day. */
   private dropFreeBlobs(): void {
-    this.sql.all('DELETE FROM blobs WHERE name IN (SELECT name FROM blob_info WHERE name NOT IN (SELECT name FROM blob_for))')
+    const free = 'name IN (SELECT name FROM blob_info WHERE name NOT IN (SELECT name FROM blob_for))'
+    this.sql.all(`INSERT INTO trash(shard, key) SELECT shard, key FROM blobs WHERE ${free}`)
+    this.sql.all(`DELETE FROM blobs WHERE ${free}`)
     this.sql.all('DELETE FROM blob_info WHERE name NOT IN (SELECT name FROM blob_for)')
+    this.sql.all('INSERT INTO trash(shard, key) SELECT shard, key FROM blobs WHERE name NOT IN (SELECT name FROM blob_info) AND at < ?', this.now() - 86_400_000)
     this.sql.all('DELETE FROM blobs WHERE name NOT IN (SELECT name FROM blob_info) AND at < ?', this.now() - 86_400_000)
   }
 

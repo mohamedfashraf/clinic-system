@@ -63,6 +63,11 @@ export interface ClientOptions {
   tmpFile: () => string
 }
 
+export interface SyncUse {
+  requests: number
+  rows: number
+}
+
 const SCHEMA = MIGRATIONS.length
 const PART = 1_000_000
 const PHOTO = /^[0-9a-f-]{36}\.bin$/
@@ -404,7 +409,7 @@ export class SyncClient {
 
   // ---------- laptops ----------
 
-  async status(): Promise<{ devices: { id: string; blocked: number; ack: number; seen: number }[]; top: number; used: number; limit: number; now: number }> {
+  async status(): Promise<{ devices: { id: string; blocked: number; ack: number; seen: number }[]; top: number; used: number; limit: number; today: SyncUse; perDay: SyncUse; now: number }> {
     return jsonOf(await this.req('GET', '/status')) as never
   }
 

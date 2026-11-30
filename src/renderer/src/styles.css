@@ -644,3 +644,37 @@ form.fill,
   text-align: center;
   overflow-wrap: anywhere;
 }
+.limits {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+/* How laptops are linked: laptop -- lock -- service -- lock -- laptop. */
+.link-flow {
+  display: flex;
+  align-items: stretch;
+}
+.link-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  text-align: center;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--row-head);
+}
+.link-line {
+  flex: 0 0 56px;
+  display: grid;
+  place-items: center;
+  color: var(--mantine-color-dimmed);
+  background: linear-gradient(var(--mantine-color-default-border), var(--mantine-color-default-border)) center / 100% 1px no-repeat;
+}
+.link-line > svg {
+  padding: 3px;
+  box-sizing: content-box;
+  background: var(--mantine-color-body);
+}

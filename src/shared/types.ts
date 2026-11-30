@@ -513,6 +513,17 @@ export interface SyncDevice {
   behind: number
 }
 
+export interface SyncOverview {
+  rows: SyncDevice[]
+  /** Space used in the service, and what the free plan gives. */
+  used: number
+  limit: number
+  /** Used today (the limits start again at midnight UTC). */
+  today: { requests: number; rows: number }
+  perDay: { requests: number; rows: number }
+  online: boolean
+}
+
 export interface BackupStatus {
   /** bad = the data is not being backed up; warn = it is, but something could still be lost. */
   level: 'ok' | 'warn' | 'bad'

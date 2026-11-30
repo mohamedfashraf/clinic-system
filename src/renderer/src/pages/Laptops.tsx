@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ActionIcon, Alert, Badge, Button, Group, Menu, Modal, PasswordInput, Progress, Stack, Table, Text, TextInput } from '@mantine/core'
-import { Ban, Cloud, Copy, Ellipsis, Info, Laptop, Pencil, Plus, TriangleAlert, Unplug } from 'lucide-react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Stack, Table, Text, TextInput } from '@mantine/core'
+import { Ban, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { SyncDevice } from '@shared/types'
+import type { SyncDevice, SyncOverview } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { askPassword, confirmAction } from '../components/common'
 import { L } from '../components/FieldLabel'
@@ -13,7 +13,12 @@ export default function LaptopsTab(): JSX.Element {
   const { t } = useTranslation()
   const s = useSync()
   if (!s) return <Stack />
-  return s.on ? <Connected /> : <TurnOn name={s.hostname} detached={s.reason === 'detached'} />
+  return s.on ? <Connected /> : (
+    <Stack gap="lg">
+      <TurnOn name={s.hostname} detached={s.reason === 'detached'} />
+      <HowLinked />
+    </Stack>
+  )
 }
 
 function TurnOn({ name: host, detached }: { name: string; detached: boolean }): JSX.Element {
@@ -59,15 +64,69 @@ function TurnOn({ name: host, detached }: { name: string; detached: boolean }): 
   )
 }
 
+const n = (x: number): string => x.toLocaleString('en-US')
+const size = (b: number): string => (b >= 1e9 ? `${+(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.round(b / 1e3)} KB`)
+
+/** One limit of the service as a bar: black, orange from 70%, red from 90%. */
+function Limit({ label, used, of, text }: { label: string; used: number; of: number; text: string }): JSX.Element {
+  const pct = of ? Math.min(100, (used / of) * 100) : 0
+  return (
+    <div>
+      <Group justify="space-between" mb={4} wrap="nowrap" gap="xs">
+        <Text size="sm">{label}</Text>
+        <Text size="sm" fw={600} className="num ltr">{text}</Text>
+      </Group>
+      <Progress value={pct > 0 ? Math.max(pct, 0.6) : 0} size={10} color={pct >= 90 ? 'red' : pct >= 70 ? 'orange' : undefined} aria-label={label} />
+      <Text size="xs" c="dimmed" mt={4} className="num">{pct > 0 && pct < 0.1 ? '< 0.1' : pct.toFixed(pct < 10 ? 1 : 0)}%</Text>
+    </div>
+  )
+}
+
+/** How separate copies of the app come to share the same data, and why other clinics never do. */
+function HowLinked(): JSX.Element {
+  const { t } = useTranslation()
+  const box = (icon: ReactNode, title: string, sub: string): JSX.Element => (
+    <div className="link-box">
+      {icon}
+      <Text size="sm" fw={600}>{title}</Text>
+      <Text size="xs" c="dimmed">{sub}</Text>
+    </div>
+  )
+  return (
+    <Card withBorder padding="md">
+      <Text fw={600} size="sm" mb="sm">{t('sync.how')}</Text>
+      <div className="link-flow">
+        {box(<Laptop size={22} strokeWidth={1.6} />, t('sync.howA'), t('sync.howAsub'))}
+        <span className="link-line"><Lock size={13} /></span>
+        {box(<Cloud size={22} strokeWidth={1.6} />, t('sync.howS'), t('sync.howSsub'))}
+        <span className="link-line"><Lock size={13} /></span>
+        {box(<Laptop size={22} strokeWidth={1.6} />, t('sync.howB'), t('sync.howBsub'))}
+      </div>
+      <Stack gap={6} mt="md">
+        {['how1', 'how2', 'how3'].map((k, i) => (
+          <Group key={k} gap={10} wrap="nowrap" align="flex-start">
+            <span className="doc-no">{i + 1}</span>
+            <Text size="sm">{t(`sync.${k}`)}</Text>
+          </Group>
+        ))}
+        <Group gap={10} wrap="nowrap" align="flex-start">
+          <Ban size={16} style={{ flexShrink: 0, marginInline: 4, marginTop: 2 }} />
+          <Text size="sm">{t('sync.how4')}</Text>
+        </Group>
+      </Stack>
+    </Card>
+  )
+}
+
 function Connected(): JSX.Element {
   const { t } = useTranslation()
   const s = useSync()
-  const [d, setD] = useState<{ rows: SyncDevice[]; used: number; limit: number; online: boolean } | null>(null)
+  const [d, setD] = useState<SyncOverview | null>(null)
   const [adding, setAdding] = useState(false)
   const [naming, setNaming] = useState<SyncDevice | null>(null)
   const [name, setName] = useState('')
   const load = useCallback(() => {
-    call<{ rows: SyncDevice[]; used: number; limit: number; online: boolean }>('sync:devices').then(setD).catch(() => {})
+    call<SyncOverview>('sync:devices').then(setD).catch(() => {})
   }, [])
   useEffect(load, [load, s?.last, s?.state])
 
@@ -83,7 +142,6 @@ function Connected(): JSX.Element {
     if (password) call('sync:leave', { password }).catch(showError)
   }
   const old = (x: SyncDevice): boolean => !x.blocked && !x.me && !!x.seen && Date.now() - new Date(x.seen).getTime() > 60 * 86_400_000
-  const pct = d && d.limit ? (d.used / d.limit) * 100 : 0
   return (
     <Stack>
       {s?.state === 'problem' && <Alert color="red" variant="light" icon={<TriangleAlert size={18} />}>{t(`sync.problem.${s.reason}`, t('sync.problem.other', { code: s.reason }))}</Alert>}
@@ -131,14 +189,17 @@ function Connected(): JSX.Element {
         </Table.Tbody>
       </Table>
       {d?.online && (
-        <div>
-          <Group justify="space-between" mb={4}>
-            <Text size="xs" c="dimmed">{t('sync.mailbox')}</Text>
-            <Text size="xs" c="dimmed" className="num">{(d.used / 1e6).toFixed(1)} / {Math.round(d.limit / 1e6)} MB</Text>
-          </Group>
-          <Progress value={Math.max(pct, 0.5)} size={6} color={pct > 80 ? 'red' : undefined} />
-        </div>
+        <Card withBorder padding="md">
+          <Text fw={600} size="sm" mb="sm"><L k="sync.limits" /></Text>
+          <div className="limits">
+            <Limit label={t('sync.limitSpace')} used={d.used} of={d.limit} text={`${size(d.used)} / ${size(d.limit)}`} />
+            <Limit label={t('sync.limitRequests')} used={d.today.requests} of={d.perDay.requests} text={`${n(d.today.requests)} / ${n(d.perDay.requests)}`} />
+            <Limit label={t('sync.limitRows')} used={d.today.rows} of={d.perDay.rows} text={`${n(d.today.rows)} / ${n(d.perDay.rows)}`} />
+          </div>
+          <Text size="xs" c="dimmed" mt="sm">{t('sync.mailbox')}</Text>
+        </Card>
       )}
+      <HowLinked />
       <AddLaptop opened={adding} onClose={() => { setAdding(false); load() }} />
       <Modal opened={!!naming} onClose={() => setNaming(null)} title={t('sync.rename')} size="sm">
         <form onSubmit={(e) => { e.preventDefault(); if (naming) call('sync:rename', { id: naming.id, name }).then(() => { setNaming(null); load() }).catch(showError) }}>

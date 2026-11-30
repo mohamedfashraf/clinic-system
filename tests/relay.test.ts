@@ -14,7 +14,7 @@ const { dir } = vi.hoisted(() => {
 })
 vi.mock('electron', () => ({ app: { getPath: () => dir, getAppPath: () => process.cwd(), getVersion: () => '0.0.0-test' } }))
 
-import { Relay } from '../relay/src/core'
+import { Relay, SHARDS, type Store } from '../relay/src/core'
 import { randomKey, unwrapKey, wrapKey } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import type { Keystore } from '../src/main/keystore'
@@ -47,6 +47,12 @@ function service() {
     },
     tx: <T>(fn: () => T): T => db.transaction(fn)()
   }
+  const files = Array.from({ length: SHARDS }, () => new Map<string, Uint8Array>())
+  const store: Store = {
+    put: async (n, k, b) => void files[n].set(k, b.slice()),
+    get: async (n, k) => files[n].get(k) ?? null,
+    del: async (n, ks) => ks.forEach((k) => files[n].delete(k))
+  }
   const http: Http = async (method, url, headers, body) => {
     if (!st.online) throw new Error('offline')
     st.calls++
@@ -59,7 +65,7 @@ function service() {
     const m = /^\/c\/([0-9a-f]{32})(\/.*)$/.exec(u.pathname)!
     if (m[2] === '/create' && headers['x-setup'] !== SETUP) return { status: 403, body: Buffer.from('{"error":"setup_key"}') }
     let relay = clinics.get(m[1])
-    if (!relay) clinics.set(m[1], (relay = new Relay(sql, () => {}, () => Date.now() + st.now)))
+    if (!relay) clinics.set(m[1], (relay = new Relay(sql, () => {}, store, () => 1, () => Date.now() + st.now)))
     const r = await relay.handle({ method, path: m[2], query: u.searchParams, headers: (h) => headers[h] ?? null, body: new Uint8Array(body ?? Buffer.alloc(0)) })
     if (m[2] === '/offer' && r.status === 200 && method === 'POST') codes.set(u.searchParams.get('code')!, m[1])
     if (st.loseAnswer && m[2] === '/push') throw new Error('answer lost')
@@ -67,7 +73,7 @@ function service() {
     if (st.tamper && m[2] === '/pull') out = st.tamper(out)
     return { status: r.status, body: out }
   }
-  return { http, db, st, rows: (t: string) => (db.prepare(`SELECT count(*) AS c FROM ${t}`).get() as { c: number }).c }
+  return { http, db, st, files, rows: (t: string) => (db.prepare(`SELECT count(*) AS c FROM ${t}`).get() as { c: number }).c }
 }
 
 interface Laptop {
@@ -158,11 +164,15 @@ describe('the service', () => {
     writeFileSync(pic, Buffer.alloc(2_500_000, 7))
     const [id] = addPhotos(a.db, user, a.mk, a.photos, 1, [pic], 'before', null, null)
     await a.client.run()
-    expect(s.rows('blobs')).toBe(3) // in parts
+    expect(s.rows('blobs')).toBe(3) // in parts, spread over the objects that share the space
+    expect(s.files.filter((f) => f.size > 0).length).toBe(3)
+    const use = await a.client.status()
+    expect([use.limit, use.used > 2_500_000, use.used < 2_700_000, use.today.requests > 0, use.perDay.requests]).toEqual([5_000_000_000, true, true, true, 100_000])
     expect(s.rows('msgs')).toBeGreaterThan(0)
     await sync(b, a, b, a)
     expect(getPhotoDataUrl(b.db, b.mk, b.photos, id)).toBe(getPhotoDataUrl(a.db, a.mk, a.photos, id))
-    expect([s.rows('msgs'), s.rows('blobs'), s.rows('blob_info')]).toEqual([0, 0, 0])
+    expect([s.rows('msgs'), s.rows('blobs'), s.rows('blob_info'), s.rows('trash'), s.files.reduce((n, f) => n + f.size, 0)]).toEqual([0, 0, 0, 0, 0])
+    expect((await a.client.status()).used).toBe(0)
   })
 
   it('a photo that is gone from the service is asked for again, from any laptop that has it', async () => {
@@ -191,7 +201,7 @@ describe('the service', () => {
     writeFileSync(pic, 'PLAINPICTURE'.repeat(50))
     addPhotos(a.db, user, a.mk, a.photos, 1, [pic], 'before', 'caption-secret', null)
     await sync(a, b)
-    const dump = Buffer.concat([...s.st.seen, s.db.serialize()])
+    const dump = Buffer.concat([...s.st.seen, s.db.serialize(), ...s.files.flatMap((f) => [...f.values()].map((b) => Buffer.from(b)))])
     for (const t of ['Mona', 'Secretname', 'Zainab', 'Verysecret', '01011112222', 'PLAINPICTURE', 'caption-secret', 'secret123', 'Clinic PC', 'Doctor laptop', a.mk.toString('hex')]) {
       expect([t, dump.includes(Buffer.from(t))]).toEqual([t, false])
     }

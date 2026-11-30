@@ -4,6 +4,7 @@ import { Relay, type Bind, type Req } from './core'
 interface Env {
   CLINIC: DurableObjectNamespace<Clinic>
   CODES: DurableObjectNamespace<Codes>
+  FILES: DurableObjectNamespace<Files>
   /** Set with `wrangler secret put SETUP_KEY`: without it nobody can create a clinic on this service. */
   SETUP_KEY?: string
 }
@@ -15,13 +16,36 @@ export class Clinic extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     const sql = ctx.storage.sql
+    let rows = 0
+    const shard = (n: number): DurableObjectStub<Files> => env.FILES.get(env.FILES.idFromName(`${ctx.id.toString()}-${n}`))
     this.relay = new Relay(
       {
-        all: (q: string, ...b: Bind[]) => sql.exec(q, ...b).toArray() as Record<string, unknown>[],
+        all: (q: string, ...b: Bind[]) => {
+          const c = sql.exec(q, ...b)
+          const r = c.toArray() as Record<string, unknown>[]
+          rows += c.rowsWritten
+          return r
+        },
         tx: (fn) => ctx.storage.transactionSync(fn)
       },
       (except) => {
         for (const ws of ctx.getWebSockets()) if (!except || !ctx.getTags(ws).includes(except)) ws.send('new')
+      },
+      {
+        put: async (n, key, body) => {
+          rows++
+          await shard(n).put(key, body)
+        },
+        get: (n, key) => shard(n).read(key),
+        del: async (n, keys) => {
+          rows += keys.length
+          await shard(n).del(keys)
+        }
+      },
+      () => {
+        const n = rows
+        rows = 0
+        return n
       }
     )
   }
@@ -62,6 +86,24 @@ export class Clinic extends DurableObject<Env> {
     } catch {
       /* already closed */
     }
+  }
+}
+
+/** Parts of photos and snapshots, already encrypted. Several of these share the space of one clinic. */
+export class Files extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS parts(key TEXT PRIMARY KEY, body BLOB NOT NULL) WITHOUT ROWID')
+  }
+  async put(key: string, body: Uint8Array): Promise<void> {
+    this.ctx.storage.sql.exec('INSERT INTO parts(key, body) VALUES (?, ?)', key, body.slice().buffer)
+  }
+  async read(key: string): Promise<Uint8Array | null> {
+    const r = this.ctx.storage.sql.exec('SELECT body FROM parts WHERE key = ?', key).toArray()[0] as { body: ArrayBuffer } | undefined
+    return r ? new Uint8Array(r.body) : null
+  }
+  async del(keys: string[]): Promise<void> {
+    for (const k of keys) this.ctx.storage.sql.exec('DELETE FROM parts WHERE key = ?', k)
   }
 }
 

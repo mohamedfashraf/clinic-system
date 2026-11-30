@@ -3,7 +3,7 @@ import { copyFileSync, rmSync, writeFileSync } from 'fs'
 import { hostname, tmpdir } from 'os'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
-import type { SyncDevice, SyncStatus } from '@shared/types'
+import type { SyncDevice, SyncOverview, SyncStatus } from '@shared/types'
 import { migrate, openEncrypted, type DB } from '../db'
 import { AppError, assert } from '../errors'
 import { broadcastChange, onChange } from '../ipc'
@@ -151,7 +151,7 @@ async function run(): Promise<void> {
   } finally {
     running = false
     if (c === client && alive()) {
-      const wait = again ? 200 : state === 'online' ? 30_000 : Math.min(5_000 * 2 ** Math.min(fails, 3), 30_000)
+      const wait = again ? 200 : state === 'online' ? (ws?.readyState === 1 ? 120_000 : 30_000) : Math.min(5_000 * 2 ** Math.min(fails, 3), 30_000)
       timer = setTimeout(() => void run(), wait)
     }
   }
@@ -277,7 +277,7 @@ export async function cancelOffer(): Promise<void> {
   await client?.cancelOffer().catch(() => {})
 }
 
-export async function devices(): Promise<{ rows: SyncDevice[]; used: number; limit: number; online: boolean }> {
+export async function devices(): Promise<SyncOverview> {
   const c = need()
   const known = roster(db!)
   const s = await c.status().catch(() => null)
@@ -288,6 +288,8 @@ export async function devices(): Promise<{ rows: SyncDevice[]; used: number; lim
     }),
     used: s?.used ?? 0,
     limit: s?.limit ?? 0,
+    today: s?.today ?? { requests: 0, rows: 0 },
+    perDay: s?.perDay ?? { requests: 0, rows: 0 },
     online: !!s
   }
 }

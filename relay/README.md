@@ -32,7 +32,7 @@ You need it only if you use the app on several laptops. Do this once, on one PC 
 ## Good to know
 
 - **Free plan:** Cloudflare's published free limits are far above what a clinic needs (100,000 requests and row writes a day). Check them
-  from time to time, they can change. About 900 MB can wait in the service at once; Settings › Laptops shows how much does.
+  from time to time, they can change. Settings › Laptops shows the space (5 GB) and today's use as bars.
 - **Your data is never only here.** Every laptop has all of it. If the service disappears, the laptops keep working, only not together.
 - **Update the service** after an app update that says so: `npx wrangler deploy` in this folder.
 - **Lost laptop:** block it in Settings › Laptops from another laptop. Then change the passwords of the people who used it.
