@@ -442,8 +442,9 @@ describe('several laptops: numbers, ids and stock', () => {
     expect([db.pragma('user_version', { simple: true }), (db.prepare('SELECT count(*) c FROM products').get() as { c: number }).c, db.pragma('foreign_keys', { simple: true })]).toEqual([6, 1, 1])
   })
 
-  it('every version of the database can be upgraded', () => {
+  it('every version of the database can be upgraded', async () => {
     for (let v = 1; v < MIGRATIONS.length; v++) {
+      await new Promise((r) => setTimeout(r, 0))
       const db = oldDb(v)
       db.exec("INSERT INTO patients(id, file_no, full_name, created_at) VALUES (1,'" + (v < 7 ? '4' : 'A-4') + "','P','x')")
       migrate(db)

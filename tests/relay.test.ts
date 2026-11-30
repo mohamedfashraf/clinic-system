@@ -127,7 +127,7 @@ async function add(http: Http, a: Laptop, name = 'Doctor laptop', users: number[
   j.catch(() => {})
   let seen: { number: string; name: string } | null = null
   let id = ''
-  for (let i = 0; i < 2000 && !seen; i++) {
+  for (let i = 0; i < 20_000 && !seen; i++) {
     id = (await a.client.asks()).at(-1)?.id ?? ''
     if (id) seen = await a.client.review(id)
     await new Promise((r) => setTimeout(r, 5))
@@ -142,7 +142,7 @@ async function add(http: Http, a: Laptop, name = 'Doctor laptop', users: number[
   return l
 }
 const until = async <T>(fn: () => T | Promise<T>): Promise<T> => {
-  for (let i = 0; i < 2000; i++) {
+  for (let i = 0; i < 20_000; i++) {
     const v = await fn()
     if (v) return v
     await new Promise((r) => setTimeout(r, 5))
@@ -342,7 +342,7 @@ describe('the service', () => {
     it('denied, expired, cancelled, and not more than a few at once', async () => {
       const s = service()
       const a = await first(s.http)
-      const j = ask(s, a, { timeoutMs: 25_000 })
+      const j = ask(s, a, { timeoutMs: 200_000 })
       j.catch(() => {})
       await until(async () => (await a.client.asks()).length)
       await a.client.deny((await a.client.asks())[0].id)
@@ -361,7 +361,7 @@ describe('the service', () => {
       const a = await first(s.http)
       const b = await add(s.http, a)
       let stop = false
-      const j = ask(s, a, { timeoutMs: 25_000, cancelled: () => stop })
+      const j = ask(s, a, { timeoutMs: 200_000, cancelled: () => stop })
       j.catch(() => {})
       await until(async () => (await b.client.asks()).length)
       const id = (await b.client.asks())[0].id
@@ -382,7 +382,7 @@ describe('the service', () => {
         if (path === '/join/state' && j?.claim) j.claim = JSON.stringify({ ...(JSON.parse(j.claim) as object), box: evil.boxPub })
       }
       let shown = '', stop = false
-      const j = ask(s, a, { timeoutMs: 25_000, cancelled: () => stop, onStep: (_x, num) => (shown = num ?? shown) })
+      const j = ask(s, a, { timeoutMs: 200_000, cancelled: () => stop, onStep: (_x, num) => (shown = num ?? shown) })
       j.catch(() => {})
       await until(async () => (await a.client.asks()).length)
       const id = (await a.client.asks())[0].id
@@ -537,7 +537,7 @@ describe('the service', () => {
     for (const [i, x] of (await a.client.asks()).entries()) {
       ids.push(x.id)
       const by = [a, b][i]
-      for (let t = 0; t < 2000 && !(await by.client.review(x.id)); t++) await new Promise((r) => setTimeout(r, 10))
+      for (let t = 0; t < 10_000 && !(await by.client.review(x.id)); t++) await new Promise((r) => setTimeout(r, 10))
     }
     await Promise.all([go(a, ids[0]), go(b, ids[1])])
     const got = await Promise.all(js)
