@@ -786,7 +786,7 @@ function AuditTab(): JSX.Element {
           {d?.rows.map((r) => (
             <Table.Tr key={r.id}>
               <Table.Td className="num">{r.at}</Table.Td>
-              <Table.Td>{r.username}{r.laptop && <> <span className="doc-no">{r.laptop}</span></>}</Table.Td>
+              <Table.Td>{r.username}{r.laptop && <Text size="xs" c="dimmed"><span className="doc-no">{r.laptop}</span> {r.laptopName}</Text>}</Table.Td>
               <Table.Td><Text size="sm" fw={500}>{label(r.action)}</Text></Table.Td>
               <Table.Td c="dimmed">
                 {r.subject && <Text span size="sm" c="var(--mantine-color-text)">{r.subject}</Text>}

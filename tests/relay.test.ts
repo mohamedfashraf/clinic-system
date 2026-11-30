@@ -38,7 +38,7 @@ function service() {
     Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Buffer.isBuffer(v) ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : v]))
   const clinics = new Map<string, Relay>()
   const out0 = (path: string, r: { json?: unknown }): void => st.mitm?.(path, r)
-  const st = { online: true, now: 0, seen: [] as Buffer[], loseAnswer: false, calls: 0, tamper: null as ((b: Buffer) => Buffer) | null, mitm: null as ((path: string, r: { json?: unknown }) => void) | null }
+  const st = { on: new Set<string>(), online: true, now: 0, seen: [] as Buffer[], loseAnswer: false, calls: 0, tamper: null as ((b: Buffer) => Buffer) | null, mitm: null as ((path: string, r: { json?: unknown }) => void) | null }
   // Every clinic has its own database on Cloudflare; the tests look into the first one.
   const empty = (): typeof sql => {
     const x = new Database(':memory:')
@@ -58,6 +58,7 @@ function service() {
     get: async (n, k) => files[n].get(k) ?? null,
     del: async (n, ks) => ks.forEach((k) => files[n].delete(k))
   }
+  let last: Relay | null = null
   const http: Http = async (method, url, headers, body) => {
     if (!st.online) throw new Error('offline')
     st.calls++
@@ -66,7 +67,8 @@ function service() {
     const m = /^\/c\/([0-9a-f]{32})(\/.*)$/.exec(u.pathname)!
     if (m[2] === '/create' && headers['x-setup'] !== SETUP) return { status: 403, body: Buffer.from('{"error":"setup_key"}') }
     let relay = clinics.get(m[1])
-    if (!relay) clinics.set(m[1], (relay = new Relay(clinics.size ? empty() : sql, () => {}, store, () => 1, () => Date.now() + st.now)))
+    if (!relay) clinics.set(m[1], (relay = new Relay(clinics.size ? empty() : sql, () => {}, store, () => 1, () => Date.now() + st.now, () => st.on)))
+    last = relay
     const r = await relay.handle({ method, path: m[2], query: u.searchParams, headers: (h) => headers[h] ?? null, body: new Uint8Array(body ?? Buffer.alloc(0)) })
     if (st.mitm) out0(m[2], r)
     if (st.loseAnswer && m[2] === '/push') throw new Error('answer lost')
@@ -74,7 +76,7 @@ function service() {
     if (st.tamper && m[2] === '/pull') out = st.tamper(out)
     return { status: r.status, body: out }
   }
-  return { http, db, st, files, rows: (t: string) => (db.prepare(`SELECT count(*) AS c FROM ${t}`).get() as { c: number }).c }
+  return { http, db, st, files, relay: () => last!, rows: (t: string) => (db.prepare(`SELECT count(*) AS c FROM ${t}`).get() as { c: number }).c }
 }
 
 interface Laptop {
@@ -415,6 +417,144 @@ describe('the service', () => {
       expect(b.ks.v.users.map((u) => u.id).sort()).toEqual([1, 50])
       expect(await unwrapKey(b.ks.v.recovery, 'NEWCODE')).toBeTruthy()
     })
+  })
+
+  it('the number cannot be found by trying answers: it depends on what only the new PC knows', () => {
+    const k = makeKeys()
+    const r = { id: randomId(), sign: k.signPub, box: k.boxPub, nonce: randomId(), name: 'n', username: 'u' }
+    const c = { nonce: 'n', box: 'b' }
+    // The promise of two PCs could be the same text to an attacker; their numbers must still differ with the nonce.
+    const all = new Set(Array.from({ length: 20 }, () => joinNumber('x', { ...r, nonce: randomId() }, c)))
+    expect(all.size).toBeGreaterThan(17)
+    const src = readFileSync('src/main/sync/crypto.ts', 'utf8')
+    expect(src.slice(src.indexOf('export function joinNumber'))).not.toContain('commitment(')
+  })
+
+  describe('a laptop only staff use, with a changed app', () => {
+    const setup = async () => {
+      const s = service()
+      const a = await first(s.http)
+      a.db.prepare("INSERT INTO users(id, username, display_name, role, created_at) VALUES (50,'nour','Nour','staff','now')").run()
+      a.ks.v.users.push({ id: 50, username: 'nour', wrapped: await wrapKey(a.mk, 'nourpass1') })
+      const b = await add(s.http, a, 'Nour laptop', [50])
+      await sync(a, b, a)
+      return { s, a, b }
+    }
+    it('cannot make itself admin, change settings, or rewrite the activity log', async () => {
+      const { a, b } = await setup()
+      const log = a.db.prepare("SELECT count(*) AS c FROM audit_log").get()
+      b.db.prepare("UPDATE users SET role = 'admin' WHERE id = 50").run()
+      b.db.prepare("INSERT INTO users(id, username, display_name, role, created_at) VALUES (10000000077,'evil','E','admin','now')").run()
+      b.db.prepare("INSERT INTO settings(key, value) VALUES ('clinicName', '\"Evil\"') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run()
+      b.db.prepare("UPDATE audit_log SET details = 'changed'").run()
+      b.db.prepare("UPDATE users SET notice_read = 'zz' WHERE id = 50").run()
+      const p = add1(b, 'Real patient')
+      await b.client.push()
+      await a.client.pull()
+      expect(a.db.prepare('SELECT role, notice_read FROM users WHERE id = 50').get()).toEqual({ role: 'staff', notice_read: 'zz' })
+      expect(a.db.prepare("SELECT 1 FROM users WHERE username = 'evil'").get()).toBeUndefined()
+      expect(a.db.prepare("SELECT 1 FROM settings WHERE value LIKE '%Evil%'").get()).toBeUndefined()
+      expect(a.db.prepare("SELECT 1 FROM audit_log WHERE details = 'changed'").get()).toBeUndefined()
+      expect(log).toBeTruthy()
+      expect(a.db.prepare('SELECT 1 FROM patients WHERE id = ?').get(p)).toBeTruthy() // its normal work still arrives
+    })
+    it("cannot put in a password for the doctor, or the recovery code; its own password works", async () => {
+      const { a, b } = await setup()
+      b.ks.v.users.push({ id: 1, username: 'doc', wrapped: await wrapKey(b.mk, 'hacked123') })
+      b.ks.v.users.find((u) => u.id === 50)!.wrapped = await wrapKey(b.mk, 'nournew12')
+      b.db.prepare("DELETE FROM sync_state WHERE k = 'norecovery'").run()
+      await b.client.push()
+      await a.client.pull()
+      expect(await unwrapKey(a.ks.v.users.find((u) => u.id === 1)!.wrapped, 'secret123')).toBeTruthy()
+      expect(await unwrapKey(a.ks.v.users.find((u) => u.id === 1)!.wrapped, 'hacked123')).toBe(null)
+      expect(await unwrapKey(a.ks.v.users.find((u) => u.id === 50)!.wrapped, 'nournew12')).toBeTruthy()
+      expect(await unwrapKey(a.ks.v.recovery, 'CODE')).toBeTruthy()
+    })
+    it('cannot rename, block, add or restore: the service refuses, and the others ignore it', async () => {
+      const { a, b } = await setup()
+      for (const x of [() => b.client.block(a.me.id), () => b.client.asks(), () => b.client.review(randomId()), () => b.client.deny(randomId()), () => b.client.publishRestore(), () => b.client.req('POST', '/limit', {}, Buffer.from('{}')), () => b.client.req('POST', '/device', {}, Buffer.from('{}'))])
+        await expect(x()).rejects.toThrow('limited')
+      const before = roster(a.db)
+      await b.client.rename(a.me.id, 'Hacked')
+      await b.client.send({ v: 8, k: 'restore', gen: 99, blob: 'snap-x', key: 'ab' } as never)
+      await b.client.send({ v: 8, k: 'epoch', n: 7, keys: {} } as never)
+      await a.client.pull()
+      expect(roster(a.db)).toEqual(before)
+      expect(a.replaced.length).toBe(0)
+    })
+    it('when its person becomes an admin it may; when that ends it may not', async () => {
+      const { a, b } = await setup()
+      a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 50").run()
+      await sync(a, b)
+      expect(await b.client.asks()).toEqual([])
+      a.db.prepare("UPDATE users SET role = 'staff' WHERE id = 50").run()
+      await sync(a, b)
+      await expect(b.client.asks()).rejects.toThrow('limited')
+    })
+  })
+
+  it('an old message about a laptop, sent again by the service, changes nothing', async () => {
+    const s = service()
+    const a = await first(s.http)
+    a.db.prepare("INSERT INTO users(id, username, display_name, role, created_at) VALUES (50,'nour','Nour','staff','now')").run()
+    const b = await add(s.http, a)
+    const c = await add(s.http, a, 'C')
+    const from = (s.db.prepare("SELECT v FROM meta WHERE k = 'top'").get() as { v: string }).v
+    await a.client.setUsers(c.me.id, null)
+    const old = s.db.prepare('SELECT * FROM msgs WHERE seq > ? AND dev = ? ORDER BY seq LIMIT 1').get(Number(from), a.me.id) as { dev: string; body: Buffer; size: number }
+    await a.client.setUsers(c.me.id, [1])
+    await sync(b)
+    expect(roster(b.db).find((d) => d.id === c.me.id)!.users).toEqual([1])
+    const seq = Number((s.db.prepare("SELECT v FROM meta WHERE k = 'top'").get() as { v: string }).v) + 1
+    s.db.prepare('INSERT INTO msgs(seq, id, dev, at, size, body) VALUES (?,?,?,?,?,?)').run(seq, randomId(), old.dev, 1, old.size, old.body)
+    s.db.prepare("UPDATE meta SET v = ? WHERE k = 'top'").run(String(seq))
+    await b.client.pull()
+    expect(Number(getState(b.db, 'cursor'))).toBe(seq)
+    expect(roster(b.db).find((d) => d.id === c.me.id)!.users).toEqual([1])
+  })
+
+  it('two admins approve at the same moment: never the same letter', async () => {
+    const s = service()
+    const a = await first(s.http)
+    const b = await add(s.http, a)
+    const go = (by: Laptop, id: string) => by.client.approve(id, null, by.mk)
+    const ids: string[] = []
+    const js = [a, b].map((by, i) => joinClinic(s.http, { link: clinicLink(a.me), username: 'doc', name: 'N' + i, dbFile: join(dir, `two${i}.db`), wait: () => new Promise((r) => setTimeout(r, 5)) }))
+    js.forEach((j) => j.catch(() => {}))
+    await new Promise((r) => setTimeout(r, 40))
+    for (const [i, x] of (await a.client.asks()).entries()) {
+      ids.push(x.id)
+      const by = [a, b][i]
+      for (let t = 0; t < 100 && !(await by.client.review(x.id)); t++) await new Promise((r) => setTimeout(r, 10))
+    }
+    await Promise.all([go(a, ids[0]), go(b, ids[1])])
+    const got = await Promise.all(js)
+    expect(got.map((x) => x.me.letter).sort()).toEqual(['C', 'D'])
+    await sync(a, b)
+    expect(roster(a.db).map((d) => d.letter).join('')).toBe('ABCD')
+    expect(roster(b.db).map((d) => d.letter).join('')).toBe('ABCD')
+  })
+
+  it('who is connected and logged in: readable for the laptops, not for the service', async () => {
+    const s = service()
+    const a = await first(s.http)
+    const b = await add(s.http, a)
+    const note = b.client.hereNote(50, '0.6.0')
+    s.relay().note(b.me.id, note)
+    s.st.on.add(b.me.id)
+    let x = (await a.client.status()).devices.find((d) => d.id === b.me.id)!
+    expect(x.connected).toBe(true)
+    expect(a.client.readNote(b.me.id, x.note!)).toEqual({ user: 50, version: '0.6.0' })
+    expect(Buffer.from(note, 'base64').includes(Buffer.from('0.6.0'))).toBe(false)
+    expect(a.client.readNote(a.me.id, x.note!)).toBe(null) // not somebody else's
+    expect(a.client.readNote(b.me.id, 'rubbish')).toBe(null)
+    const other = packMessage({ v: 8, k: 'want', files: [] }, { clinic: b.me.clinic, dev: b.me.id, id: randomId(), epoch: 0, key: Buffer.from(JSON.parse(getState(b.db, 'epochs')!)[0], 'hex'), keys: b.me.keys })
+    expect(a.client.readNote(b.me.id, other.toString('base64'))).toBe(null) // another message is not a note
+    s.relay().note(b.me.id, 'x'.repeat(5000)) // too big: not taken
+    expect((await a.client.status()).devices.find((d) => d.id === b.me.id)!.note).toBe(note)
+    s.st.on.clear()
+    x = (await a.client.status()).devices.find((d) => d.id === b.me.id)!
+    expect([x.connected, a.client.readNote(b.me.id, x.note!)!.user]).toEqual([false, 50])
   })
 
   it('an unknown clinic id costs the service nothing', async () => {

@@ -679,6 +679,18 @@ form.fill,
   background: var(--mantine-color-body);
 }
 /* The number both screens show when a laptop joins. */
+.live-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mantine-color-gray-5);
+}
+.live-dot.on {
+  background: var(--mantine-color-teal-6);
+}
+
 .join-number {
   padding: 14px 24px;
   border: 1px solid var(--mantine-color-default-border);

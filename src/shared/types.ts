@@ -411,6 +411,7 @@ export interface AuditEntry {
   at: string
   /** Letter of the laptop it was done on. */
   laptop: string | null
+  laptopName: string | null
   /** Name of the patient, product, service or user it is about. */
   subject: string | null
 }
@@ -511,6 +512,11 @@ export interface SyncDevice {
   /** Who may log in on it (user ids). Null = everyone. */
   users: number[] | null
   seen: string | null
+  /** Its line to the service is open now. */
+  connected: boolean
+  /** Who is logged in (connected) or was last (not connected), and its app version. Null = it never said. */
+  user: number | null
+  version: string | null
   /** Messages it has not received yet. */
   behind: number
 }

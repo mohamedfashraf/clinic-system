@@ -59,7 +59,7 @@ export async function createClinic(db: DB, http: Http, o: { url: string; setupKe
   const url = cleanUrl(o.url)
   const dev = db.prepare('SELECT no, letter FROM device').get() as { no: number; letter: string }
   const me: Identity = { url, clinic: randomId(), id: randomId(), no: dev.no, letter: dev.letter, name: o.name.trim().slice(0, 40) || 'Laptop', keys: makeKeys() }
-  await ask(http, 'POST', `${url}/c/${me.clinic}/create`, { 'x-setup': o.setupKey.trim() }, Buffer.from(JSON.stringify({ id: me.id, pub: me.keys.signPub, sig: sign(me.keys, 'create\n' + me.id) })))
+  await ask(http, 'POST', `${url}/c/${me.clinic}/create`, { 'x-setup': o.setupKey.trim() }, Buffer.from(JSON.stringify({ id: me.id, pub: me.keys.signPub, sig: sign(me.keys, 'create\n' + me.id), no: me.no })))
   const self: Device = { id: me.id, no: me.no, letter: me.letter, name: me.name, sign: me.keys.signPub, box: me.keys.boxPub, blocked: false, users: null }
   db.transaction(() => {
     setState(db, 'roster', JSON.stringify([self]))

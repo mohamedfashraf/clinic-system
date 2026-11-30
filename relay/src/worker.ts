@@ -8,6 +8,10 @@ interface Env {
   SETUP_KEY?: string
 }
 
+/** The app says "ping" every minute: after this long without one, the laptop is gone (lid closed, power cut). */
+const SILENT_MS = 150_000
+const lastPing = (ws: WebSocket): number => (ws.deserializeAttachment() as { at?: number } | null)?.at ?? 0
+
 /** One clinic = one object with its own small database. */
 export class Clinic extends DurableObject<Env> {
   private relay: Relay
@@ -28,7 +32,14 @@ export class Clinic extends DurableObject<Env> {
         tx: (fn) => ctx.storage.transactionSync(fn)
       },
       (except, what = 'new') => {
-        for (const ws of ctx.getWebSockets()) if (!except || !ctx.getTags(ws).includes(except)) ws.send(what)
+        for (const ws of ctx.getWebSockets()) {
+          if (except && ctx.getTags(ws).includes(except)) continue
+          try {
+            ws.send(what)
+          } catch {
+            /* closing */
+          }
+        }
       },
       {
         put: async (n, key, body) => {
@@ -45,7 +56,9 @@ export class Clinic extends DurableObject<Env> {
         const n = rows
         rows = 0
         return n
-      }
+      },
+      Date.now,
+      () => new Set(ctx.getWebSockets().filter((ws) => ws.readyState === 1 && lastPing(ws) > Date.now() - SILENT_MS).map((ws) => ctx.getTags(ws)[0]))
     )
   }
 
@@ -65,6 +78,7 @@ export class Clinic extends DurableObject<Env> {
       if (!me || me.blocked) return new Response('no', { status: 401 })
       const [client, server] = Object.values(new WebSocketPair())
       this.ctx.acceptWebSocket(server, [me.id])
+      server.serializeAttachment({ at: Date.now() })
       return new Response(null, { status: 101, webSocket: client })
     }
     const r = await this.relay.handle(req)
@@ -77,7 +91,12 @@ export class Clinic extends DurableObject<Env> {
   }
 
   webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer): void {
-    if (msg === 'ping') ws.send('pong')
+    if (typeof msg !== 'string') return
+    if (msg === 'ping') {
+      // Kept with the line itself, not in the database: no daily writes.
+      ws.serializeAttachment({ at: Date.now() })
+      ws.send('pong')
+    } else if (msg.startsWith('me:')) this.relay.note(this.ctx.getTags(ws)[0], msg.slice(3))
   }
   webSocketClose(ws: WebSocket): void {
     try {
@@ -85,6 +104,15 @@ export class Clinic extends DurableObject<Env> {
     } catch {
       /* already closed */
     }
+    this.gone(ws)
+  }
+  webSocketError(ws: WebSocket): void {
+    this.gone(ws)
+  }
+  private gone(ws: WebSocket): void {
+    const id = this.ctx.getTags(ws)[0]
+    // It may already be back on another line.
+    if (!this.ctx.getWebSockets(id).some((x) => x !== ws && x.readyState === 1)) this.relay.left(id)
   }
 }
 

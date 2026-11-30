@@ -114,8 +114,11 @@ export interface Claim {
   nonce: string
   box: string
 }
-/** Six digits from everything both sides sent. Other keys, put in by someone in between, give another number. */
+/**
+ * Six digits from everything both sides sent. It includes the new PC's own random part, which nobody else knows until the
+ * other side's answer is fixed: with the promise alone, someone in between could try answers until the numbers are equal.
+ */
 export function joinNumber(clinic: string, r: Reveal, c: Claim): string {
-  const h = crypto.createHash('sha256').update(JSON.stringify(['number', clinic, commitment(r), c.nonce, c.box])).digest()
+  const h = crypto.createHash('sha256').update(JSON.stringify(['number', clinic, r.id, r.sign, r.box, r.nonce, r.name, r.username, c.nonce, c.box])).digest()
   return String(Number(h.readBigUInt64BE(0) % 1_000_000n)).padStart(6, '0')
 }

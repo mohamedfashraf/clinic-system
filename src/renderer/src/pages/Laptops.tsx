@@ -136,6 +136,14 @@ function Connected(): JSX.Element {
     call<SyncOverview>('sync:devices').then(setD).catch(() => {})
   }, [])
   useEffect(load, [load, s?.last, s?.state])
+  // Live: at once when someone connects or leaves, and for laptops that went silent.
+  useEffect(() => {
+    const off = window.api.on('data:changed', load)
+    const h = setInterval(load, 20_000)
+    return () => { off(); clearInterval(h) }
+  }, [load])
+  const person = (id: number | null): string => people.find((u) => u.id === id)?.display_name ?? '—'
+  const live = d?.rows.filter((x) => x.connected).length ?? 0
 
   const block = async (x: SyncDevice): Promise<void> => {
     if (!(await confirmAction({ title: t('sync.block'), message: t('sync.blockConfirm', { name: x.name }), danger: true }))) return
@@ -154,7 +162,12 @@ function Connected(): JSX.Element {
       {s?.state === 'problem' && <Alert color="red" variant="light" icon={<TriangleAlert size={18} />}>{t(`sync.problem.${s.reason}`, t('sync.problem.other', { code: s.reason }))}</Alert>}
       {d?.rows.some(old) && <Alert color="orange" variant="light" icon={<Info size={18} />}>{t('sync.away')}</Alert>}
       <Group justify="space-between">
-        <Text size="sm" c="dimmed">{t('sync.about')}</Text>
+        <div>
+          {d?.online
+            ? <Group gap={8} wrap="nowrap"><span className="live-dot on" /><Text size="sm" fw={600}>{t('sync.connectedCount', { n: live, of: d.rows.filter((x) => !x.blocked).length })}</Text></Group>
+            : <Text size="sm" fw={600}>{t('sync.cantSee')}</Text>}
+          <Text size="sm" c="dimmed">{t('sync.about')}</Text>
+        </div>
         <Button leftSection={<Plus size={16} />} onClick={() => setAdding(true)} disabled={s?.state !== 'online'}>{t('sync.add')}</Button>
       </Group>
       <Table highlightOnHover>
@@ -163,7 +176,9 @@ function Connected(): JSX.Element {
             <Table.Th w={70}>{t('sync.letter')}</Table.Th>
             <Table.Th>{t('sync.laptopName')}</Table.Th>
             <Table.Th>{t('sync.who')}</Table.Th>
-            <Table.Th w={170}>{t('sync.seen')}</Table.Th>
+            <Table.Th>{t('sync.loggedIn')}</Table.Th>
+            <Table.Th w={180}>{t('sync.connection')}</Table.Th>
+            <Table.Th w={110}>{t('sync.version')}</Table.Th>
             <Table.Th w={150}>{t('common.status')}</Table.Th>
             <Table.Th w={60} />
           </Table.Tr>
@@ -174,11 +189,23 @@ function Connected(): JSX.Element {
               <Table.Td><span className="doc-no">{x.letter}</span></Table.Td>
               <Table.Td><Group gap={8} wrap="nowrap"><Laptop size={16} /><Text size="sm" fw={600}>{x.name}</Text>{x.me && <Badge size="xs" variant="light" color="gray">{t('sync.this')}</Badge>}</Group></Table.Td>
               <Table.Td c="dimmed">{x.users === null ? t('sync.everyone') : x.users.map((i) => people.find((u) => u.id === i)?.display_name ?? '?').join(' · ')}</Table.Td>
-              <Table.Td className="num" c="dimmed">{x.me ? '—' : localTime(x.seen)}</Table.Td>
+              <Table.Td>
+                {x.connected || x.me ? <Text size="sm">{person(x.user)}</Text>
+                  : x.user !== null ? <Text size="sm" c="dimmed">{t('sync.lastUser', { name: person(x.user) })}</Text>
+                  : <Text size="sm" c="dimmed">—</Text>}
+              </Table.Td>
+              <Table.Td>
+                {x.connected ? <Group gap={8} wrap="nowrap"><span className="live-dot on" /><Text size="sm">{t('sync.connectedNow')}</Text></Group>
+                  : !d.online ? <Text size="sm" c="dimmed">{t('sync.unknown')}</Text>
+                  : <div><Group gap={8} wrap="nowrap"><span className="live-dot" /><Text size="sm" c="dimmed">{t('sync.notConnected')}</Text></Group><Text size="xs" c="dimmed" className="num">{x.seen ? localTime(x.seen) : t('sync.never')}</Text></div>}
+              </Table.Td>
+              <Table.Td className="num" c="dimmed">{x.version ?? '—'}</Table.Td>
               <Table.Td>
                 {x.blocked ? <Badge color="red" variant="light">{t('sync.isBlocked')}</Badge>
+                  : !d.online ? <Badge color="gray" variant="light">{t('sync.unknown')}</Badge>
                   : x.behind > 0 && !x.me ? <Badge color="orange" variant="light">{t('sync.behind', { n: x.behind })}</Badge>
-                  : <Badge color="teal" variant="light">{t('sync.upToDate')}</Badge>}
+                  : x.connected ? <Badge color="teal" variant="light">{t('sync.upToDate')}</Badge>
+                  : <Badge color="gray" variant="light">{t('sync.nothingWaiting')}</Badge>}
               </Table.Td>
               <Table.Td>
                 {!x.blocked && (

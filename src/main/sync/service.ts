@@ -172,13 +172,24 @@ function openLive(): void {
     ws = sock
     let ping: ReturnType<typeof setInterval> | null = null
     sock.onopen = () => {
+      say()
       broadcastChange('sync:join') // asked while this PC was not listening
       // Also notices a connection that died silently (laptop lid, Wi-Fi change).
-      ping = setInterval(() => sock.readyState === 1 && sock.send('ping'), 240_000)
+      let heard = Date.now()
+      sock.addEventListener('message', () => (heard = Date.now()))
+      ping = setInterval(() => {
+        if (Date.now() - heard > 150_000) {
+          if (ws === sock) ws = null
+          if (ping) clearInterval(ping)
+          sock.close()
+          kick(0)
+        } else if (sock.readyState === 1) sock.send('ping')
+      }, 60_000)
     }
     sock.onmessage = (e) => {
       if (e.data === 'new') kick(50)
       if (e.data === 'join') broadcastChange('sync:join')
+      if (e.data === 'who') broadcastChange('sync:who')
     }
     sock.onclose = () => {
       if (ping) clearInterval(ping)
@@ -190,6 +201,13 @@ function openLive(): void {
   } catch {
     ws = null
   }
+}
+
+/** Tell the others who is logged in here (encrypted). */
+function say(): void {
+  const u = currentUser()
+  if (!u || !alive() || ws?.readyState !== 1) return
+  ws.send('me:' + client!.hereNote(u.id, app.getVersion()))
 }
 
 function closeLive(): void {
@@ -302,7 +320,9 @@ export async function devices(): Promise<SyncOverview> {
   return {
     rows: known.map((d) => {
       const x = s?.devices.find((y) => y.id === d.id)
-      return { id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: d.id === me!.id, users: d.users ?? null, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0 }
+      const mine = d.id === me!.id
+      const note = mine ? { user: currentUser()?.id ?? null, version: app.getVersion() } : c.readNote(d.id, x?.note ?? null)
+      return { id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: mine, connected: !!s && !d.blocked && (mine || !!x?.connected), user: note?.user ?? null, version: note?.version ?? null, users: d.users ?? null, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0 }
     }),
     used: s?.used ?? 0,
     limit: s?.limit ?? 0,

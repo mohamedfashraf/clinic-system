@@ -68,6 +68,11 @@ A laptop with an older app version stops receiving and says "Update this laptop"
 - Each laptop has its own signing key (Ed25519); the service refuses unsigned or blocked laptops and can't forge changes.
 - **Add a laptop:** the clinic link (not secret) + an admin's approval. The new laptop commits to its keys, the admin's PC answers with a random part,
   both screens show the same 6 digits, and the keys and data are sent encrypted for that laptop only. "Who can log in" decides whose passwords it gets.
+  The number contains the new laptop's own secret random part: with the promise alone, a service in between could try answers until the numbers match.
+- **A laptop only staff can log in on** can't manage laptops or users, change settings or rewrite the activity log, even with a changed app: the other
+  laptops ignore it and the service refuses it. A laptop for "Everyone", or with an admin, is fully trusted.
+- **Who is connected:** each laptop leaves a note (user, app version) on its open line, encrypted and signed like every message.
+- Messages about laptops carry a time: an old one sent again changes nothing. The service never gives a laptop number twice.
 - **Block a laptop:** the service refuses it at once, and the remaining laptops switch to a new sync key it never gets. What is
   already on it stays encrypted behind its passwords. Recommend BitLocker and strong passwords in the app.
 - Laptop keys live outside the database and backups, encrypted with the master key: restoring a backup can't create a twin laptop.

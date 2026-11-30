@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'path'
 import { MIGRATIONS, type DB } from '../db'
 import type { Keystore } from '../keystore'
-import { tick, quietly } from './clock'
+import { HLC, observe, tick, quietly } from './clock'
 import { commitment, joinNumber, openMessage, packMessage, randomId, readHead, seal, sha, sign, unseal, unwrapMine, wrapFor, type Claim, type Keys, type Reveal } from './crypto'
 import { randomKey, wrapKey } from '../crypto'
 import { pending, sent, waiting, type Op } from './log'
@@ -25,6 +25,8 @@ export interface Device {
   blocked: boolean
   /** Who may log in on it (user ids). Null = everyone. */
   users?: number[] | null
+  /** When this was written: an older copy, sent again by the service, changes nothing. */
+  h?: string
 }
 
 /** Who this laptop is. Kept outside the database, so restoring a backup can't make a twin of it. */
@@ -82,6 +84,8 @@ type Msg =
   | { v: number; k: 'epoch'; n: number; keys: Record<string, string> }
   /** Passwords, encrypted for each laptop separately: one gets only the people who may log in on it. */
   | { v: number; k: 'login'; to: Record<string, string> }
+  /** Not a message: the note on the open line (who is logged in here). */
+  | { v: number; k: 'here'; user: number; version: string; at: number }
   | { v: number; k: 'want'; files: string[] }
   | { v: number; k: 'restore'; gen: number; blob: string; key: string }
 
@@ -159,6 +163,37 @@ export class SyncClient {
     await this.push()
     await this.pull()
     await this.photos()
+    await this.tellLimits()
+  }
+
+  /** The service must know which laptops only staff use: it refuses them what only admins may do. */
+  private async tellLimits(): Promise<void> {
+    const all = roster(this.db)
+    if (this.staffOnly(all.find((d) => d.id === this.o.me.id)!)) return
+    const want = JSON.stringify(all.filter((d) => !d.blocked && this.staffOnly(d)).map((d) => d.id))
+    const was = getState(this.db, 'limits') ?? '[]'
+    if (want === was) return
+    const a = JSON.parse(want) as string[], b = JSON.parse(was) as string[]
+    for (const id of new Set([...a, ...b])) if (a.includes(id) !== b.includes(id)) await this.req('POST', '/limit', {}, Buffer.from(JSON.stringify({ id, limited: a.includes(id) })))
+    setState(this.db, 'limits', want)
+  }
+
+  /** Who is logged in here, readable and checkable only for the other laptops. */
+  hereNote(user: number, version: string): string {
+    const epoch = newest(this.db)
+    const m: Msg = { v: SCHEMA, k: 'here', user, version, at: Date.now() + this.offset }
+    return packMessage(m, { clinic: this.o.me.clinic, dev: this.o.me.id, id: randomId(), epoch, key: Buffer.from(epochs(this.db)[String(epoch)], 'hex'), keys: this.o.me.keys }).toString('base64')
+  }
+  readNote(dev: string, note: string | null): { user: number; version: string } | null {
+    const d = roster(this.db).find((x) => x.id === dev)
+    if (!d || !note) return null
+    const keys = epochs(this.db)
+    try {
+      const m = openMessage(Buffer.from(note, 'base64'), { clinic: this.o.me.clinic, dev, pub: d.sign, key: (e) => (keys[String(e)] ? Buffer.from(keys[String(e)], 'hex') : undefined) }) as Msg
+      return m.k === 'here' ? { user: Number(m.user), version: String(m.version).slice(0, 30) } : null
+    } catch {
+      return null
+    }
   }
 
   // ---------- receive ----------
@@ -203,6 +238,8 @@ export class SyncClient {
     // Made by a newer version of the app: wait until this laptop is updated, nothing is lost.
     if (msg.v > SCHEMA) throw new SyncError('update_needed')
     const done = (): void => setState(this.db, 'cursor', String(seq))
+    const staff = this.staffOnly(from)
+    if (staff && ['device', 'epoch', 'restore'].includes(msg.k)) return skip()
     switch (msg.k) {
       case 'ops': {
         try {
@@ -211,7 +248,7 @@ export class SyncClient {
           this.damaged++
           return skip()
         }
-        return applyOps(this.db, msg.ops, done).tables
+        return applyOps(this.db, staff ? msg.ops.filter((o) => this.staffMay(o, from)) : msg.ops, done).tables
       }
       case 'device':
         this.db.transaction(() => {
@@ -231,7 +268,8 @@ export class SyncClient {
       case 'login':
         {
           const mine = msg.to[this.o.me.id]
-          if (mine) this.takeLogins(JSON.parse(unwrapMine(this.o.me.keys, mine, `login|${this.o.me.clinic}|${dev}`).toString('utf8')) as LoginRow[])
+          const rows = mine ? (JSON.parse(unwrapMine(this.o.me.keys, mine, `login|${this.o.me.clinic}|${dev}`).toString('utf8')) as LoginRow[]) : []
+          if (mine) this.takeLogins(staff ? rows.filter((r) => r.id !== 'recovery' && from.users!.includes(Number(r.id))) : rows)
         }
         // From one person to another: the new one's password comes after the list.
         this.keepOnlyAllowed()
@@ -255,11 +293,25 @@ export class SyncClient {
     return skip()
   }
 
+  /** Only staff can log in on it: it may not manage laptops or users, even if someone changed the app on it. */
+  private staffOnly(d: Device): boolean {
+    return !!d.users && !d.users.some((id) => this.db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin'").get(id))
+  }
+  private staffMay(o: Op, d: Device): boolean {
+    if (o.t === 'settings') return false
+    if (o.t === 'audit_log') return o.o === 'i'
+    if (o.t !== 'users') return true
+    return o.o === 'u' && d.users!.includes(Number(o.r)) && Object.keys(o.d).every((k) => k === 'notice_read')
+  }
+
   private putDevice(d: Device): void {
     const all = roster(this.db)
     const old = all.find((x) => x.id === d.id)
+    if (d.h && !HLC.test(d.h)) return
+    if (d.h) observe(this.db, d.h)
+    if (old?.h && (d.h ?? '') <= old.h && !d.blocked) return
     // The keys of a laptop we know never change, and a blocked one stays blocked.
-    const next = old ? { ...old, name: String(d.name).slice(0, 40), blocked: old.blocked || !!d.blocked, users: d.users === undefined ? old.users : d.users } : { ...d, blocked: !!d.blocked }
+    const next = old ? { ...old, name: String(d.name).slice(0, 40), blocked: old.blocked || !!d.blocked, users: d.users === undefined ? old.users : d.users, h: d.h ?? old.h } : { ...d, blocked: !!d.blocked }
     setState(this.db, 'roster', JSON.stringify([...all.filter((x) => x.id !== d.id), next].sort((a, b) => a.no - b.no)))
   }
 
@@ -451,14 +503,14 @@ export class SyncClient {
 
   // ---------- laptops ----------
 
-  async status(): Promise<{ devices: { id: string; blocked: number; ack: number; seen: number }[]; top: number; used: number; limit: number; today: SyncUse; perDay: SyncUse; now: number }> {
+  async status(): Promise<{ devices: { id: string; blocked: number; ack: number; seen: number; note?: string | null; connected?: boolean }[]; top: number; used: number; limit: number; today: SyncUse; perDay: SyncUse; now: number }> {
     return jsonOf(await this.req('GET', '/status')) as never
   }
 
   async rename(id: string, name: string): Promise<void> {
     const d = roster(this.db).find((x) => x.id === id)
     if (!d) throw new SyncError('not_found')
-    const next = { ...d, name }
+    const next = { ...d, name, h: tick(this.db) }
     await this.send({ v: SCHEMA, k: 'device', device: next })
     this.putDevice(next)
   }
@@ -476,7 +528,7 @@ export class SyncClient {
     const keys = Object.fromEntries(left.map((x) => [x.id, wrapFor(x.box, key, `epoch|${this.o.me.clinic}|${n}`)]))
     await this.send({ v: SCHEMA, k: 'epoch', n, keys }, old)
     setState(this.db, 'epochs', JSON.stringify({ ...epochs(this.db), [n]: key.toString('hex') }))
-    const next = { ...d, blocked: true }
+    const next = { ...d, blocked: true, h: tick(this.db) }
     await this.send({ v: SCHEMA, k: 'device', device: next })
     this.putDevice(next)
   }
@@ -487,7 +539,7 @@ export class SyncClient {
     const ks = this.o.loadKeystore()
     if (!d || !ks) throw new SyncError('not_found')
     await this.run()
-    const next = { ...d, users }
+    const next = { ...d, users, h: tick(this.db) }
     await this.send({ v: SCHEMA, k: 'device', device: next })
     this.putDevice(next)
     if (id === this.o.me.id) this.keepOnlyAllowed()
@@ -537,10 +589,20 @@ export class SyncClient {
     const all = roster(this.db)
     let device = all.find((x) => x.id === id)
     if (!device) {
-      const no = Math.max(...all.map((x) => x.no)) + 1
-      device = { id, no, letter: letterOf(no), name: who.name.slice(0, 40), sign: who.sign, box: who.box, blocked: false, users }
+      let no = Math.max(...all.map((x) => x.no)) + 1
       // First the service (it must know it before anything is kept for it), then the other laptops.
-      await this.req('POST', '/device', {}, Buffer.from(JSON.stringify({ id, pub: who.sign, from: Number(getState(this.db, 'cursor') ?? 0) })))
+      const limited = this.staffOnly({ users } as Device)
+      for (let i = 0; ; i++) {
+        try {
+          await this.req('POST', '/device', {}, Buffer.from(JSON.stringify({ id, pub: who.sign, from: Number(getState(this.db, 'cursor') ?? 0), no, limited })))
+          break
+        } catch (e) {
+          // Another admin approved a laptop at this moment.
+          if (!(e instanceof SyncError) || e.code !== 'no_taken' || i > 20) throw e
+          no++
+        }
+      }
+      device = { id, no, letter: letterOf(no), name: who.name.slice(0, 40), sign: who.sign, box: who.box, blocked: false, users, h: tick(this.db) }
       await this.send({ v: SCHEMA, k: 'device', device })
       this.putDevice(device)
     }

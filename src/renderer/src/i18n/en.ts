@@ -471,7 +471,7 @@ const en = {
     about2: 'What is sent is encrypted on the laptop: the service cannot read it.',
     about3: 'A laptop joins only when you approve it, and a lost one can be blocked.',
     about4: 'Every laptop holds all the data, so use strong passwords and turn on BitLocker in Windows.',
-    detached: 'This data came from a backup, so this PC is not one of the laptops any more. To connect it again, start from a clean install and join with a code.',
+    detached: 'This data came from a backup, so this PC is not one of the laptops any more. To connect it again, start from a clean install and join with the clinic link.',
     url: 'Service address', setupKey: 'Setup key', laptopName: 'Laptop name', turnOn: 'Turn on', turnedOn: 'Sync is on',
     needService: 'You need your own sync service first. The guide is relay/README.md.',
     state: { connecting: 'Connecting…', online: 'Online', offline: 'Offline', problem: 'Sync problem', off: 'Off' },
@@ -489,6 +489,8 @@ const en = {
       other: 'The sync service refused: {{code}}'
     },
     sending: 'Sending {{n}}…', lastSync: 'Last sync {{date}}', waiting: '{{n}} waiting to be sent', photosComing: 'Photos still on the way: {{n}}', now: 'Sync now',
+    connection: 'Connection', connectedNow: 'Connected now', notConnected: 'Not connected', never: 'Not yet', unknown: 'Unknown', nothingWaiting: 'Nothing waiting', loggedIn: 'Logged in', lastUser: 'Last: {{name}}', version: 'Version',
+    connectedCount: 'Connected now: {{n}} of {{of}}', cantSee: 'This laptop is offline, so it cannot see who is connected.',
     letter: 'Letter', seen: 'Last seen', upToDate: 'Up to date', behind: '{{n}} behind', isBlocked: 'Blocked', rename: 'Rename',
     add: 'Invite', link: 'Clinic link', copyInvite: 'Copy invitation', copy: 'Copy', copied: 'Copied',
     add1: 'Create their user in Settings › Users, if they don\'t have one.',

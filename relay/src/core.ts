@@ -33,6 +33,7 @@ const MAX_SKEW = 5 * 60_000
 const JOIN_MS = 10 * 60_000
 const MAX_JOINS = 5
 const MAX_JOINS_HOUR = 30
+const ADMIN = ['/device', '/limit', '/block', '/asks', '/claim', '/reveal', '/reply', '/deny', '/reset']
 /** Cloudflare's free plan: 5 GB in all, 1 GB per object. Files are spread over SHARDS objects; a little is kept free. */
 export const SHARDS = 5
 const SHARD_LIMIT = 880_000_000
@@ -66,11 +67,13 @@ export class Relay {
   constructor(
     private sql: Sql,
     /** Told after every change that other laptops should fetch. */
-    private notify: (exceptDevice: string, what?: 'new' | 'join') => void,
+    private notify: (exceptDevice: string, what?: 'new' | 'join' | 'who') => void,
     private store: Store,
     /** Rows written since the last call (Cloudflare counts them). */
     private rowsWritten: () => number,
-    private now: () => number = Date.now
+    private now: () => number = Date.now,
+    /** Laptops with an open line right now. */
+    private connected: () => Set<string> = () => new Set()
   ) {}
 
   private made = false
@@ -90,6 +93,14 @@ export class Relay {
     const sql = this.sql
     this.made = true
     sql.all(`CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, pub TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0, ack INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL)`)
+    // Added later: the laptop's number (never given twice), whether only staff use it, and its own encrypted note (who is logged in).
+    for (const c of ['no INTEGER', 'limited INTEGER NOT NULL DEFAULT 0', 'note TEXT']) {
+      try {
+        sql.all(`ALTER TABLE devices ADD COLUMN ${c}`)
+      } catch {
+        /* already there */
+      }
+    }
     sql.all(`CREATE TABLE IF NOT EXISTS msgs(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, dev TEXT NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS blobs(name TEXT NOT NULL, part INTEGER NOT NULL, shard INTEGER NOT NULL, key TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(name, part))`)
     sql.all(`CREATE TABLE IF NOT EXISTS blob_info(name TEXT PRIMARY KEY, parts INTEGER NOT NULL, dev TEXT NOT NULL, at INTEGER NOT NULL)`)
@@ -115,15 +126,15 @@ export class Relay {
   }
 
   /** Which laptop signed this request? Null when unsigned, unknown or wrong. */
-  async who(r: Req, path = r.path): Promise<{ id: string; blocked: boolean } | null> {
+  async who(r: Req, path = r.path): Promise<{ id: string; blocked: boolean; limited: boolean } | null> {
     const id = r.headers('x-device') ?? ''
     const time = Number(r.headers('x-time'))
     if (!Number.isFinite(time) || Math.abs(this.now() - time) > MAX_SKEW) return null
-    const d = this.one('SELECT pub, blocked FROM devices WHERE id = ?', id)
+    const d = this.one('SELECT pub, blocked, limited FROM devices WHERE id = ?', id)
     if (!d) return null
     const text = [r.method, path, r.query.toString(), String(time), await sha256(r.body)].join('\n')
     if (!(await verify(d.pub as string, r.headers('x-sig') ?? '', text))) return null
-    return { id, blocked: d.blocked === 1 }
+    return { id, blocked: d.blocked === 1, limited: d.limited === 1 }
   }
 
   private counted = { day: '', requests: 0, rows: 0 }
@@ -171,6 +182,8 @@ export class Relay {
     const me = await this.who(r)
     if (!me) return fail(401, 'unsigned')
     if (me.blocked) return fail(403, 'blocked')
+    // A laptop only staff use can't manage laptops, whatever its app was changed into.
+    if (me.limited && ADMIN.includes(r.path)) return fail(403, 'limited')
     // Once a minute is enough for "last seen", and saves the daily writes.
     this.sql.all('UPDATE devices SET seen = ? WHERE id = ? AND seen < ?', this.now(), me.id, this.now() - 60_000)
     switch (r.method + ' ' + r.path) {
@@ -178,6 +191,7 @@ export class Relay {
       case 'GET /pull': return this.pull(r, me.id)
       case 'GET /status': return this.status()
       case 'POST /device': return this.addDevice(r, me.id)
+      case 'POST /limit': return this.limit(r)
       case 'POST /block': return this.block(r, me.id)
       case 'GET /asks': return this.asks()
       case 'POST /claim': return this.claim(r, me.id)
@@ -209,7 +223,7 @@ export class Relay {
     // Awaited above: check again so that two creates at once can't both win.
     if (this.exists()) return fail(409, 'exists')
     this.make()
-    this.sql.all('INSERT INTO devices(id, pub, seen, added) VALUES (?,?,?,?)', id, pub, this.now(), this.now())
+    this.sql.all('INSERT INTO devices(id, pub, seen, added, no) VALUES (?,?,?,?,?)', id, pub, this.now(), this.now(), Number(b.no) || 0)
     return { status: 200, json: {} }
   }
 
@@ -250,7 +264,8 @@ export class Relay {
   }
 
   private status(): Res {
-    const devices = this.sql.all('SELECT id, blocked, ack, seen FROM devices ORDER BY added, id')
+    const on = this.connected()
+    const devices = this.sql.all('SELECT id, blocked, ack, seen, note FROM devices ORDER BY added, id').map((d) => ({ ...d, connected: d.blocked === 0 && on.has(d.id as string) }))
     const top = this.top()
     return { status: 200, json: { devices, top, used: this.used(), limit: PLAN.bytes, today: { requests: this.counted.requests, rows: this.counted.rows }, perDay: { requests: PLAN.requests, rows: PLAN.rows }, now: this.now() } }
   }
@@ -260,10 +275,34 @@ export class Relay {
     const id = String(b.id ?? ''), pub = String(b.pub ?? '')
     if (!/^[0-9a-f]{32}$/.test(id) || !/^[0-9a-f]{64}$/.test(pub)) return fail(400, 'bad_device')
     if (this.one('SELECT 1 AS x FROM devices WHERE id = ? OR pub = ?', id, pub)) return fail(409, 'exists')
+    // Two admins can approve at the same moment: the number (and so the letter and the ids) must not be given twice.
+    const no = Number(b.no)
+    if (!Number.isInteger(no) || no < 0) return fail(400, 'bad_device')
+    if (this.one('SELECT 1 AS x FROM devices WHERE no = ?', no)) return fail(409, 'no_taken')
     // It starts from a snapshot, so it only needs what comes after that point.
-    this.sql.all('INSERT INTO devices(id, pub, ack, added) VALUES (?,?,?,?)', id, pub, Number(b.from ?? 0) || 0, this.now())
+    this.sql.all('INSERT INTO devices(id, pub, ack, added, no, limited) VALUES (?,?,?,?,?,?)', id, pub, Number(b.from ?? 0) || 0, this.now(), no, b.limited ? 1 : 0)
     this.notify(me)
     return { status: 200, json: {} }
+  }
+
+  private limit(r: Req): Res {
+    const b = this.json(r)
+    this.sql.all('UPDATE devices SET limited = ? WHERE id = ?', b.limited ? 1 : 0, String(b.id ?? ''))
+    return { status: 200, json: {} }
+  }
+
+  /** Through the open line: the laptop's own note, encrypted and signed by it. */
+  note(id: string, text: string): void {
+    if (text.length > 4000 || !this.exists()) return
+    this.sql.all('UPDATE devices SET note = ?, seen = ? WHERE id = ?', text, this.now(), id)
+    this.notify(id, 'who')
+  }
+
+  /** The line of a laptop closed. */
+  left(id: string): void {
+    if (!this.exists()) return
+    this.sql.all('UPDATE devices SET seen = ? WHERE id = ?', this.now(), id)
+    this.notify(id, 'who')
   }
 
   private block(r: Req, me: string): Res {

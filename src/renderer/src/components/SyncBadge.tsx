@@ -44,7 +44,10 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
   const [open, setOpen] = useState(false)
   const [list, setList] = useState<SyncDevice[]>([])
   useEffect(() => {
-    if (open && isAdmin) call<{ rows: SyncDevice[] }>('sync:devices').then((r) => setList(r.rows)).catch(() => {})
+    if (!open || !isAdmin) return
+    const load = (): void => void call<{ rows: SyncDevice[] }>('sync:devices').then((r) => setList(r.rows)).catch(() => {})
+    load()
+    return window.api.on('data:changed', load)
   }, [open, isAdmin, s?.last])
   if (!s || !s.on) return null
 
@@ -69,8 +72,8 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
           {s.missingPhotos > 0 && <Text size="xs" c="dimmed">{t('sync.photosComing', { n: s.missingPhotos })}</Text>}
           {list.filter((d) => !d.blocked).map((d) => (
             <Group key={d.id} justify="space-between" wrap="nowrap" gap="xs">
-              <Text size="sm" truncate><b>{d.letter}</b> · {d.name}{d.me ? ` (${t('sync.this')})` : ''}</Text>
-              <Text size="xs" c="dimmed" className="num" style={{ flexShrink: 0 }}>{d.me ? '' : local(d.seen)}</Text>
+              <Text size="sm" truncate><span className={d.connected ? 'live-dot on' : 'live-dot'} /> <b>{d.letter}</b> · {d.name}{d.me ? ` (${t('sync.this')})` : ''}</Text>
+              <Text size="xs" c="dimmed" className="num" style={{ flexShrink: 0 }}>{d.me ? '' : d.connected ? t('sync.connectedNow') : local(d.seen)}</Text>
             </Group>
           ))}
           <Button size="xs" variant="default" leftSection={<RefreshCw size={14} />} onClick={() => call('sync:now').catch(showError)}>{t('sync.now')}</Button>
