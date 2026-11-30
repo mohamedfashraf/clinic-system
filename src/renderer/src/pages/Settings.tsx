@@ -5,7 +5,8 @@ import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState, type ReactNode } from 'react'
 import { PAGES, type Page } from '@shared/access'
-import { ActionIcon, Checkbox, Pagination, Tooltip, UnstyledButton } from '@mantine/core'
+import { backupReason, showBackupError, BackupStatusBox, useBackupStatus } from '../components/BackupStatus'
+import { ActionIcon, Checkbox, CloseButton, Pagination, Tooltip, UnstyledButton } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { useLiveTick } from '../live'
 import { parseYmd, ymd } from '../format'
@@ -37,7 +38,7 @@ import {
 } from '@mantine/core'
 import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, Role, Settings, UpdaterStatus, User } from '@shared/types'
+import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, BackupStatus, Role, Settings, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { useSession, type PublicSettings } from '../session'
 import { askPassword, confirmAction, RecoveryCodeBox } from '../components/common'
@@ -114,16 +115,16 @@ function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Eleme
   )
 }
 
-function DirPicker({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }): JSX.Element {
+function DirPicker({ label, value, onChange, hint, clear }: { label: ReactNode; value: string; onChange: (v: string) => void; hint?: string; clear?: string }): JSX.Element {
   const { t } = useTranslation()
   return (
     <Group align="flex-end" wrap="nowrap">
-      <TextInput label={label} description={hint} value={value} readOnly style={{ flex: 1 }} classNames={{ input: 'ltr' }} />
+      <TextInput label={label} description={hint} value={value} placeholder={clear} readOnly style={{ flex: 1 }} classNames={{ input: 'ltr' }} rightSection={clear && value ? <CloseButton size="sm" aria-label={clear} onClick={() => onChange('')} /> : undefined} />
       <Button
         variant="default"
         leftSection={<IconFolder size={16} />}
         onClick={async () => {
-          const d = await call<string | null>('settings:chooseDir', { title: label }).catch(showError)
+          const d = await call<string | null>('settings:chooseDir', {}).catch(showError)
           if (d) onChange(d)
         }}
       >
@@ -366,9 +367,10 @@ function ExportModal({ opened, onClose }: { opened: boolean; onClose: () => void
           e.preventDefault()
           setBusy(true)
           try {
-            const r = await call<{ file: string } | null>('backup:export', { password: pw, exportPassword: ex })
+            const r = await call<{ file: string; missingPhotos: number } | null>('backup:export', { password: pw, exportPassword: ex })
             if (r) {
               showOk(`${t('settings.exported')}: ${r.file}`)
+              if (r.missingPhotos > 0) showError(new Error(t('backups.missingPhotos', { n: r.missingPhotos })))
               onClose()
             }
           } catch (err) {
@@ -448,8 +450,9 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
   const [exportOpen, setExportOpen] = useState(false)
   const [importFile, setImportFile] = useState<{ file: string; header: BackupHeader } | null>(null)
   const [autos, setAutos] = useState<AutoBackup[]>([])
+  const status = useBackupStatus(true)
   const loadAutos = (): void => void call<AutoBackup[]>('backup:listAuto').then(setAutos).catch(showError)
-  useEffect(loadAutos, [s.backupDir])
+  useEffect(loadAutos, [s.backupDir, status?.last])
 
   const csv = async (kind: 'patients' | 'inventory' | 'invoices'): Promise<void> => {
     const pw = await askPassword({ title: t('settings.csvTitle'), label: t('settings.yourPassword') })
@@ -464,6 +467,7 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
 
   return (
     <Stack>
+      <BackupStatusBox s={status} noButton />
       <SimpleGrid cols={2}>
         <Card withBorder>
           <Group mb="xs"><IconDatabaseExport /><Text fw={600}>{t('settings.exportTitle')}</Text></Group>
@@ -494,18 +498,22 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
       <Card withBorder>
         <Group mb="xs"><IconHistory /><Text fw={600}>{t('settings.autoBackups')}</Text></Group>
         <Text size="sm" c="dimmed" mb="sm">{t('settings.autoBackupsHint')}</Text>
-        <DirPicker label={t('settings.backupDir')} value={s.backupDir} onChange={(v) => patch({ backupDir: v })} />
+        <Stack gap="sm">
+          <DirPicker label={<L k="settings.backupDir" />} value={s.backupDir} onChange={(v) => patch({ backupDir: v })} />
+          <DirPicker label={<L k="settings.backupCopyDir" />} value={s.backupCopyDir} onChange={(v) => patch({ backupCopyDir: v })} clear={t('settings.noCopy')} />
+        </Stack>
         <Group mt="sm">
           <Button
             variant="light"
             onClick={async () => {
               try {
                 await saveFirst()
-                await call('backup:runNow')
-                showOk(t('common.done'))
+                const r = await call<BackupStatus>('backup:runNow')
+                if (r.copyError) showError(new Error(t('backups.copyFailed', { error: backupReason(r.copyError) })))
+                else showOk(t('backups.done'))
                 loadAutos()
               } catch (e) {
-                showError(e)
+                showBackupError(e)
               }
             }}
           >

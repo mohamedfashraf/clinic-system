@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
-import { extname, join } from 'path'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { extname, join, resolve } from 'path'
 import type { AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, SessionUser, Settings } from '@shared/types'
 import { handle, setAllowedOrigin } from './ipc'
 import { listNotices, markNoticesRead } from './services/notices'
@@ -19,7 +19,8 @@ import * as invoices from './services/invoices'
 import * as reports from './services/reports'
 import * as misc from './services/misc'
 import * as backup from './services/backup'
-import { getPublicSettings, getSettings, saveSettings } from './services/settings'
+import { backupIfDue, backupStatus, reason, runBackup } from './backup-jobs'
+import { getPublicSettings, getSettings, saveSettings, SYSTEM_KEYS } from './services/settings'
 import { fontsCssForPrint, generateReceipt, printHtml, clearReceiptCopies, ensureReceiptFile, receiptCopy } from './receipts/pdf'
 import { pendingEmailCount, processEmailQueue, queueReceiptEmail, sendReceiptEmail } from './receipts/mailer'
 import { receiptHtml, receiptSummary } from './receipts/template'
@@ -175,21 +176,6 @@ function backupDir(): string {
   return getSettings(getDb()).backupDir
 }
 
-function dailyBackupIfDue(): void {
-  if (!hasOpenDb()) return
-  const db = getDb()
-  const s = getSettings(db)
-  const last = s.lastAutoBackup ? new Date(s.lastAutoBackup.replace(' ', 'T')).getTime() : 0
-  if (Date.now() - last < 20 * 60 * 60 * 1000) return
-  try {
-    backup.snapshot(db, s.backupDir, 'daily', keystorePath())
-    backup.pruneBackups(s.backupDir)
-    saveSettings(db, { lastAutoBackup: nowLocal() })
-  } catch (e) {
-    console.error('daily backup failed', e)
-  }
-}
-
 async function receiptAfterSave(
   invoiceId: number,
   lang: Lang,
@@ -232,10 +218,14 @@ function registerIpc(): void {
   // App / session
   handle('app:status', 'public', (): AppStatus => ({ isSetup: auth.isSetup(), user: currentUser(), version: app.getVersion() }))
 
-  handle<auth.SetupInput>('auth:setup', 'public', (p) => auth.setup(p))
+  handle<auth.SetupInput>('auth:setup', 'public', async (p) => {
+    const r = await auth.setup(p)
+    void backupIfDue()
+    return r
+  })
   handle<{ username: string; password: string }>('auth:login', 'public', async (p) => {
     const u = await auth.login(p.username, p.password)
-    dailyBackupIfDue()
+    void backupIfDue()
     void processEmailQueue(getDb())
     return u
   })
@@ -270,9 +260,11 @@ function registerIpc(): void {
   // Settings
   handle('settings:get', 'user', () => getPublicSettings(getDb()))
   handle<Partial<Settings>>('settings:save', 'admin', (p) => {
-    const { lastAutoBackup: _l, ...rest } = p
-    void _l
-    saveSettings(getDb(), rest)
+    for (const k of SYSTEM_KEYS) delete p[k]
+    if (p.backupCopyDir) assert(resolve(p.backupCopyDir) !== resolve(p.backupDir ?? backupDir()), 'same_folder')
+    // A new second folder has no copy in it yet.
+    const moved = p.backupCopyDir !== undefined && p.backupCopyDir !== getSettings(getDb()).backupCopyDir
+    saveSettings(getDb(), { ...p, ...(moved && { lastBackupCopy: null, backupCopyError: null }) })
     return getPublicSettings(getDb())
   })
   handle<{ title?: string }>('settings:chooseDir', 'admin', async (p) => {
@@ -502,28 +494,39 @@ function registerIpc(): void {
     const header = await backup.exportBackup(db, getMasterKey(), res.filePath, p.exportPassword, {
       appVersion: app.getVersion(),
       clinicName: s.clinicName
-    })
+    }, photosDir())
     backup.auditBackup(db, u, 'backup_exported', { file: res.filePath, counts: header.counts })
-    return { file: res.filePath, header }
+    return { file: res.filePath, header, missingPhotos: header.missingPhotos }
   })
+  // On the first screen (new PC) the daily backups (.db) can be chosen too.
   handle('backup:pickFile', 'public', async () => {
-    const r = await dialog.showOpenDialog(parentWin()!, { filters: [{ name: 'Clinic backup', extensions: ['clinicbak'] }], properties: ['openFile'] })
+    const fresh = !auth.isSetup()
+    const r = await dialog.showOpenDialog(parentWin()!, { filters: [{ name: 'Clinic backup', extensions: fresh ? ['clinicbak', 'db'] : ['clinicbak'] }], properties: ['openFile'] })
     if (r.canceled) return null
+    if (fresh && r.filePaths[0].endsWith('.db')) {
+      assert(backup.isAutoBackup(r.filePaths[0]), 'backup_no_keys')
+      return { file: r.filePaths[0], daily: true, date: statSync(r.filePaths[0]).mtime.toISOString() }
+    }
     return { file: r.filePaths[0], header: backup.readBackupHeader(r.filePaths[0]) }
   })
   handle<{ file: string; password: string; exportPassword: string }>('backup:import', 'admin', async (p, u) => {
     await auth.verifyPassword(p.password)
     const db = getDb()
     const mk = Buffer.from(getMasterKey())
-    const tmp = await backup.decryptBackupTo(p.file, p.exportPassword, mk) // fails here if the export password is wrong
-    const safety = backup.snapshot(db, backupDir(), 'preimport', keystorePath())
+    const tmp = await backup.decryptBackupTo(p.file, p.exportPassword, mk, photosDir()) // fails here if the export password is wrong
+    const files = backup.photoFiles(db)
+    const safety = backup.snapshot(db, mk, backupDir(), 'preimport', keystorePath())
+    await backup.copyPhotos(files, photosDir(), backupDir())
     backup.auditBackup(db, u, 'backup_import_started', { file: p.file, safety })
     clearSession()
+    backup.clearSidecars(dbPath())
     copyFileSync(tmp, dbPath())
+    rmSync(tmp, { force: true })
     const fresh = openEncrypted(dbPath(), mk)
     const ks = loadKeystore()!
     backup.reconcileUsers(fresh, ks, { username: u.username, displayName: u.displayName })
     backup.auditBackup(fresh, u, 'backup_imported', { file: p.file })
+    backup.fixFolders(fresh)
     fresh.close()
     saveKeystore(ks)
     mk.fill(0)
@@ -531,26 +534,48 @@ function registerIpc(): void {
   })
   handle<{ file: string; exportPassword: string; username: string; password: string }>('backup:restoreFresh', 'public', async (p) => {
     assert(!auth.isSetup(), 'already_setup')
-    const r = await backup.restoreOnFreshInstall({ ...p, dbFile: dbPath() })
+    const r = await backup.restoreOnFreshInstall({ ...p, dbFile: dbPath(), photosFolder: photosDir() })
     r.mk.fill(0)
     return { recoveryCode: r.recoveryCode }
   })
+  handle<{ file: string; username: string; password: string }>('backup:restoreDailyFresh', 'public', async (p) => {
+    assert(!auth.isSetup(), 'already_setup')
+    return backup.restoreAutoOnFreshInstall({ ...p, dbFile: dbPath(), keystoreFile: keystorePath(), photosFolder: photosDir() })
+  })
+  handle('backup:status', 'admin', () => backupStatus())
   handle('backup:listAuto', 'admin', () => backup.listAutoBackups(backupDir()))
-  handle('backup:runNow', 'admin', () => {
-    const db = getDb()
-    const f = backup.snapshot(db, backupDir(), 'daily', keystorePath())
-    backup.pruneBackups(backupDir())
-    saveSettings(db, { lastAutoBackup: nowLocal() })
-    return f
+  handle('backup:runNow', 'admin', async () => {
+    try {
+      await runBackup('daily')
+    } catch (e) {
+      throw new AppError('backup_failed', { message: reason(e) })
+    }
+    return backupStatus()
   })
   handle<{ path: string; password: string }>('backup:restoreAuto', 'admin', async (p, u) => {
     await auth.verifyPassword(p.password)
     const list = backup.listAutoBackups(backupDir())
     const b = list.find((x) => x.path === p.path)
     assert(b, 'file_not_found')
-    backup.snapshot(getDb(), backupDir(), 'prerestore', keystorePath())
+    const db = getDb()
+    const dir = backupDir()
+    const mk = Buffer.from(getMasterKey())
+    const files = backup.photoFiles(db)
+    backup.snapshot(db, mk, dir, 'prerestore', keystorePath())
+    await backup.copyPhotos(files, photosDir(), dir)
+    // Photos deleted since then come back with the backup.
+    try {
+      const old = openEncrypted(b.path, mk)
+      const wanted = backup.photoFiles(old)
+      old.close()
+      await backup.restorePhotos(wanted, dir, photosDir())
+    } catch (e) {
+      console.error('photos of the backup', e)
+    }
+    mk.fill(0)
     backup.auditBackup(getDb(), u, 'auto_backup_restored', { file: b.name })
     clearSession()
+    backup.clearSidecars(dbPath())
     copyFileSync(b.path, dbPath())
     copyFileSync(b.path.replace(/\.db$/, '.keystore.json'), keystorePath())
     setTimeout(() => {
@@ -575,15 +600,13 @@ app.whenReady().then(() => {
   setAllowedOrigin(isAllowedUrl)
   registerIpc()
   createWindow()
-  initUpdater(() => {
-    if (hasOpenDb()) backup.snapshot(getDb(), backupDir(), 'preupdate', keystorePath())
-  })
+  initUpdater(() => runBackup('preupdate'))
 
   // Background jobs: retry queued emails and take the daily backup.
   setInterval(() => {
     if (hasOpenDb()) void processEmailQueue(getDb())
   }, 5 * 60 * 1000)
-  setInterval(dailyBackupIfDue, 60 * 60 * 1000)
+  setInterval(() => void backupIfDue(), 60 * 60 * 1000)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

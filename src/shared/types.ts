@@ -367,7 +367,21 @@ export interface DashboardData {
   shownCurrency: string
 }
 
+/** All amounts in the main currency, except `other`. */
+export interface ProfitData {
+  products: { id: number; name: string; unit: string; qty: number; sales: number; cost: number; waste: number; profit: number; unknownQty: number }[]
+  productSales: number
+  serviceSales: number
+  cost: number
+  waste: number
+  profit: number
+  /** Sales in other currencies, and what the stock they used cost: not part of the profit (nothing is converted). */
+  other: Amounts
+  otherCost: number
+}
+
 export interface ReportData {
+  profit: ProfitData
   revenueByDay: { day: string; revenue: number }[]
   byMethod: { method: string; total: Amounts }[]
   topServices: { name: string; count: number; total: Amounts }[]
@@ -440,6 +454,13 @@ export interface Settings {
   countryCode: string
   email: EmailSettings
   lastAutoBackup: string | null
+  /** Why the last backup failed (null = it worked), and photos that exist nowhere any more. */
+  backupError: string | null
+  backupMissingPhotos: number
+  /** Second copy of every backup ('' = none): USB drive, OneDrive... */
+  backupCopyDir: string
+  lastBackupCopy: string | null
+  backupCopyError: string | null
   /** Printer for receipts ('' = ask every time) and whether to print without the dialog. */
   printer: string
   printSilent: boolean
@@ -453,7 +474,23 @@ export interface BackupHeader {
   createdAt: string
   appVersion: string
   clinicName: string
-  counts: { patients: number; invoices: number; products: number }
+  counts: { patients: number; invoices: number; products: number; photos?: number }
+}
+
+export interface BackupStatus {
+  /** bad = the data is not being backed up; warn = it is, but something could still be lost. */
+  level: 'ok' | 'warn' | 'bad'
+  last: string | null
+  error: string | null
+  copyDir: string
+  lastCopy: string | null
+  copyError: string | null
+  copyLate: boolean
+  /** A backup is kept somewhere that survives this PC's disk dying. */
+  offDisk: boolean
+  missingPhotos: number
+  /** Folder to offer when OneDrive is set up on this PC. */
+  oneDrive: string | null
 }
 
 export interface AutoBackup {

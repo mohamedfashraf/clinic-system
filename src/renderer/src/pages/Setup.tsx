@@ -5,11 +5,14 @@ import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, Si
 import { ArchiveRestore as IconDatabaseImport, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { BackupHeader, Lang } from '@shared/types'
-import { call, showError } from '../api'
+import { call, showError, showOk } from '../api'
 import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { RecoveryCodeBox } from '../components/common'
 import { LangSwitch } from '../components/Layout'
+
+/** An exported file (own password), or a daily backup (the passwords it had). */
+type Picked = { file: string; header: BackupHeader; daily?: undefined } | { file: string; daily: true; date: string }
 
 export default function Setup(): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -24,7 +27,7 @@ export default function Setup(): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [code, setCode] = useState('')
   const [saved, setSaved] = useState(false)
-  const [backup, setBackup] = useState<{ file: string; header: BackupHeader } | null>(null)
+  const [backup, setBackup] = useState<Picked | null>(null)
   const [exportPw, setExportPw] = useState('')
 
   const pwOk = pw.length >= 8 && pw === pw2
@@ -52,6 +55,15 @@ export default function Setup(): JSX.Element {
     if (!backup) return
     setBusy(true)
     try {
+      if (backup.daily) {
+        const r = await call<{ byCode: boolean; missingPhotos: number }>('backup:restoreDailyFresh', { file: backup.file, username, password: pw })
+        // With the recovery code the next step is the login screen: "Forgot password".
+        if (!r.byCode) await call('auth:login', { username, password: pw }).catch(showError)
+        showOk(t('setup.dailyDone'))
+        if (r.missingPhotos > 0) showError(new Error(t('backups.missingPhotos', { n: r.missingPhotos })))
+        await refresh()
+        return
+      }
       const r = await call<{ recoveryCode: string }>('backup:restoreFresh', {
         file: backup.file,
         exportPassword: exportPw,
@@ -150,7 +162,7 @@ export default function Setup(): JSX.Element {
                   leftSection={<IconDatabaseImport size={18} />}
                   onClick={async () => {
                     try {
-                      const r = await call<{ file: string; header: BackupHeader } | null>('backup:pickFile')
+                      const r = await call<Picked | null>('backup:pickFile')
                       if (r) setBackup(r)
                     } catch (e) {
                       showError(e)
@@ -159,7 +171,13 @@ export default function Setup(): JSX.Element {
                 >
                   {t('setup.chooseFile')}
                 </Button>
-                {backup && (
+                {backup?.daily && (
+                  <Alert color="dark">
+                    <Text size="sm" fw={600} className="ltr">{backup.file.split(/[\\/]/).pop()}</Text>
+                    <Text size="sm">{t('setup.dailyHint')}</Text>
+                  </Alert>
+                )}
+                {backup && !backup.daily && (
                   <Alert color="dark">
                     <Text size="sm" fw={600}>{backup.header.clinicName}</Text>
                     <Text size="sm">
@@ -168,6 +186,12 @@ export default function Setup(): JSX.Element {
                     </Text>
                   </Alert>
                 )}
+                {backup?.daily ? (
+                <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">
+                  <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} classNames={{ input: 'ltr' }} />
+                  <PasswordInput label={<L k="setup.oldPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} />
+                </SimpleGrid>
+                ) : (
                 <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">
                   <PasswordInput label={<L k="settings.exportPassword" />} value={exportPw} onChange={(e) => setExportPw(e.currentTarget.value)} />
                   <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} classNames={{ input: 'ltr' }} />
@@ -179,9 +203,10 @@ export default function Setup(): JSX.Element {
                     error={pw2 && pw !== pw2 ? t('auth.passwordsDontMatch') : undefined}
                   />
                 </SimpleGrid>
+                )}
                 <Group justify="space-between" mt={4}>
                   <Button variant="default" onClick={() => setStep(0)}>{t('common.back')}</Button>
-                  <Button loading={busy} disabled={!backup || !exportPw || !username || !pwOk} onClick={() => void restore()}>
+                  <Button loading={busy} disabled={backup?.daily ? !pw : !backup || !exportPw || !username || !pwOk} onClick={() => void restore()}>
                     {t('setup.restore')}
                   </Button>
                 </Group>

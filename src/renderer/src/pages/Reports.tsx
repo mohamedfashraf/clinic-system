@@ -2,13 +2,14 @@ import { CurrencyPicker } from '../components/CurrencyPicker'
 import { PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Card, Center, Group, Progress, SegmentedControl, Stack, Text } from '@mantine/core'
+import { Badge, Card, Center, Group, Progress, SegmentedControl, Stack, Table, Text } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
-import type { Amounts, ReportData } from '@shared/types'
+import type { Amounts, ProfitData, ReportData } from '@shared/types'
 import { call, showError } from '../api'
 import { addDays, amountsText, money, parseYmd, qty, today, ymd } from '../format'
+import { L } from '../components/FieldLabel'
 import { Amount } from '../components/Amount'
 import { PageHeader } from '../components/common'
 
@@ -73,6 +74,68 @@ function everyDay(rows: ReportData['revenueByDay'], from: string, to: string): R
     out.push(rows.find((r) => r.day === day) ?? { day, revenue: 0 })
   }
   return out
+}
+
+/** What is left after the cost of the boxes used, per product. */
+function Profit({ d }: { d: ProfitData }): JSX.Element {
+  const { t } = useTranslation()
+  const unknown = d.products.filter((p) => p.unknownQty > 0)
+  const red = (n: number): string | undefined => (n < 0 ? 'red' : undefined)
+  const margin = (p: { sales: number; profit: number }): string => (p.sales > 0 ? `${Math.round((p.profit / p.sales) * 100)}%` : '—')
+  const sum: [string, number, string][] = [
+    [t('profit.products'), d.productSales, ''],
+    [t('profit.services'), d.serviceSales, '+'],
+    [t('profit.cost'), d.cost, '−'],
+    [t('profit.waste'), d.waste, '−'],
+    [t('profit.profit'), d.profit, '=']
+  ]
+  return (
+    <Card withBorder>
+      <Text fw={600} mb="xs"><L k="profit.title" /></Text>
+      <div className="profit-sum">
+        {sum.map(([k, v, sign], i) => (
+          <div key={k}>
+            <Text size="xs" c="dimmed">{sign && <b className="sign">{sign}</b>}{k}</Text>
+            <Text fw={i === 4 ? 700 : 600} size={i === 4 ? 'lg' : 'md'} c={i === 4 ? red(v) : undefined} className="num">{money(v)}</Text>
+          </div>
+        ))}
+      </div>
+      {unknown.length > 0 && (
+        <Text size="xs" c="orange.8" mt="xs">{t('profit.unknown', { names: unknown.map((p) => p.name).join(' · ') })}</Text>
+      )}
+      {(d.other.length > 0 || d.otherCost > 0) && (
+        <Text size="xs" c="dimmed" mt="xs">{t('profit.other', { sales: amountsText(d.other), cost: money(d.otherCost) })}</Text>
+      )}
+      {d.products.length > 0 && (
+        <Table mt="sm" highlightOnHover>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('inventory.name')}</Table.Th>
+              <Table.Th>{t('profit.used')}</Table.Th>
+              <Table.Th>{t('profit.sales')}</Table.Th>
+              <Table.Th>{t('profit.cost')}</Table.Th>
+              <Table.Th>{t('profit.waste')}</Table.Th>
+              <Table.Th>{t('profit.profit')}</Table.Th>
+              <Table.Th>{t('profit.margin')}</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {d.products.map((p) => (
+              <Table.Tr key={p.id}>
+                <Table.Td fw={600}>{p.name} {p.unknownQty > 0 && <Badge size="xs" variant="light" color="orange">{t('profit.noCost')}</Badge>}</Table.Td>
+                <Table.Td className="num" c="dimmed">{qty(p.qty)} {t(`inventory.units.${p.unit}`, p.unit)}</Table.Td>
+                <Table.Td className="num">{money(p.sales)}</Table.Td>
+                <Table.Td className="num">{money(p.cost)}</Table.Td>
+                <Table.Td className="num">{p.waste > 0 ? money(p.waste) : '—'}</Table.Td>
+                <Table.Td className="num" fw={700} c={red(p.profit)}>{money(p.profit)}</Table.Td>
+                <Table.Td className="num" c={red(p.profit) ?? 'dimmed'}>{margin(p)}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+    </Card>
+  )
 }
 
 export default function Reports(): JSX.Element {
@@ -155,6 +218,8 @@ export default function Reports(): JSX.Element {
               </div>
             )}
           </Box>
+
+          <Profit d={d.profit} />
 
           <div className="insights fill">
             <Box title={t('reports.topServices')} className="half">

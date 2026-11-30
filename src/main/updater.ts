@@ -3,7 +3,7 @@ import { autoUpdater } from 'electron-updater'
 import type { UpdaterStatus } from '@shared/types'
 
 let status: UpdaterStatus = { state: 'idle' }
-let beforeInstall: () => void = () => {}
+let beforeInstall: () => Promise<void> | void = () => {}
 // The check the app runs by itself is silent: nothing shows unless there is a new version.
 let quiet = false
 let found = ''
@@ -102,10 +102,10 @@ export async function downloadUpdate(): Promise<void> {
   }
 }
 
-export function installUpdate(): void {
+export async function installUpdate(): Promise<void> {
   if (!app.isPackaged) return
   try {
-    beforeInstall() // safety backup of the database
+    await beforeInstall() // safety backup of the database
   } catch (e) {
     console.error('pre-update backup failed', e)
   }

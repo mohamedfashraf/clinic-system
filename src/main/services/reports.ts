@@ -1,4 +1,4 @@
-import type { Amounts, Appointment, DashboardData, ReportData } from '@shared/types'
+import type { Amounts, Appointment, DashboardData, ProfitData, ReportData } from '@shared/types'
 import type { DB } from '../db'
 import { addDays, round2, todayLocal } from '../util'
 import { expiringBatches, lowStock, openedExpiring } from './inventory'
@@ -114,6 +114,68 @@ export function dashboard(db: DB, currency?: string | null): DashboardData {
   }
 }
 
+/**
+ * Profit in the main currency, for sales dated in the range.
+ * Sales are after discount (an invoice's discount is shared between its lines). The cost of a product line is what its
+ * own box cost: cost / size of the box x amount used. Sales in other currencies are never converted, so they and the
+ * stock they used are listed apart, outside the profit.
+ */
+export function profit(db: DB, from: string, to: string): ProfitData {
+  const base = baseCurrency(db)
+  const p = { from, to, base }
+  const share = 'CASE WHEN i.subtotal > 0 THEN i.total / i.subtotal ELSE 1 END'
+  const unit = '(b.cost / NULLIF(b.qty_total, 0))'
+  const lines = db
+    .prepare(
+      `SELECT pr.id, pr.name, pr.unit, ${CUR} AS c, SUM(it.qty) AS qty, SUM(it.line_total * (${share})) AS sales,
+         SUM(it.qty * COALESCE(${unit}, 0)) AS cost,
+         SUM(CASE WHEN COALESCE(b.cost, 0) <= 0 THEN it.qty ELSE 0 END) AS unknown
+       FROM invoice_items it JOIN invoices i ON i.id = it.invoice_id JOIN products pr ON pr.id = it.product_id
+       LEFT JOIN batches b ON b.id = it.batch_id
+       WHERE i.status = 'active' AND it.kind = 'product' AND i.date BETWEEN @from AND @to
+       GROUP BY pr.id, c`
+    )
+    .all(p) as { id: number; name: string; unit: string; c: string; qty: number; sales: number; cost: number; unknown: number }[]
+  const services = db
+    .prepare(
+      `SELECT ${CUR} AS c, SUM(it.line_total * (${share})) AS s FROM invoice_items it JOIN invoices i ON i.id = it.invoice_id
+       WHERE i.status = 'active' AND it.kind != 'product' AND i.date BETWEEN @from AND @to GROUP BY c`
+    )
+    .all(p) as { c: string; s: number }[]
+  const wasted = db
+    .prepare(
+      `SELECT pr.id, pr.name, pr.unit, SUM(-m.qty * COALESCE(${unit}, 0)) AS cost FROM stock_movements m
+       JOIN products pr ON pr.id = m.product_id LEFT JOIN batches b ON b.id = m.batch_id
+       WHERE m.type = 'waste' AND substr(m.at, 1, 10) BETWEEN @from AND @to GROUP BY pr.id`
+    )
+    .all({ from, to }) as { id: number; name: string; unit: string; cost: number }[]
+
+  const mine = lines.filter((l) => l.c === base)
+  const ids = [...new Set([...mine.map((l) => l.id), ...wasted.filter((w) => w.cost > 0).map((w) => w.id)])]
+  const products = ids
+    .map((id) => {
+      const l = mine.find((x) => x.id === id)
+      const w = wasted.find((x) => x.id === id)
+      const sales = round2(l?.sales ?? 0)
+      const cost = round2(l?.cost ?? 0)
+      const waste = round2(w?.cost ?? 0)
+      return { id, name: (l ?? w)!.name, unit: (l ?? w)!.unit, qty: round2(l?.qty ?? 0), sales, cost, waste, profit: round2(sales - cost - waste), unknownQty: round2(l?.unknown ?? 0) }
+    })
+    .sort((a, b) => b.profit - a.profit)
+  const total = (k: 'sales' | 'cost' | 'waste'): number => round2(products.reduce((s, x) => s + x[k], 0))
+  const serviceSales = round2(services.find((s) => s.c === base)?.s ?? 0)
+  return {
+    products,
+    productSales: total('sales'),
+    serviceSales,
+    cost: total('cost'),
+    waste: total('waste'),
+    profit: round2(total('sales') + serviceSales - total('cost') - total('waste')),
+    other: toAmounts([...lines.filter((l) => l.c !== base).map((l) => ({ c: l.c, s: l.sales })), ...services.filter((s) => s.c !== base)], base),
+    otherCost: round2(lines.filter((l) => l.c !== base).reduce((s, l) => s + l.cost, 0))
+  }
+}
+
 export function report(db: DB, from: string, to: string, currency?: string | null): ReportData {
   const base = baseCurrency(db)
   const shown = shownIn(base, currency)
@@ -169,6 +231,7 @@ export function report(db: DB, from: string, to: string, currency?: string | nul
   // Stock is bought in the main currency.
   const stock = db.prepare('SELECT SUM(cost) AS s FROM batches WHERE substr(received_at,1,10) BETWEEN @from AND @to').get(p) as { s: number | null }
   return {
+    profit: profit(db, from, to),
     revenueByDay: revenueByDay.map((r) => ({ ...r, revenue: round2(r.revenue) })),
     byMethod,
     topServices,

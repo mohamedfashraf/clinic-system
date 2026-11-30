@@ -9,7 +9,7 @@ type Access = 'public' | 'user' | Role
 // Channels that change data. After one succeeds, every window is told to reload (live data, no refresh button).
 const MUTATION = /:(create|update|delete|save|receive|openBox|discard|adjust|addPayment|void|import|restoreAuto|restoreFresh|generate|resetPassword|runNow|add)$/
 
-function broadcastChange(channel: string): void {
+export function broadcastChange(channel: string): void {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('data:changed', { channel })
 }
 

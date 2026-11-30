@@ -85,7 +85,10 @@ export const helpEn: Record<string, string> = {
   settings_smtpFrom: 'Name shown as sender, e.g. "Clinic <clinic@gmail.com>". Optional.',
   settings_autoSend: 'If on, "Email receipt to doctor" is already ticked on every new sale.',
   settings_autoLock: 'Lock the app after this many minutes without use, so nobody can open patient files. 0 = never.',
-  settings_backupDir: 'Where automatic backups are saved. A USB drive or OneDrive folder protects against PC failure.',
+  settings_backupDir: 'Where the daily backups are saved. Best left on this PC, with the second copy somewhere else.',
+  settings_backupCopyDir: 'Every backup is also copied here. Choose a USB drive or a OneDrive folder, so a dead or stolen PC loses nothing. Backups are encrypted.',
+  setup_oldPassword: 'The password this username had when the backup was made. Forgot it? Type the recovery code here instead.',
+  profit_title: 'Sales after discount, minus what the boxes used really cost, minus discarded stock. Main currency only. Rent, salaries and other expenses are not included.',
   settings_exportPassword: 'A separate password that protects the exported file. It will be needed to import it. Do not forget it.',
   settings_confirmExportPassword: 'Type the export password again.',
   settings_yourPassword: 'Your login password, to confirm it is you.'
@@ -176,7 +179,10 @@ export const helpAr: Record<string, string> = {
   settings_smtpFrom: 'اسم المُرسل الظاهر، مثل "Clinic <clinic@gmail.com>". اختياري.',
   settings_autoSend: 'إذا فُعّل، يكون خيار "إرسال للطبيب" محدداً مسبقاً في كل بيع جديد.',
   settings_autoLock: 'قفل البرنامج بعد هذا العدد من الدقائق دون استخدام حتى لا يفتح أحد ملفات المرضى. 0 = أبداً.',
-  settings_backupDir: 'مكان حفظ النسخ التلقائية. فلاشة USB أو مجلد OneDrive يحميك إذا تعطل الجهاز.',
+  settings_backupDir: 'مكان حفظ النسخ اليومية. الأفضل أن يبقى على هذا الجهاز مع نسخة ثانية في مكان آخر.',
+  settings_backupCopyDir: 'تُنسخ كل نسخة احتياطية هنا أيضاً. اختر فلاشة أو مجلد OneDrive حتى لا تفقد شيئاً إذا تعطل الجهاز أو سُرق. النسخ مشفرة.',
+  setup_oldPassword: 'كلمة مرور هذا المستخدم وقت النسخة. نسيتها؟ اكتب رمز الاسترداد هنا.',
+  profit_title: 'المبيعات بعد الخصم ناقص التكلفة الفعلية للعلب المستخدمة وناقص المخزون المستبعد. بالعملة الرئيسية فقط. لا تشمل الإيجار والرواتب وباقي المصروفات.',
   settings_exportPassword: 'كلمة مرور منفصلة تحمي الملف المُصدَّر، وستحتاجها عند الاستيراد. لا تنسها.',
   settings_confirmExportPassword: 'اكتب كلمة مرور التصدير مرة أخرى.',
   settings_yourPassword: 'كلمة مرور دخولك للتأكد من هويتك.'

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { readFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'fs'
 import nodeCrypto from 'crypto'
 import * as auth from '../src/main/services/auth'
 import { setDevPublicKey } from '../src/main/devkey'
-import { join } from 'path'
+import { basename, join } from 'path'
 
 const { dir } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -20,14 +20,14 @@ import { generateRecoveryCode, normalizeRecoveryCode, randomKey, unwrapKey, wrap
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import { createPatient, getPatientProfile, searchPatients } from '../src/main/services/patients'
 import { listNotices, markNoticesRead } from '../src/main/services/notices'
-import { createProduct, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
+import { createProduct, discardBatch, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoiceDetail, listInvoices, listReceipts, voidInvoice } from '../src/main/services/invoices'
-import { loadKeystore } from '../src/main/keystore'
-import { decryptBackupTo, exportBackup, reconcileUsers, readBackupHeader } from '../src/main/services/backup'
+import { loadKeystore, saveKeystore } from '../src/main/keystore'
+import { copyPhotos, decryptBackupTo, exportBackup, mirror, photoFiles, pruneBackups, reconcileUsers, readBackupHeader, restoreAutoOnFreshInstall, snapshot } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
 import { listAudit } from '../src/main/audit'
-import { exportCsv } from '../src/main/services/misc'
-import { dashboard, report } from '../src/main/services/reports'
+import { addPhotos, deletePhoto, exportCsv, getPhotoDataUrl } from '../src/main/services/misc'
+import { dashboard, profit, report } from '../src/main/services/reports'
 import { patientBalance } from '../src/main/services/patients'
 import { defaultSettings } from '../src/main/services/settings'
 import { canCall, CHANNEL_PAGES, type Page } from '../src/shared/access'
@@ -422,18 +422,186 @@ describe('backup export / import', () => {
     const { db, key } = freshDb()
     createPatient(db, user, { full_name: 'Patient One', phone: '01011112222' } as never)
     const out = join(dir, 'b.clinicbak')
-    const header = await exportBackup(db, key, out, 'export-pass-123', { appVersion: '1', clinicName: 'Test Clinic' })
+    const header = await exportBackup(db, key, out, 'export-pass-123', { appVersion: '1', clinicName: 'Test Clinic' }, dir)
     expect(header.counts.patients).toBe(1)
     expect(readBackupHeader(out).clinicName).toBe('Test Clinic')
     expect(readFileSync(out).includes(Buffer.from('Patient One'))).toBe(false)
 
-    await expect(decryptBackupTo(out, 'wrong-password', randomKey())).rejects.toThrow('wrong_export_password')
+    await expect(decryptBackupTo(out, 'wrong-password', randomKey(), join(dir, 'p0'))).rejects.toThrow('wrong_export_password')
 
     const newKey = randomKey()
-    const tmp = await decryptBackupTo(out, 'export-pass-123', newKey)
+    const tmp = await decryptBackupTo(out, 'export-pass-123', newKey, join(dir, 'p0'))
     const restored = openEncrypted(tmp, newKey)
     expect((restored.prepare('SELECT full_name FROM patients').get() as { full_name: string }).full_name).toBe('Patient One')
     restored.close()
+  })
+})
+
+describe('photos in backups', () => {
+  const pic = (n: number): Buffer => nodeCrypto.createHash('sha512').update('picture' + n).digest()
+  async function clinic(name: string) {
+    const { db, key, file } = freshDb()
+    const at = (p: string): string => join(dir, name, p)
+    for (const d of ['photos', 'backups', 'src']) mkdirSync(at(d), { recursive: true })
+    const pid = createPatient(db, user, { full_name: 'Mona', phone: '01011112222' } as never)
+    const add = (n: number): number => {
+      const f = at('src/' + n + '.jpg')
+      writeFileSync(f, pic(n))
+      return addPhotos(db, user, key, at('photos'), pid, [f], 'before', null, null)[0]
+    }
+    const ks = at('keystore.json')
+    db.prepare("INSERT OR IGNORE INTO users(id, username, display_name, role, active, created_at) VALUES (77,'mona77','M','admin',1,'x')").run()
+    saveKeystore({ version: 1, createdAt: 'x', users: [{ id: 77, username: 'mona77', wrapped: await wrapKey(key, 'secret123') }], recovery: await wrapKey(key, 'ABCD-EFGH'), failed: {} }, ks)
+    return { db, key, file, at, pid, add, ks }
+  }
+  const url = (n: number): string => 'data:image/jpeg;base64,' + pic(n).toString('base64')
+
+  it('exported file: photos open again on a new PC with a new key', async () => {
+    const c = await clinic('exp')
+    const ids = [c.add(1), c.add(2), c.add(3)]
+    // One file is lost on the PC: the export says so and keeps the rest.
+    unlinkSync(join(c.at('photos'), photoFiles(c.db)[2]))
+    const file = c.at('out.clinicbak')
+    const h = await exportBackup(c.db, c.key, file, 'export-pass-123', { appVersion: '1', clinicName: 'C' }, c.at('photos'))
+    expect([h.missingPhotos, h.counts.photos]).toEqual([1, 2])
+    expect(readFileSync(file).includes(pic(1))).toBe(false)
+    const newKey = randomKey()
+    const tmp = await decryptBackupTo(file, 'export-pass-123', newKey, c.at('pc2'))
+    const db2 = openEncrypted(tmp, newKey)
+    expect(getPhotoDataUrl(db2, newKey, c.at('pc2'), ids[0])).toBe(url(1))
+    expect(getPhotoDataUrl(db2, newKey, c.at('pc2'), ids[1])).toBe(url(2))
+    expect(() => getPhotoDataUrl(db2, newKey, c.at('pc2'), ids[2])).toThrow('photo_not_found')
+    db2.close()
+
+    // Damaged or incomplete files are refused and leave nothing behind.
+    const bytes = readFileSync(file)
+    const bad = c.at('bad.clinicbak')
+    writeFileSync(bad, bytes.subarray(0, bytes.length - 5))
+    await expect(decryptBackupTo(bad, 'export-pass-123', newKey, c.at('pc3'))).rejects.toThrow('backup_corrupted')
+    const flip = Buffer.from(bytes)
+    flip[flip.length - 1] ^= 1
+    writeFileSync(bad, flip)
+    await expect(decryptBackupTo(bad, 'export-pass-123', newKey, c.at('pc3'))).rejects.toThrow('backup_corrupted')
+    // A crafted name must not write outside the photos folder.
+    const len = bytes.readUInt32BE(10)
+    const head = JSON.parse(bytes.subarray(14, 14 + len).toString())
+    head.photos[0].file = '../../evil.bin'
+    const h2 = Buffer.from(JSON.stringify(head))
+    const l2 = Buffer.alloc(4)
+    l2.writeUInt32BE(h2.length)
+    writeFileSync(bad, Buffer.concat([bytes.subarray(0, 10), l2, h2, bytes.subarray(14 + len)]))
+    await expect(decryptBackupTo(bad, 'export-pass-123', newKey, c.at('pc3'))).rejects.toThrow('backup_corrupted')
+    expect(existsSync(c.at('pc3')) ? readdirSync(c.at('pc3')) : []).toEqual([])
+  })
+
+  it('still restores files made by older versions (no photos)', async () => {
+    const c = await clinic('v1')
+    const file = c.at('new.clinicbak')
+    await exportBackup(c.db, c.key, file, 'export-pass-123', { appVersion: '1', clinicName: 'C' }, c.at('photos'))
+    const b = readFileSync(file)
+    const len = b.readUInt32BE(10)
+    const { dbSize, photos, ...head } = JSON.parse(b.subarray(14, 14 + len).toString())
+    expect([photos.length, dbSize > 0]).toEqual([0, true])
+    const h = Buffer.from(JSON.stringify({ ...head, version: 1 }))
+    const l = Buffer.alloc(4)
+    l.writeUInt32BE(h.length)
+    writeFileSync(file, Buffer.concat([Buffer.from('CLINICBAK1'), l, h, b.subarray(14 + len)]))
+    const k = randomKey()
+    const db = openEncrypted(await decryptBackupTo(file, 'export-pass-123', k, c.at('pc2')), k)
+    expect(searchPatients(db, 'Mona').total).toBe(1)
+    db.close()
+  })
+
+  it('daily backup + second copy: the PC dies, everything comes back on a new one', async () => {
+    const c = await clinic('day')
+    const ids = [c.add(1), c.add(2)]
+    const bdir = c.at('backups')
+    const file = snapshot(c.db, c.key, bdir, 'daily', c.ks)
+    expect(await copyPhotos(photoFiles(c.db), c.at('photos'), bdir)).toBe(0)
+    await mirror(file, c.at('usb'))
+    // A photo file lost on the PC is put back from the backup.
+    const f0 = photoFiles(c.db)[0]
+    unlinkSync(join(c.at('photos'), f0))
+    expect(await copyPhotos(photoFiles(c.db), c.at('photos'), bdir)).toBe(0)
+    expect(existsSync(join(c.at('photos'), f0))).toBe(true)
+
+    c.db.close()
+    for (const d of ['photos', 'backups']) rmSync(c.at(d), { recursive: true })
+    rmSync(c.ks)
+    const usb = join(c.at('usb'), basename(file))
+    const to = { file: usb, dbFile: c.at('pc2.db'), keystoreFile: c.at('pc2-ks.json'), photosFolder: c.at('pc2-photos') }
+    await expect(restoreAutoOnFreshInstall({ ...to, username: 'mona77', password: 'wrong' })).rejects.toThrow('invalid_credentials')
+    expect([existsSync(to.dbFile), existsSync(to.keystoreFile)]).toEqual([false, false])
+    expect(await restoreAutoOnFreshInstall({ ...to, username: 'mona77', password: 'secret123' })).toEqual({ byCode: false, missingPhotos: 0 })
+    const mk = (await unwrapKey(loadKeystore(to.keystoreFile)!.users[0].wrapped, 'secret123'))!
+    const db = openEncrypted(to.dbFile, mk)
+    expect(ids.map((i) => getPhotoDataUrl(db, mk, to.photosFolder, i))).toEqual([url(1), url(2)])
+    db.close()
+    // Password forgotten: the recovery code opens it too.
+    expect((await restoreAutoOnFreshInstall({ ...to, username: '', password: 'abcd efgh' })).byCode).toBe(true)
+    // Without its key file it is not a backup.
+    rmSync(usb.replace(/\.db$/, '.keystore.json'))
+    await expect(restoreAutoOnFreshInstall({ ...to, username: 'mona77', password: 'secret123' })).rejects.toThrow('not_a_backup')
+  })
+
+  it('cleaning old backups only removes photos no kept backup needs', async () => {
+    const c = await clinic('prune')
+    const id = c.add(1)
+    c.add(2)
+    const bdir = c.at('backups')
+    const first = snapshot(c.db, c.key, bdir, 'daily', c.ks)
+    await copyPhotos(photoFiles(c.db), c.at('photos'), bdir)
+    deletePhoto(c.db, user, c.at('photos'), id)
+    const second = first.replace(/\d\.db$/, 'x.db')
+    c.db.prepare('VACUUM INTO ?').run(second)
+    copyFileSync(c.ks, second.replace(/\.db$/, '.keystore.json'))
+    const count = (): number => readdirSync(join(bdir, 'photos')).length
+    pruneBackups(bdir, c.key, 2)
+    expect(count()).toBe(2) // the first backup still needs the deleted photo
+    utimesSync(first, 1, 1)
+    pruneBackups(bdir, randomKey(), 1) // a wrong key can't read the backups: nothing is removed
+    expect([count(), existsSync(first)]).toEqual([2, false])
+    pruneBackups(bdir, c.key, 1)
+    expect(count()).toBe(1)
+  })
+
+  it('a snapshot that cannot be read is refused and leaves nothing', async () => {
+    const c = await clinic('bad')
+    expect(() => snapshot(c.db, randomKey(), c.at('backups'), 'daily', c.ks)).toThrow()
+    expect(readdirSync(c.at('backups')).filter((f) => f.endsWith('.db') || f.endsWith('.part'))).toEqual([])
+  })
+})
+
+describe('profit', () => {
+  it('uses what each box really cost, after discounts, and never mixes currencies', () => {
+    const { db } = freshDb()
+    const pid = createPatient(db, user, { full_name: 'P', phone: '01011112222' } as never)
+    const mk = (name: string): number => createProduct(db, user, { name, unit: 'ml', units_per_box: 10, sell_price: 100, cost_price: 0 } as never)
+    const filler = mk('Filler')
+    const free = mk('Gift')
+    // Two boxes of 10 ml: one cost 200 (20/ml), the next 400 (40/ml).
+    receiveStock(db, user, { productId: filler, boxes: 1, costPerBox: 200, expiryDate: '2090-01-01' } as never)
+    receiveStock(db, user, { productId: filler, boxes: 1, costPerBox: 400, expiryDate: '2091-01-01' } as never)
+    receiveStock(db, user, { productId: free, boxes: 1, costPerBox: 0 } as never)
+    const sale = (items: object[], discount = 0, currency?: string): { invoiceId: number } =>
+      createInvoice(db, user, { patientId: pid, items: items as never, discount, payment: { amount: 0, method: 'cash' }, currency, receiptLang: 'en', emailDoctor: false })
+    const line = (productId: number, qty: number, unitPrice: number): object => ({ kind: 'product', productId, qty, unitPrice })
+    // 12 ml = 10 from the first box (200) + 2 from the second (80). 1200 + 300 service, 10% off.
+    sale([line(filler, 12, 100), { kind: 'service', description: 'Visit', qty: 1, unitPrice: 300 }], 150)
+    sale([line(filler, 1, 50)], 0, 'USD') // 40 EGP of stock
+    sale([line(free, 1, 100)])
+    const gone = sale([line(filler, 1, 100)])
+    voidInvoice(db, user, gone.invoiceId, 'x')
+    const opened = listBatches(db, filler).find((b) => b.status === 'opened')!
+    expect(opened.qty_remaining).toBe(7)
+    discardBatch(db, user, opened.id, 'expired') // 7 ml x 40
+    const day = new Date().toLocaleDateString('sv')
+    const p = profit(db, day, day)
+    expect(p.products.find((x) => x.id === filler)).toMatchObject({ qty: 12, sales: 1080, cost: 280, waste: 280, profit: 520, unknownQty: 0 })
+    expect(p.products.find((x) => x.id === free)).toMatchObject({ sales: 100, cost: 0, profit: 100, unknownQty: 1 })
+    expect([p.productSales, p.serviceSales, p.cost, p.waste, p.profit]).toEqual([1180, 270, 280, 280, 890])
+    expect([p.other, p.otherCost]).toEqual([[{ currency: 'USD', amount: 50 }], 40])
+    expect(profit(db, '2000-01-01', '2000-01-02').profit).toBe(0)
   })
 })
 

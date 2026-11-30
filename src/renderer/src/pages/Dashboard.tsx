@@ -38,11 +38,12 @@ import {
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
+import { BackupStatusBox, useBackupStatus } from '../components/BackupStatus'
 import { Amount } from '../components/Amount'
 import { DocNo } from '../components/DocNo'
 import type { DashboardData } from '@shared/types'
 import { call, showError } from '../api'
-import { daysUntil, money, qty } from '../format'
+import { daysUntil, money, qty, short } from '../format'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { Empty } from '../components/Empty'
@@ -118,6 +119,8 @@ export default function Dashboard(): JSX.Element {
   useEffect(() => {
     call<DashboardData>('reports:dashboard', { currency: cur }).then(setD).catch(showError)
   }, [tick, cur])
+
+  const backup = useBackupStatus(isAdmin)
 
   if (!d) return <PageLoader />
 
@@ -286,6 +289,7 @@ export default function Dashboard(): JSX.Element {
           </Title>
           <Text c="dimmed" size="sm">
             {dateLabel}
+            {backup?.level === 'ok' && backup.last && <span className="num"> · {t('backups.last', { date: short(backup.last) })}</span>}
           </Text>
         </div>
         <Group gap="xs">
@@ -305,6 +309,8 @@ export default function Dashboard(): JSX.Element {
           )}
         </Group>
       </Group>
+
+      {isAdmin && <BackupStatusBox s={backup} quiet />}
 
       {/* Stats: one style for all */}
       <SimpleGrid cols={{ base: 2, md: isAdmin ? 4 : 2 }} spacing="sm">

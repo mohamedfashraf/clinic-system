@@ -30,11 +30,19 @@ export function defaultSettings(): Settings {
       autoSend: true
     },
     lastAutoBackup: null,
+    backupError: null,
+    backupMissingPhotos: 0,
+    backupCopyDir: '',
+    lastBackupCopy: null,
+    backupCopyError: null,
     printer: '',
     printSilent: false,
     rates: {}
   }
 }
+
+/** Written by the app itself. The settings screen sends back a copy of everything it loaded, so these are ignored. */
+export const SYSTEM_KEYS: (keyof Settings)[] = ['lastAutoBackup', 'backupError', 'backupMissingPhotos', 'lastBackupCopy', 'backupCopyError']
 
 let keysCache: (keyof Settings)[] | null = null
 const keys = (): (keyof Settings)[] => (keysCache ??= Object.keys(defaultSettings()) as (keyof Settings)[])

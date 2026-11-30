@@ -96,9 +96,12 @@ const en = {
     printCode: 'Print code',
     savedIt: 'I printed / saved the code',
     finish: 'Start using the app',
+    oldPassword: 'Password, or recovery code',
+    dailyHint: 'A daily backup: use the username and password it had, or the recovery code.',
+    dailyDone: 'Restored. Welcome back.',
     restoreInstead: 'Moving from another PC? Restore a backup file instead',
     restoreTitle: 'Restore from backup',
-    restoreHint: 'Choose a .clinicbak file, enter its export password, and set the admin login for this PC.',
+    restoreHint: 'Choose an exported file (.clinicbak), or a daily backup (.db) from the backup folder, USB drive or OneDrive.',
     chooseFile: 'Choose backup file',
     restore: 'Restore'
   },
@@ -449,6 +452,22 @@ const en = {
     takenAt: 'Date taken',
     encrypted: 'Photos are stored encrypted on this PC.'
   },
+  profit: {
+    title: 'Profit', products: 'Products sold', services: 'Services', cost: 'Cost of products used', waste: 'Discarded', profit: 'Profit',
+    used: 'Used', sales: 'Sales', margin: 'Margin', noCost: 'no cost',
+    unknown: 'The real profit is lower: some boxes have no cost entered ({{names}}).',
+    other: 'Not included, because currencies are never converted: {{sales}} of sales, whose stock cost {{cost}}.'
+  },
+  backups: {
+    reason: { full: 'the disk is full', folder: 'the folder cannot be found (is the drive plugged in?)', denied: 'Windows does not allow writing in this folder' },
+    last: 'Last backup {{date}}', lastCopy: 'second copy {{date}}', never: 'No backup yet', done: 'Backup done and checked',
+    failed: 'The last backup failed: {{error}}', old: 'There has been no backup for more than 2 days',
+    sameDisk: 'Backups are only on this PC. If its disk fails or it is stolen, everything is lost.',
+    copyLate: 'The second copy is out of date. Plug in the drive or check the folder: {{dir}}',
+    copyFailed: 'The backup is done, but the second copy failed: {{error}}',
+    missingPhotos: 'Photos that are in neither this PC nor the backup: {{n}}',
+    useOneDrive: 'Keep a copy in OneDrive'
+  },
   reports: {
     title: 'Insights',
     noSource: 'Not specified',
@@ -548,8 +567,10 @@ const en = {
     importConfirm: 'Backup from {{date}} — {{patients}} patients, {{invoices}} invoices, {{products}} products. Replace current data?',
     imported: 'Import complete. Please log in again.',
     autoBackups: 'Automatic backups',
-    autoBackupsHint: 'A backup is taken every day and before every update/import. The last 14 daily backups are kept.',
+    autoBackupsHint: 'A backup with the patient photos is taken every day and before every update/import, then opened and checked. The last 14 daily backups are kept. On a new PC, choose one of these files on the first screen.',
     backupDir: 'Backup folder',
+    backupCopyDir: 'Second copy (USB drive or OneDrive)',
+    noCopy: 'No second copy',
     backupNow: 'Back up now',
     restore: 'Restore',
     restoreConfirm: 'Restore this backup? Current data will be replaced (a safety copy is kept) and the app will restart. Passwords return to what they were at that time.',
@@ -634,6 +655,10 @@ const en = {
     image_too_large: 'Image is too large',
     photo_not_found: 'Photo not found',
     file_not_found: 'File not found',
+    backup_no_keys: 'The key file next to this backup is missing (same name, ending in .keystore.json). Copy both files.',
+    backup_failed: 'The backup failed: {{message}}',
+    backup_incomplete: 'The backup was not copied completely',
+    same_folder: 'The second copy must be in a different folder',
     not_a_backup: 'This is not a Clinic Manager backup file',
     wrong_export_password: 'Wrong export password',
     backup_corrupted: 'The backup file is damaged'

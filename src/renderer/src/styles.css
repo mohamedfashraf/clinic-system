@@ -607,3 +607,14 @@ form.fill,
 .dash:has(> .col:empty) {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Profit: sold + services - cost - discarded = profit. */
+.profit-sum {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+.profit-sum .sign {
+  margin-inline-end: 6px;
+  line-height: 1;
+}
