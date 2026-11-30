@@ -9,7 +9,11 @@ const APP = resolve(import.meta.dirname, '..')
 const T = resolve(process.argv[2] ?? join(APP, '.smoke-data', 'sync'))
 const lang = process.argv[3] ?? 'en'
 const PORT = 8801
-const URL_ = `http://127.0.0.1:${PORT}`
+// RELAY_URL + SETUP_KEY_FILE: the same run against a deployed service (made-up data; a small empty clinic stays there).
+const REAL = process.env.RELAY_URL
+const URL_ = REAL ?? `http://127.0.0.1:${PORT}`
+const KEY = REAL ? readFileSync(process.env.SETUP_KEY_FILE, 'utf8').trim() : 'test-setup'
+const LATE = REAL ? 10000 : 3000
 rmSync(T, { recursive: true, force: true })
 mkdirSync(join(T, 'shots'), { recursive: true })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -26,12 +30,21 @@ const until = async (fn, what, ms = 15000) => {
 
 let relay = null
 const startRelay = async () => {
+  if (REAL) {
+    for (const x of apps) await x.app.evaluate(() => { if (globalThis.__fetch) globalThis.fetch = globalThis.__fetch })
+    return
+  }
   const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }
   delete env.ELECTRON_RUN_AS_NODE
   relay = spawn(process.execPath, [join(APP, 'relay/node_modules/wrangler/bin/wrangler.js'), 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--var', 'SETUP_KEY:test-setup', '--persist-to', join(T, 'relay')], { cwd: join(APP, 'relay'), env, stdio: 'ignore' })
   await until(() => fetch(URL_).then(() => true, () => false), 'service start', 60000)
 }
 const stopRelay = async () => {
+  if (REAL) {
+    // The internet goes away for the apps.
+    for (const x of apps) await x.app.evaluate(() => { globalThis.__fetch ??= globalThis.fetch; globalThis.fetch = async () => { throw new Error('offline') } }).catch(() => {})
+    return
+  }
   if (relay) spawnSync('taskkill', ['/pid', String(relay.pid), '/T', '/F'])
   relay = null
   await sleep(800)
@@ -93,13 +106,13 @@ try {
   await picks(a)
   const [photo] = await a.call('photos:add', { patientId: pid, kind: 'before' })
   must((await a.raw('sync:enable', { url: URL_, setupKey: 'wrong', name: 'x', password: 'secret123' })).error === 'sync_setup_key', 'a wrong setup key was accepted')
-  must((await a.raw('sync:enable', { url: URL_, setupKey: 'test-setup', name: 'x', password: 'nope' })).error === 'wrong_password', 'a wrong password was accepted')
+  must((await a.raw('sync:enable', { url: URL_, setupKey: KEY, name: 'x', password: 'nope' })).error === 'wrong_password', 'a wrong password was accepted')
   must((await a.raw('sync:enable', { url: 'http://example.com', setupKey: 'x', name: 'x', password: 'secret123' })).error === 'sync_https_only', 'http was accepted')
   await a.page.evaluate(() => (location.hash = '#/settings?tab=laptops'))
   await a.page.waitForTimeout(900)
   await a.shot('01-turn-on')
   const inp = a.page.locator('.laptops-on input')
-  for (const [i, v] of [URL_, 'test-setup', 'Reception', 'secret123'].entries()) await inp.nth(i).fill(v)
+  for (const [i, v] of [URL_, KEY, 'Reception', 'secret123'].entries()) await inp.nth(i).fill(v)
   await a.page.locator('.laptops-on button[type=submit]').click()
   await online(a)
   await a.page.waitForTimeout(800)
@@ -136,8 +149,9 @@ try {
   must(inv.number === 'B-1', 'number ' + inv.number)
   const t2 = await until(async () => (await a.call('invoices:list', {})).rows.some((r) => r.number === 'B-1'), 'B to A')
   console.log('   A to B', t1 + ' ms, B to A', t2 + ' ms')
-  must(t1 < 3000 && t2 < 3000, 'too slow')
+  must(t1 < LATE && t2 < LATE, 'too slow')
   // The receipt made on B opens on A (its PDF is made there).
+  await until(async () => (await a.call('receipts:list', {})).rows.length > 0, 'receipt row')
   const rec = (await a.call('receipts:list', {})).rows[0]
   must((await a.call('receipts:html', rec.id)).includes('B-0001'), 'receipt of B on A')
   await a.app.evaluate(({ shell }) => { shell.openPath = async () => '' })
@@ -248,11 +262,13 @@ try {
   must(!ds.on && ds.reason === 'detached', 'D ' + JSON.stringify(ds))
   await d.end()
 
+  if (!REAL) {
   step('nothing readable on the service')
   await stopRelay()
   const blob = readdirSync(join(T, 'relay'), { recursive: true, withFileTypes: true }).filter((x) => x.isFile()).map((x) => readFileSync(join(x.parentPath, x.name)))
   for (const t of ['Mona', 'Offline A', '01011112222', 'Reception', 'Doctor home', 'secret123', 'Filler']) must(!blob.some((x) => x.includes(Buffer.from(t))), 'readable on the service: ' + t)
   must(blob.length > 0, 'no service files found')
+  }
   console.log('SYNC SMOKE OK')
 } catch (e) {
   console.log('SYNC SMOKE FAILED:', e.message)

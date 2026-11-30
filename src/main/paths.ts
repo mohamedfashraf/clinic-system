@@ -19,7 +19,9 @@ export function photosDir(): string {
 }
 
 export const defaultBackupDir = (): string => join(dataDir(), 'backups')
-export const defaultReceiptsDir = (): string => join(app.getPath('documents'), 'Clinic Manager', 'Receipts')
+/** The test build has its own folder: its A-0001 must never overwrite a real receipt. */
+const appFolder = (): string => (app.getName?.() === 'Clinic Manager Test' ? 'Clinic Manager Test' : 'Clinic Manager')
+export const defaultReceiptsDir = (): string => join(app.getPath('documents'), appFolder(), 'Receipts')
 
 /** Bundled read-only resources (fonts). Works in dev and inside the packaged asar. */
 export const resourcePath = (...p: string[]): string => join(app.getAppPath(), 'resources', ...p)
