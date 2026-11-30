@@ -97,7 +97,8 @@ export function nextFileNo(db: DB): string {
   const r = db
     .prepare('SELECT MAX(CAST(substr(file_no, length(@l) + 2) AS INTEGER)) AS m FROM patients WHERE file_no GLOB @l || \'-[0-9]*\'')
     .get({ l: letter }) as { m: number | null }
-  return `${letter}-${(r.m ?? 0) + 1}`
+  const used = db.prepare('SELECT v FROM sync_state WHERE k = ?').get('file:' + letter) as { v: string } | undefined
+  return `${letter}-${Math.max(r.m ?? 0, Number(used?.v ?? 0)) + 1}`
 }
 
 function clean(input: PatientInput): Record<string, string | null> {
@@ -117,7 +118,9 @@ export function createPatient(db: DB, user: SessionUser, input: PatientInput): n
   assert(data.full_name, 'name_required')
   assertPhone(data.phone)
   // The file number is always assigned automatically, never typed by the user.
+  // Never the same one twice, even after a delete: that patient may still come back from another laptop.
   data.file_no = nextFileNo(db)
+  const [letter, no] = data.file_no.split('-')
   const id = Number(
     db
       .prepare(
@@ -125,6 +128,7 @@ export function createPatient(db: DB, user: SessionUser, input: PatientInput): n
       )
       .run({ ...data, created_at: nowLocal() }).lastInsertRowid
   )
+  db.prepare('INSERT INTO sync_state(k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run('file:' + letter, no)
   audit(db, user, 'patient_created', 'patient', id, { name: data.full_name })
   return id
 }

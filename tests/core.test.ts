@@ -445,7 +445,7 @@ describe('several laptops: numbers, ids and stock', () => {
   it('every version of the database can be upgraded', () => {
     for (let v = 1; v < MIGRATIONS.length; v++) {
       const db = oldDb(v)
-      db.exec("INSERT INTO patients(id, file_no, full_name, created_at) VALUES (1,'4','P','x')")
+      db.exec("INSERT INTO patients(id, file_no, full_name, created_at) VALUES (1,'" + (v < 7 ? '4' : 'A-4') + "','P','x')")
       migrate(db)
       expect([db.pragma('user_version', { simple: true }), searchPatients(db, 'A-0004').total]).toEqual([MIGRATIONS.length, 1])
     }
@@ -463,7 +463,7 @@ describe('several laptops: numbers, ids and stock', () => {
     db.prepare("INSERT INTO patients(id, file_no, full_name, phone, created_at) VALUES (?, 'C-9', 'Far', '01011119999', 'x')").run(far)
     db.prepare("INSERT INTO invoices(id, letter, number, patient_id, date, subtotal, total, created_at) VALUES (?, 'C', 1, ?, '2026-01-01', 1, 1, 'x')").run(far, far)
     const c = createPatient(db, user, { full_name: 'C', phone: '01011112224' } as never)
-    expect([c, getPatientProfile(db, c).patient.file_no, sale(db, c, [custom]).number]).toEqual([3, 'A-2', 'A-2'])
+    expect([c, getPatientProfile(db, c).patient.file_no, sale(db, c, [custom]).number]).toEqual([3, 'A-3', 'A-2'])
     expect(searchPatients(db, 'C-0009').rows.map((r) => r.id)).toEqual([far])
     expect(searchPatients(db, '9').rows.map((r) => r.id)).toContain(far)
     expect(listInvoices(db, { q: 'c1' }).rows.map((r) => r.number)).toEqual(['C-1'])
@@ -481,7 +481,7 @@ describe('several laptops: numbers, ids and stock', () => {
     const missing: string[] = []
     for (const f of files) {
       for (const m of readFileSync(f, 'utf8').matchAll(/INSERT INTO (\w+)\(([\s\S]{0,400}?)VALUES ?\(([\s\S]{0,60})/g)) {
-        if ((ID_TABLES as readonly string[]).includes(m[1]) && !(m[2].startsWith('id, ') && m[3].startsWith("${ID('" + m[1] + "')}"))) missing.push(f + ' ' + m[1])
+        if ((ID_TABLES as readonly string[]).includes(m[1]) && !(m[2].startsWith('id, ') && m[3].startsWith("${ID('" + m[1] + "')}")) && !m[3].startsWith("?,?,?,'void_return'")) missing.push(f + ' ' + m[1])
       }
     }
     expect(missing).toEqual([])

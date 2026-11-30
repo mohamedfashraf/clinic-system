@@ -13,3 +13,7 @@ DEVELOPER-RECOVERY.md
 
 # Local notes, not published
 CLAUDE.md
+
+# Sync service (relay/)
+.wrangler/
+.dev.vars

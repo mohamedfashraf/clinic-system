@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3-multiple-ciphers'
 import { ID_TABLES, ID_TRIGGERS } from './ids'
+import { STOCK_SET } from './sync/merge'
 
 export type DB = Database.Database
 
@@ -238,6 +239,17 @@ export const MIGRATIONS: string[] = [
   CREATE TABLE id_seq(tbl TEXT PRIMARY KEY, next INTEGER NOT NULL);
   ${ID_TABLES.map((t) => `INSERT INTO id_seq(tbl, next) SELECT '${t}', COALESCE(MAX(id), 0) + 1 FROM ${t};`).join('\n  ')}
   ${ID_TRIGGERS}
+  `,
+  /* 8: sync between laptops: what changed, when, and what was deleted (off until it is turned on) */ `
+  ALTER TABLE device ADD COLUMN sync INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE sync_out(seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT NOT NULL, row TEXT NOT NULL, op TEXT NOT NULL, hlc TEXT NOT NULL, data TEXT NOT NULL);
+  CREATE TABLE sync_clock(tbl TEXT NOT NULL, row TEXT NOT NULL, col TEXT NOT NULL, hlc TEXT NOT NULL, PRIMARY KEY(tbl, row, col)) WITHOUT ROWID;
+  CREATE TABLE sync_tomb(tbl TEXT NOT NULL, row TEXT NOT NULL, hlc TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(tbl, row)) WITHOUT ROWID;
+  CREATE TABLE sync_early(tbl TEXT NOT NULL, row TEXT NOT NULL, hlc TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(tbl, row, hlc)) WITHOUT ROWID;
+  CREATE TABLE sync_state(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+  DROP TRIGGER stock_sum;
+  CREATE TRIGGER stock_sum AFTER INSERT ON stock_movements WHEN NEW.batch_id IS NOT NULL
+  BEGIN UPDATE batches SET ${STOCK_SET('NEW.batch_id')} WHERE id = NEW.batch_id; END;
   `
 ]
 

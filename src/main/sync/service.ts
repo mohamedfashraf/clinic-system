@@ -1,0 +1,388 @@
+import { app } from 'electron'
+import { copyFileSync, rmSync, writeFileSync } from 'fs'
+import { hostname, tmpdir } from 'os'
+import { join } from 'path'
+import { randomUUID } from 'crypto'
+import type { SyncDevice, SyncStatus } from '@shared/types'
+import { migrate, openEncrypted, type DB } from '../db'
+import { AppError, assert } from '../errors'
+import { broadcastChange, onChange } from '../ipc'
+import { loadKeystore, saveKeystore } from '../keystore'
+import { dataDir, dbPath, keystorePath, photosDir } from '../paths'
+import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb, setUser } from '../session'
+import { parseAccess } from '../access'
+import * as backup from '../services/backup'
+import { getSettings, saveSettings } from '../services/settings'
+import { roster, getState, setState, signed, SyncClient, SyncError, type Http, type Identity } from './client'
+import { applyKeep, createClinic, joinClinic, keepOf, loadIdentity, saveIdentity, type Keep } from './join'
+import { syncOn, waiting } from './log'
+import { quietly } from './clock'
+
+/*
+ * Runs the sync while someone is logged in: after every change, when the service says there is something new, and every
+ * half minute. Without internet it just tries again; the app never waits for it.
+ */
+
+const identityFile = (): string => join(dataDir(), 'sync.json')
+const http: Http = async (method, url, headers, body) => {
+  const r = await fetch(url, { method, headers, body: body as unknown as BodyInit | undefined, signal: AbortSignal.timeout(60_000) })
+  return { status: r.status, body: Buffer.from(await r.arrayBuffer()) }
+}
+
+let client: SyncClient | null = null
+let db: DB | null = null
+let me: Identity | null = null
+let state: SyncStatus['state'] = 'off'
+let reason: string | null = null
+let last: string | null = null
+let timer: ReturnType<typeof setTimeout> | null = null
+let running = false
+let again = false
+let fails = 0
+let ws: WebSocket | null = null
+let offerCode: string | null = null
+let hooked = false
+
+const tmp = (): string => join(tmpdir(), `cm-sync-${randomUUID()}.db`)
+const alive = (): boolean => !!client && hasOpenDb() && getDb() === db
+
+function set(s: SyncStatus['state'], why: string | null = null): void {
+  if (state === s && reason === why) return
+  state = s
+  reason = why
+  broadcastChange('sync:state')
+}
+
+/** After login. Does nothing when sync is off. */
+export function startSync(): void {
+  stopSync()
+  if (!hasOpenDb()) return
+  db = getDb()
+  if (!syncOn(db)) return set('off')
+  const mk = getMasterKey()
+  me = loadIdentity(identityFile(), mk)
+  const d = db.prepare('SELECT no FROM device').get() as { no: number }
+  if (!me || me.no !== d.no) {
+    // A backup restored on another PC: it has the data, but it is not one of the laptops.
+    quietly(db, () => db!.transaction(() => {
+      db!.prepare('UPDATE device SET sync = 0').run()
+      db!.prepare('DELETE FROM sync_out').run()
+    })())
+    me = null
+    return set('off', 'detached')
+  }
+  const key = Buffer.from(mk)
+  client = new SyncClient({
+    db,
+    me,
+    http,
+    photosDir: photosDir(),
+    loadKeystore: () => loadKeystore(),
+    saveKeystore: (k) => saveKeystore(k),
+    changed: (tables) => {
+      if (tables.has('users')) refreshUser()
+      broadcastChange('sync:changed')
+    },
+    replace: (file) => replaceDatabase(file, key),
+    tmpFile: tmp
+  })
+  if (!hooked) {
+    hooked = true
+    onChange((channel) => {
+      if (!channel.startsWith('sync:')) kick(400)
+    })
+  }
+  set('connecting')
+  kick(0)
+}
+
+export function stopSync(): void {
+  client = null
+  db = null
+  me = null
+  offerCode = null
+  if (timer) clearTimeout(timer)
+  timer = null
+  closeLive()
+  fails = 0
+  last = null
+  set('off')
+}
+
+/** Run soon (several changes in a row cause one run). */
+export function kick(ms: number): void {
+  if (!client) return
+  if (running) {
+    again = true
+    return
+  }
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(() => void run(), ms)
+}
+
+async function run(): Promise<void> {
+  if (!alive() || running) return
+  running = true
+  again = false
+  const c = client!
+  try {
+    if (getState(db!, 'publish')) {
+      await c.publishRestore()
+      db!.prepare("DELETE FROM sync_state WHERE k = 'publish'").run()
+    }
+    await c.run()
+    if (c !== client) return
+    fails = 0
+    last = new Date().toISOString()
+    if (c.skewWarned) set('problem', 'clock')
+    else if (c.damaged) set('problem', 'damaged')
+    else set('online')
+    openLive()
+  } catch (e) {
+    if (c !== client) return
+    if (e instanceof SyncError) {
+      if (e.code === 'restarting') return
+      // The service answered: it is not a matter of internet.
+      set('problem', e.code)
+    } else set('offline')
+    fails++
+    if (!(e instanceof SyncError)) closeLive()
+    else console.error('sync', e.code)
+  } finally {
+    running = false
+    if (c === client && alive()) {
+      const wait = again ? 200 : state === 'online' ? 30_000 : Math.min(5_000 * 2 ** Math.min(fails, 3), 30_000)
+      timer = setTimeout(() => void run(), wait)
+    }
+  }
+}
+
+// ---------- live line: the service says "new", so changes arrive in about a second ----------
+
+function openLive(): void {
+  if (ws || !me || !client) return
+  try {
+    const now = Date.now() + client.offset
+    const s = signed(me, 'GET', '/live', {}, Buffer.alloc(0), now)
+    const q = new URLSearchParams({ d: s.headers['x-device'], t: s.headers['x-time'], s: s.headers['x-sig'] })
+    const sock = new WebSocket(s.url.replace(/^http/, 'ws') + '?' + q.toString())
+    ws = sock
+    let ping: ReturnType<typeof setInterval> | null = null
+    sock.onopen = () => {
+      // Also notices a connection that died silently (laptop lid, Wi-Fi change).
+      ping = setInterval(() => sock.readyState === 1 && sock.send('ping'), 240_000)
+    }
+    sock.onmessage = (e) => e.data === 'new' && kick(50)
+    sock.onclose = () => {
+      if (ping) clearInterval(ping)
+      if (ws !== sock) return
+      ws = null
+      kick(1_000)
+    }
+    sock.onerror = () => {}
+  } catch {
+    ws = null
+  }
+}
+
+function closeLive(): void {
+  const s = ws
+  ws = null
+  try {
+    s?.close()
+  } catch {
+    /* already closed */
+  }
+}
+
+// ---------- what others see ----------
+
+export function syncStatus(): SyncStatus {
+  const d = hasOpenDb() ? (getDb().prepare('SELECT no, letter, sync FROM device').get() as { no: number; letter: string; sync: number }) : null
+  return {
+    on: !!client,
+    state,
+    reason,
+    last,
+    waiting: alive() ? waiting(db!) : 0,
+    letter: d?.letter ?? '',
+    name: me?.name ?? null,
+    url: me?.url ?? null,
+    laptops: alive() ? roster(db!).filter((x) => !x.blocked).length : 0,
+    missingPhotos: alive() ? client!.missingPhotos() : 0,
+    hostname: hostname()
+  }
+}
+
+/** This user was changed on another laptop: the new rights count at once, and a disabled one is logged out. */
+function refreshUser(): void {
+  const u = currentUser()
+  if (!u || !alive()) return
+  const row = db!.prepare('SELECT * FROM users WHERE id = ?').get(u.id) as { username: string; display_name: string; role: 'admin' | 'staff'; access: string | null; active: number } | undefined
+  if (!row || !row.active) {
+    stopSync()
+    clearSession()
+  } else setUser({ id: u.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access) })
+  broadcastChange('session:changed')
+}
+
+function need(): SyncClient {
+  assert(alive(), 'sync_off')
+  return client!
+}
+
+/** Turn technical reasons into errors the screen can explain. */
+async function guard<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (e) {
+    if (e instanceof AppError) throw e
+    if (e instanceof SyncError) throw new AppError('sync_' + e.code)
+    if (e instanceof TypeError && /Invalid URL/i.test(e.message)) throw new AppError('sync_bad_address')
+    // fetch: no connection, timeout, name not found. Decrypting: not the right code.
+    if (/auth|decrypt|authenticate/i.test((e as Error).message)) throw new AppError('sync_wrong_code')
+    throw new AppError('sync_offline')
+  }
+}
+
+export async function enable(o: { url: string; setupKey: string; name: string }): Promise<void> {
+  assert(!client, 'sync_already_on')
+  const d = getDb()
+  const mk = getMasterKey()
+  // Everything is recorded from now on, so the starting point must be safe first.
+  backup.snapshot(d, mk, getSettings(d).backupDir, 'presync', keystorePath())
+  const id = await guard(() => createClinic(d, http, o))
+  saveIdentity(identityFile(), id, mk)
+  startSync()
+  client!.markLoginsSent()
+}
+
+export async function offer(): Promise<{ code: string; url: string }> {
+  const c = need()
+  offerCode = await guard(() => c.offer(getSettings(db!).clinicName))
+  return { code: offerCode, url: me!.url }
+}
+
+/** Asked every few seconds while the code is on the screen. */
+export async function offerState(): Promise<{ done: string | null }> {
+  const c = need()
+  if (!offerCode) return { done: null }
+  const name = await guard(() => c.finishOffer(offerCode!, getMasterKey()))
+  if (name) offerCode = null
+  return { done: name }
+}
+
+export async function cancelOffer(): Promise<void> {
+  offerCode = null
+  await client?.cancelOffer().catch(() => {})
+}
+
+export async function devices(): Promise<{ rows: SyncDevice[]; used: number; limit: number; online: boolean }> {
+  const c = need()
+  const known = roster(db!)
+  const s = await c.status().catch(() => null)
+  return {
+    rows: known.map((d) => {
+      const x = s?.devices.find((y) => y.id === d.id)
+      return { id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: d.id === me!.id, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0 }
+    }),
+    used: s?.used ?? 0,
+    limit: s?.limit ?? 0,
+    online: !!s
+  }
+}
+
+export async function rename(id: string, name: string): Promise<void> {
+  const n = name.trim().slice(0, 40)
+  assert(n, 'name_required')
+  await guard(() => need().rename(id, n))
+  if (id === me!.id) {
+    me = { ...me!, name: n }
+    saveIdentity(identityFile(), me, getMasterKey())
+  }
+}
+
+export const block = (id: string): Promise<void> => guard(() => need().block(id))
+
+/** Leave: this laptop keeps its data and works alone. */
+export function leave(): void {
+  const d = getDb()
+  stopSync()
+  quietly(d, () => d.transaction(() => {
+    d.prepare('UPDATE device SET sync = 0').run()
+    d.prepare('DELETE FROM sync_out').run()
+    d.prepare("DELETE FROM sync_state WHERE k IN ('roster', 'epochs', 'cursor', 'gen', 'publish') OR k LIKE 'up:%' OR k LIKE 'login:%'").run()
+  })())
+  rmSync(identityFile(), { force: true })
+}
+
+export async function joinHere(o: { url: string; code: string; name: string }): Promise<{ clinicName: string }> {
+  const j = await guard(() =>
+    joinClinic(http, { ...o, dbFile: dbPath(), wait: (ms) => new Promise((r) => setTimeout(r, ms)) })
+  )
+  const x = openEncrypted(dbPath(), j.mk)
+  // Folders, printers and backups of the other laptop mean nothing here.
+  backup.fixFolders(x, true)
+  saveSettings(x, { printer: '', printSilent: false, backupCopyDir: '' })
+  x.close()
+  saveIdentity(identityFile(), j.me, j.mk)
+  j.mk.fill(0)
+  // Last: until this file exists the app still counts as not set up, and joining can be repeated.
+  saveKeystore(j.keystore)
+  return { clinicName: j.clinicName }
+}
+
+// ---------- restoring a backup while sync is on ----------
+
+/** Before this laptop's database is replaced by a backup: what it has to keep. Null when sync is off. */
+export function beforeRestore(): { keep: Keep; me: Identity } | null {
+  if (!alive() || !me) return null
+  return { keep: keepOf(db!), me }
+}
+
+/** After: the restored data is this laptop's, and goes to all the others at the next login. */
+export function afterRestore(file: string, mk: Buffer, was: { keep: Keep; me: Identity } | null): void {
+  if (!was) return
+  const x = openEncrypted(file, mk)
+  try {
+    migrate(x)
+    applyKeep(x, was.me, was.keep)
+    setState(x, 'publish', '1')
+  } finally {
+    x.close()
+  }
+}
+
+/** Another laptop restored a backup for everyone: a safety copy of what is here, then the restored data. */
+function replaceDatabase(file: Buffer, mk: Buffer): void {
+  const d = getDb()
+  const s = getSettings(d)
+  const keep = keepOf(d)
+  const who = me!
+  const own = Object.fromEntries(
+    (d.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[]).filter((r) => OWN.includes(r.key)).map((r) => [r.key, r.value])
+  )
+  const f = tmp()
+  writeFileSync(f, file)
+  const x = openEncrypted(f, mk)
+  try {
+    migrate(x)
+    if (x.pragma('quick_check', { simple: true }) !== 'ok') throw new SyncError('bad_copy')
+    applyKeep(x, who, keep)
+    for (const [k, v] of Object.entries(own)) x.prepare('INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v)
+  } finally {
+    x.close()
+  }
+  backup.snapshot(d, mk, s.backupDir, 'prerestore', keystorePath())
+  stopSync()
+  clearSession()
+  backup.clearSidecars(dbPath())
+  copyFileSync(f, dbPath())
+  rmSync(f, { force: true })
+  broadcastChange('session:changed')
+  setTimeout(() => {
+    app.relaunch()
+    app.exit(0)
+  }, 1500)
+}
+const OWN = ['receiptsDir', 'backupDir', 'backupCopyDir', 'lastAutoBackup', 'lastBackupCopy', 'printer', 'printSilent']

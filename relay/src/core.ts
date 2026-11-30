@@ -1,0 +1,323 @@
+/*
+ * The mailbox between the laptops of one clinic. It stores only encrypted messages it cannot read, and deletes each one
+ * when every laptop that is not blocked has received it.
+ *
+ * Every request is signed by a laptop's own key (Ed25519). What the laptops believe about each other does NOT come from
+ * here: messages are signed end to end, so this service can delay or lose them, but not read, change or invent them.
+ */
+
+export type Bind = string | number | null | ArrayBuffer
+export interface Sql {
+  all(query: string, ...binds: Bind[]): Record<string, unknown>[]
+  /** Run several statements as one. */
+  tx<T>(fn: () => T): T
+}
+
+export interface Req {
+  method: string
+  /** Path inside the clinic, e.g. "/push". */
+  path: string
+  query: URLSearchParams
+  headers: (name: string) => string | null
+  body: Uint8Array
+}
+export interface Res {
+  status: number
+  json?: unknown
+  bytes?: Uint8Array
+}
+
+const MAX_BODY = 1_500_000
+const MAX_SKEW = 5 * 60_000
+const JOIN_MS = 15 * 60_000
+const MAX_JOIN_TRIES = 10
+const STORAGE_LIMIT = 900_000_000
+
+const fail = (status: number, error: string): Res => ({ status, json: { error } })
+const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
+const unhex = (s: string): Uint8Array<ArrayBuffer> => new Uint8Array((s.match(/../g) ?? []).map((x) => parseInt(x, 16)))
+const buf = (u: Uint8Array): ArrayBuffer => u.slice().buffer as ArrayBuffer
+
+export async function verify(pubHex: string, sigHex: string, text: string): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/.test(pubHex) || !/^[0-9a-f]{128}$/.test(sigHex)) return false
+  try {
+    const key = await crypto.subtle.importKey('raw', unhex(pubHex), { name: 'Ed25519' }, false, ['verify'])
+    return await crypto.subtle.verify({ name: 'Ed25519' }, key, unhex(sigHex), new TextEncoder().encode(text))
+  } catch {
+    return false
+  }
+}
+export const sha256 = async (b: Uint8Array): Promise<string> => hex(await crypto.subtle.digest('SHA-256', buf(b)))
+
+export class Relay {
+  constructor(
+    private sql: Sql,
+    /** Told after every change that other laptops should fetch. */
+    private notify: (exceptDevice: string) => void,
+    private now: () => number = Date.now
+  ) {
+    sql.all(`CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, pub TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0, ack INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL)`)
+    sql.all(`CREATE TABLE IF NOT EXISTS msgs(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, dev TEXT NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL)`)
+    sql.all(`CREATE TABLE IF NOT EXISTS blobs(name TEXT NOT NULL, part INTEGER NOT NULL, body BLOB NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(name, part))`)
+    sql.all(`CREATE TABLE IF NOT EXISTS blob_info(name TEXT PRIMARY KEY, parts INTEGER NOT NULL, dev TEXT NOT NULL, at INTEGER NOT NULL)`)
+    sql.all(`CREATE TABLE IF NOT EXISTS blob_for(name TEXT NOT NULL, dev TEXT NOT NULL, PRIMARY KEY(name, dev))`)
+    sql.all(`CREATE TABLE IF NOT EXISTS joins(code TEXT PRIMARY KEY, dev TEXT NOT NULL, expires INTEGER NOT NULL, offer BLOB, answer BLOB, reply BLOB)`)
+    sql.all(`CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)`)
+  }
+
+  private one(q: string, ...b: Bind[]): Record<string, unknown> | undefined {
+    return this.sql.all(q, ...b)[0]
+  }
+
+  /** The number of the newest message ever received (messages themselves are deleted once everyone has them). */
+  private top(): number {
+    return Number(this.one("SELECT v FROM meta WHERE k = 'top'")?.v ?? 0)
+  }
+
+  private used(): number {
+    const a = this.one('SELECT COALESCE(SUM(size), 0) AS s FROM msgs')!.s as number
+    const b = this.one('SELECT COALESCE(SUM(size), 0) AS s FROM blobs')!.s as number
+    return a + b
+  }
+
+  /** Which laptop signed this request? Null when unsigned, unknown or wrong. */
+  async who(r: Req, path = r.path): Promise<{ id: string; blocked: boolean } | null> {
+    const id = r.headers('x-device') ?? ''
+    const time = Number(r.headers('x-time'))
+    if (!Number.isFinite(time) || Math.abs(this.now() - time) > MAX_SKEW) return null
+    const d = this.one('SELECT pub, blocked FROM devices WHERE id = ?', id)
+    if (!d) return null
+    const text = [r.method, path, r.query.toString(), String(time), await sha256(r.body)].join('\n')
+    if (!(await verify(d.pub as string, r.headers('x-sig') ?? '', text))) return null
+    return { id, blocked: d.blocked === 1 }
+  }
+
+  async handle(r: Req): Promise<Res> {
+    if (r.body.length > MAX_BODY) return fail(413, 'too_big')
+    if (r.method === 'GET' && r.path === '/time') return { status: 200, json: { now: this.now() } }
+    if (r.method === 'POST' && r.path === '/create') return this.create(r)
+    if (r.path.startsWith('/join/')) return this.join(r)
+    const me = await this.who(r)
+    if (!me) return fail(401, 'unsigned')
+    if (me.blocked) return fail(403, 'blocked')
+    this.sql.all('UPDATE devices SET seen = ? WHERE id = ?', this.now(), me.id)
+    switch (r.method + ' ' + r.path) {
+      case 'POST /push': return this.push(r, me.id)
+      case 'GET /pull': return this.pull(r, me.id)
+      case 'GET /status': return this.status()
+      case 'POST /device': return this.addDevice(r, me.id)
+      case 'POST /block': return this.block(r, me.id)
+      case 'POST /offer': return this.offer(r, me.id)
+      case 'GET /answer': return this.answer(r, me.id)
+      case 'POST /reply': return this.reply(r, me.id)
+      case 'POST /unoffer': return this.unoffer(r, me.id)
+      case 'PUT /blob': return this.putBlob(r, me.id)
+      case 'GET /blob': return this.getBlob(r)
+      case 'POST /gotblob': return this.gotBlob(r, me.id)
+      case 'POST /reset': return this.reset(me.id)
+    }
+    return fail(404, 'not_found')
+  }
+
+  private json(r: Req): Record<string, unknown> {
+    try {
+      const v = JSON.parse(new TextDecoder().decode(r.body)) as unknown
+      return v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+    } catch {
+      return {}
+    }
+  }
+
+  /** The first laptop. Only works once per clinic id, and proves it owns the key it registers. */
+  private async create(r: Req): Promise<Res> {
+    const b = this.json(r)
+    const pub = String(b.pub ?? ''), id = String(b.id ?? '')
+    if (this.one('SELECT 1 AS x FROM devices LIMIT 1')) return fail(409, 'exists')
+    if (!/^[0-9a-f]{32}$/.test(id) || !(await verify(pub, String(b.sig ?? ''), 'create\n' + id))) return fail(400, 'bad_create')
+    // Awaited above: check again so that two creates at once can't both win.
+    if (this.one('SELECT 1 AS x FROM devices LIMIT 1')) return fail(409, 'exists')
+    this.sql.all('INSERT INTO devices(id, pub, seen, added) VALUES (?,?,?,?)', id, pub, this.now(), this.now())
+    return { status: 200, json: {} }
+  }
+
+  private push(r: Req, me: string): Res {
+    const id = r.query.get('id') ?? ''
+    if (!/^[0-9a-f]{32}$/.test(id) || r.body.length === 0) return fail(400, 'bad_push')
+    const had = this.one('SELECT seq FROM msgs WHERE id = ?', id)
+    if (had) return { status: 200, json: { seq: had.seq } } // sent again after a lost answer
+    if (this.used() > STORAGE_LIMIT) return fail(507, 'full')
+    this.sql.all('INSERT INTO msgs(id, dev, at, size, body) VALUES (?,?,?,?,?)', id, me, this.now(), r.body.length, buf(r.body))
+    const seq = this.one('SELECT seq FROM msgs WHERE id = ?', id)!.seq as number
+    this.sql.all("INSERT INTO meta(k, v) VALUES ('top', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", String(seq))
+    this.notify(me)
+    return { status: 200, json: { seq } }
+  }
+
+  /** Messages after `after`. Asking for them confirms everything up to `after`, which is then no longer needed. */
+  private pull(r: Req, me: string): Res {
+    const after = Number(r.query.get('after') ?? 0) || 0
+    const top = this.top()
+    if (after > top) return fail(409, 'ahead')
+    this.sql.all('UPDATE devices SET ack = MAX(ack, ?) WHERE id = ?', after, me)
+    this.clean()
+    const rows = this.sql.all('SELECT seq, dev, body, size FROM msgs WHERE seq > ? ORDER BY seq LIMIT 50', after)
+    const out: { seq: number; dev: string; body: string }[] = []
+    let size = 0
+    for (const m of rows) {
+      size += m.size as number
+      if (out.length && size > 4_000_000) break
+      out.push({ seq: m.seq as number, dev: m.dev as string, body: b64(new Uint8Array(m.body as ArrayBuffer)) })
+    }
+    return { status: 200, json: { msgs: out, top, more: out.length > 0 && out[out.length - 1].seq < top } }
+  }
+
+  private clean(): void {
+    const min = this.one('SELECT MIN(ack) AS m FROM devices WHERE blocked = 0')!.m as number | null
+    if (min !== null) this.sql.all('DELETE FROM msgs WHERE seq <= ?', min)
+  }
+
+  private status(): Res {
+    const devices = this.sql.all('SELECT id, blocked, ack, seen FROM devices ORDER BY added, id')
+    const top = this.top()
+    return { status: 200, json: { devices, top, used: this.used(), limit: STORAGE_LIMIT, now: this.now() } }
+  }
+
+  private addDevice(r: Req, me: string): Res {
+    const b = this.json(r)
+    const id = String(b.id ?? ''), pub = String(b.pub ?? '')
+    if (!/^[0-9a-f]{32}$/.test(id) || !/^[0-9a-f]{64}$/.test(pub)) return fail(400, 'bad_device')
+    if (this.one('SELECT 1 AS x FROM devices WHERE id = ? OR pub = ?', id, pub)) return fail(409, 'exists')
+    // It starts from a snapshot, so it only needs what comes after that point.
+    this.sql.all('INSERT INTO devices(id, pub, ack, added) VALUES (?,?,?,?)', id, pub, Number(b.from ?? 0) || 0, this.now())
+    this.notify(me)
+    return { status: 200, json: {} }
+  }
+
+  private block(r: Req, me: string): Res {
+    const id = String(this.json(r).id ?? '')
+    if (id === me) return fail(400, 'self')
+    if (!this.one('SELECT 1 AS x FROM devices WHERE id = ?', id)) return fail(404, 'not_found')
+    this.sql.tx(() => {
+      this.sql.all('UPDATE devices SET blocked = 1 WHERE id = ?', id)
+      this.sql.all('DELETE FROM blob_for WHERE dev = ?', id)
+      this.sql.all('DELETE FROM joins WHERE dev = ?', id)
+      this.dropFreeBlobs()
+      this.clean()
+    })
+    this.notify(me)
+    return { status: 200, json: {} }
+  }
+
+  // ---------- joining: an offer (encrypted with the code), the new laptop's answer, the package for it ----------
+
+  private offer(r: Req, me: string): Res {
+    const code = r.query.get('code') ?? ''
+    if (!/^[0-9a-f]{64}$/.test(code)) return fail(400, 'bad_code')
+    this.sql.all('DELETE FROM joins WHERE expires < ? OR dev = ?', this.now(), me)
+    this.sql.all('INSERT INTO joins(code, dev, expires, offer) VALUES (?,?,?,?)', code, me, this.now() + JOIN_MS, buf(r.body))
+    this.sql.all("INSERT INTO meta(k, v) VALUES ('tries', '0') ON CONFLICT(k) DO UPDATE SET v = '0'")
+    return { status: 200, json: { minutes: JOIN_MS / 60_000 } }
+  }
+
+  private unoffer(_r: Req, me: string): Res {
+    this.sql.all('DELETE FROM joins WHERE dev = ?', me)
+    return { status: 200, json: {} }
+  }
+
+  private answer(r: Req, me: string): Res {
+    const j = this.one('SELECT answer FROM joins WHERE code = ? AND dev = ? AND expires >= ?', r.query.get('code') ?? '', me, this.now())
+    if (!j) return fail(404, 'expired')
+    return { status: 200, json: { answer: j.answer ? b64(new Uint8Array(j.answer as ArrayBuffer)) : null } }
+  }
+
+  private reply(r: Req, me: string): Res {
+    const code = r.query.get('code') ?? ''
+    if (!this.one('SELECT 1 AS x FROM joins WHERE code = ? AND dev = ? AND expires >= ?', code, me, this.now())) return fail(404, 'expired')
+    this.sql.all('UPDATE joins SET reply = ? WHERE code = ?', buf(r.body), code)
+    return { status: 200, json: {} }
+  }
+
+  /** The new laptop has no key here yet: it shows the hash of the code. Guessing is limited per offer. */
+  private join(r: Req): Res {
+    const code = r.query.get('code') ?? ''
+    const tries = Number(this.one("SELECT v FROM meta WHERE k = 'tries'")?.v ?? 0)
+    if (tries >= MAX_JOIN_TRIES) return fail(429, 'too_many_tries')
+    const j = this.one('SELECT * FROM joins WHERE code = ? AND expires >= ?', code, this.now())
+    if (!j) {
+      this.sql.all("INSERT INTO meta(k, v) VALUES ('tries', '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1")
+      return fail(404, 'wrong_code')
+    }
+    if (r.method === 'GET' && r.path === '/join/offer') return { status: 200, json: { offer: b64(new Uint8Array(j.offer as ArrayBuffer)) } }
+    if (r.method === 'POST' && r.path === '/join/answer') {
+      if (j.answer) return fail(409, 'used') // one laptop per code
+      this.sql.all('UPDATE joins SET answer = ? WHERE code = ?', buf(r.body), code)
+      this.notify('')
+      return { status: 200, json: {} }
+    }
+    if (r.method === 'GET' && r.path === '/join/reply') return { status: 200, json: { reply: j.reply ? b64(new Uint8Array(j.reply as ArrayBuffer)) : null } }
+    return fail(404, 'not_found')
+  }
+
+  // ---------- files: photos and snapshots, encrypted, in parts ----------
+
+  private putBlob(r: Req, me: string): Res {
+    const name = r.query.get('name') ?? ''
+    const part = Number(r.query.get('part')), parts = Number(r.query.get('parts'))
+    if (!/^[0-9a-z.-]{8,80}$/.test(name) || !Number.isInteger(part) || !Number.isInteger(parts) || part < 0 || part >= parts || parts > 4000) return fail(400, 'bad_blob')
+    const done = this.one('SELECT 1 AS x FROM blob_info WHERE name = ?', name)
+    if (done) return { status: 200, json: { done: true } }
+    if (this.used() + r.body.length > STORAGE_LIMIT) return fail(507, 'full')
+    const only = r.query.get('for')
+    this.sql.tx(() => {
+      this.sql.all('INSERT INTO blobs(name, part, body, size, at) VALUES (?,?,?,?,?) ON CONFLICT(name, part) DO UPDATE SET body = excluded.body, size = excluded.size, at = excluded.at', name, part, buf(r.body), r.body.length, this.now())
+      const have = this.one('SELECT count(*) AS c FROM blobs WHERE name = ?', name)!.c as number
+      if (have < parts) return
+      this.sql.all('INSERT INTO blob_info(name, parts, dev, at) VALUES (?,?,?,?)', name, parts, me, this.now())
+      const to = only ? this.sql.all('SELECT id FROM devices WHERE id = ? AND blocked = 0', only) : this.sql.all('SELECT id FROM devices WHERE id <> ? AND blocked = 0', me)
+      for (const d of to) this.sql.all('INSERT OR IGNORE INTO blob_for(name, dev) VALUES (?,?)', name, d.id as string)
+      this.dropFreeBlobs()
+    })
+    return { status: 200, json: { done: this.one('SELECT count(*) AS c FROM blobs WHERE name = ?', name)!.c === 0 || !!this.one('SELECT 1 AS x FROM blob_info WHERE name = ?', name) } }
+  }
+
+  private getBlob(r: Req): Res {
+    const name = r.query.get('name') ?? ''
+    const info = this.one('SELECT parts FROM blob_info WHERE name = ?', name)
+    if (!info) return fail(404, 'no_blob')
+    const p = this.one('SELECT body FROM blobs WHERE name = ? AND part = ?', name, Number(r.query.get('part') ?? 0))
+    if (!p) return fail(404, 'no_part')
+    const body = new Uint8Array(p.body as ArrayBuffer)
+    const head = new Uint8Array(4)
+    new DataView(head.buffer).setUint32(0, info.parts as number)
+    const all = new Uint8Array(4 + body.length)
+    all.set(head)
+    all.set(body, 4)
+    return { status: 200, bytes: all }
+  }
+
+  private gotBlob(r: Req, me: string): Res {
+    this.sql.all('DELETE FROM blob_for WHERE name = ? AND dev = ?', String(this.json(r).name ?? ''), me)
+    this.dropFreeBlobs()
+    return { status: 200, json: {} }
+  }
+
+  /** Files nobody is waiting for any more. Uploads that never finished go after a day. */
+  private dropFreeBlobs(): void {
+    this.sql.all('DELETE FROM blobs WHERE name IN (SELECT name FROM blob_info WHERE name NOT IN (SELECT name FROM blob_for))')
+    this.sql.all('DELETE FROM blob_info WHERE name NOT IN (SELECT name FROM blob_for)')
+    this.sql.all('DELETE FROM blobs WHERE name NOT IN (SELECT name FROM blob_info) AND at < ?', this.now() - 86_400_000)
+  }
+
+  /** Restoring a backup for everyone: what was waiting belongs to the old data. */
+  private reset(me: string): Res {
+    this.sql.all('DELETE FROM msgs')
+    this.notify(me)
+    return { status: 200, json: {} }
+  }
+}
+
+export function b64(u: Uint8Array): string {
+  let s = ''
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000))
+  return btoa(s)
+}

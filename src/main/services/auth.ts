@@ -1,4 +1,5 @@
 import { ID } from '../ids'
+import { attachSync } from '../sync/log'
 import { existsSync } from 'fs'
 import type { Lang, Role, SessionUser, User } from '@shared/types'
 import { generateRecoveryCode, normalizeRecoveryCode, passwordIsStrong, randomKey, unwrapKey, wrapKey } from '../crypto'
@@ -53,6 +54,7 @@ export async function setup(input: SetupInput): Promise<{ recoveryCode: string; 
   const mk = randomKey()
   const db = openEncrypted(dbPath(), mk)
   migrate(db)
+  attachSync(db)
   const now = nowLocal()
   const id = Number(
     db
@@ -104,6 +106,7 @@ function openWith(mk: Buffer): DB {
   try {
     backupBeforeMigration(db, mk)
     migrate(db)
+    attachSync(db)
   } catch (e) {
     db.close()
     throw e

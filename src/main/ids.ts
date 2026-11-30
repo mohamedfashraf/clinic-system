@@ -5,6 +5,9 @@
  */
 export const BLOCK = 10_000_000_000
 
+/** Ids of stock given back by a voided invoice: this + the id of the invoice line. Far above every laptop's block. */
+export const RETURN_IDS = 4_000_000_000_000_000
+
 /** Tables whose rows get an id from the laptop's block. */
 export const ID_TABLES = [
   'users', 'patients', 'products', 'batches', 'stock_movements', 'services', 'invoices', 'invoice_items',

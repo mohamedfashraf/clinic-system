@@ -156,7 +156,7 @@ export function voidInvoice(db: DB, user: SessionUser, invoiceId: number, reason
     const items = db
       .prepare("SELECT * FROM invoice_items WHERE invoice_id = ? AND kind = 'product' AND batch_id IS NOT NULL")
       .all(invoiceId) as InvoiceItem[]
-    for (const it of items) returnStock(db, user, it.batch_id!, it.qty, invoiceId)
+    for (const it of items) returnStock(db, user, it.batch_id!, it.qty, invoiceId, it.id)
     db.prepare("UPDATE invoices SET status = 'void', voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?").run(
       nowLocal(),
       user.id,

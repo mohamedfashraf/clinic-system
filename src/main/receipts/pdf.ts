@@ -99,7 +99,16 @@ async function renderReceipt(db: DB, invoiceId: number, lang: Lang, payment: Pay
 export async function ensureReceiptFile(db: DB, receiptId: number): Promise<string> {
   const r = db.prepare('SELECT * FROM receipts WHERE id = ?').get(receiptId) as Receipt | undefined
   assert(r, 'receipt_not_found')
-  if (existsSync(r.file_path)) return r.file_path
+  if (r.file_path && existsSync(r.file_path)) return r.file_path
+  if (!r.file_path) {
+    // Made on another laptop: this one has no file yet.
+    const d = getInvoiceDetail(db, r.invoice_id)
+    const idx = d.payments.findIndex((p) => p.id === r.payment_id)
+    r.file_path = join(getSettings(db).receiptsDir, d.invoice.date.slice(0, 4), d.invoice.date.slice(5, 7),
+      `receipt-${docNo(d.invoice.number)}${idx > 0 ? `-p${idx + 1}` : ''}-${safeFileName(d.patient.full_name)}-${r.lang}.pdf`)
+    db.prepare('UPDATE receipts SET file_path = ? WHERE id = ?').run(r.file_path, receiptId)
+    if (existsSync(r.file_path)) return r.file_path
+  }
   const payment = getInvoiceDetail(db, r.invoice_id).payments.find((p) => p.id === r.payment_id) ?? null
   const pdf = await renderReceipt(db, r.invoice_id, r.lang, payment, '')
   try {

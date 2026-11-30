@@ -1,5 +1,5 @@
 import { NO } from '../numbers'
-import { ID } from '../ids'
+import { ID, RETURN_IDS } from '../ids'
 import type {
   Batch,
   Product,
@@ -18,9 +18,9 @@ import { nowLocal, num, round2, todayLocal, trimOrNull } from '../util'
 
 const STOCK_SQL = `
   SELECT p.*,
-    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened')), 0) AS stock,
-    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened')
-      AND (b.expiry_date IS NULL OR b.expiry_date >= date('now','localtime'))), 0) AS usable,
+    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND (b.status IN ('sealed','opened') OR b.qty_remaining < 0)), 0) AS stock,
+    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND (b.qty_remaining < 0 OR (b.status IN ('sealed','opened')
+      AND (b.expiry_date IS NULL OR b.expiry_date >= date('now','localtime'))))), 0) AS usable,
     (SELECT count(*) FROM batches b WHERE b.product_id = p.id AND b.status = 'sealed') AS sealed_boxes,
     (SELECT count(*) FROM batches b WHERE b.product_id = p.id AND b.status = 'opened') AS opened_boxes,
     (SELECT MIN(expiry_date) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened') AND b.expiry_date IS NOT NULL) AS next_expiry
@@ -310,7 +310,7 @@ export function consumeStock(
 }
 
 /** Put stock back into its box (used when an invoice is voided). */
-export function returnStock(db: DB, user: SessionUser, batchId: number, qty: number, invoiceId: number): void {
+export function returnStock(db: DB, user: SessionUser, batchId: number, qty: number, invoiceId: number, itemId: number): void {
   const b = db.prepare('SELECT * FROM batches WHERE id = ?').get(batchId) as Batch | undefined
   if (!b) return
   const status = b.status === 'finished' ? 'opened' : b.status
@@ -319,7 +319,10 @@ export function returnStock(db: DB, user: SessionUser, batchId: number, qty: num
     status === 'discarded' ? 'discarded' : status,
     batchId
   )
-  move(db, { batchId, productId: b.product_id, type: 'void_return', qty, invoiceId, userId: user.id })
+  // Its id comes from the invoice line: voiding the same invoice on two laptops returns the stock once.
+  db.prepare(
+    `INSERT INTO stock_movements(id, batch_id, product_id, type, qty, invoice_id, patient_id, user_id, note, at) VALUES (?,?,?,'void_return',?,?,NULL,?,NULL,?)`
+  ).run(RETURN_IDS + itemId, batchId, b.product_id, round2(qty), invoiceId, user.id, nowLocal())
 }
 
 export function expiringBatches(db: DB, days = 60): (Batch & { product_name: string; unit: string })[] {
