@@ -4,7 +4,8 @@ import { join } from 'path'
 import { MIGRATIONS, type DB } from '../db'
 import type { Keystore } from '../keystore'
 import { tick, quietly } from './clock'
-import { check, codeId, codeKey, makeCode, openMessage, packMessage, randomId, readHead, seal, sha, sign, unseal, unwrapMine, wrapFor, type Keys } from './crypto'
+import { commitment, joinNumber, openMessage, packMessage, randomId, readHead, seal, sha, sign, unseal, unwrapMine, wrapFor, type Claim, type Keys, type Reveal } from './crypto'
+import { randomKey, wrapKey } from '../crypto'
 import { pending, sent, waiting, type Op } from './log'
 import { applyOps, checkOps } from './merge'
 
@@ -22,6 +23,8 @@ export interface Device {
   sign: string
   box: string
   blocked: boolean
+  /** Who may log in on it (user ids). Null = everyone. */
+  users?: number[] | null
 }
 
 /** Who this laptop is. Kept outside the database, so restoring a backup can't make a twin of it. */
@@ -77,7 +80,8 @@ type Msg =
   | { v: number; k: 'ops'; ops: Op[] }
   | { v: number; k: 'device'; device: Device }
   | { v: number; k: 'epoch'; n: number; keys: Record<string, string> }
-  | { v: number; k: 'login'; rows: LoginRow[] }
+  /** Passwords, encrypted for each laptop separately: one gets only the people who may log in on it. */
+  | { v: number; k: 'login'; to: Record<string, string> }
   | { v: number; k: 'want'; files: string[] }
   | { v: number; k: 'restore'; gen: number; blob: string; key: string }
 
@@ -99,7 +103,7 @@ const epochs = (db: DB): Record<string, string> => JSON.parse(getState(db, 'epoc
 const newest = (db: DB): number => Math.max(...Object.keys(epochs(db)).map(Number))
 
 /** What must survive when the database is replaced by a restored one. */
-export const KEEP_STATE = ['roster', 'epochs', 'cursor', 'gen', 'hlc']
+export const KEEP_STATE = ['roster', 'epochs', 'cursor', 'gen', 'hlc', 'norecovery']
 
 /** Headers and url of a signed request. */
 export function signed(me: Pick<Identity, 'url' | 'clinic' | 'id' | 'keys'>, method: string, path: string, query: Record<string, string>, body: Buffer, now: number): { url: string; headers: Record<string, string> } {
@@ -214,6 +218,7 @@ export class SyncClient {
           this.putDevice((msg as { device: Device }).device)
           done()
         })()
+        this.keepOnlyAllowed()
         return none
       case 'epoch': {
         const mine = msg.keys[this.o.me.id]
@@ -224,7 +229,12 @@ export class SyncClient {
         return none
       }
       case 'login':
-        this.takeLogins(msg.rows)
+        {
+          const mine = msg.to[this.o.me.id]
+          if (mine) this.takeLogins(JSON.parse(unwrapMine(this.o.me.keys, mine, `login|${this.o.me.clinic}|${dev}`).toString('utf8')) as LoginRow[])
+        }
+        // From one person to another: the new one's password comes after the list.
+        this.keepOnlyAllowed()
         done()
         return none
       case 'want':
@@ -249,7 +259,7 @@ export class SyncClient {
     const all = roster(this.db)
     const old = all.find((x) => x.id === d.id)
     // The keys of a laptop we know never change, and a blocked one stays blocked.
-    const next = old ? { ...old, name: String(d.name).slice(0, 40), blocked: old.blocked || !!d.blocked } : { ...d, blocked: !!d.blocked }
+    const next = old ? { ...old, name: String(d.name).slice(0, 40), blocked: old.blocked || !!d.blocked, users: d.users === undefined ? old.users : d.users } : { ...d, blocked: !!d.blocked }
     setState(this.db, 'roster', JSON.stringify([...all.filter((x) => x.id !== d.id), next].sort((a, b) => a.no - b.no)))
   }
 
@@ -280,12 +290,14 @@ export class SyncClient {
   private loginRows(ks: Keystore): { id: string; data: string }[] {
     return [
       ...ks.users.map((u) => ({ id: String(u.id), data: JSON.stringify(u) })),
-      { id: 'recovery', data: JSON.stringify({ recovery: ks.recovery, devWrapped: ks.devWrapped, devEscrow: ks.devEscrow }) }
+      // A laptop that was limited has no real recovery code: it must never send its empty one to the others.
+      ...(this.allowed() || getState(this.db, 'norecovery') ? [] : [{ id: 'recovery', data: JSON.stringify({ recovery: ks.recovery, devWrapped: ks.devWrapped, devEscrow: ks.devEscrow }) }])
     ]
   }
 
   /** Remember the key file as it is now, without sending it (everyone already has it). */
   markLoginsSent(): void {
+    if (this.allowed()) setState(this.db, 'norecovery', '1')
     const ks = this.o.loadKeystore()
     if (ks) for (const r of this.loginRows(ks)) setState(this.db, 'login:' + r.id, JSON.stringify({ h: '', x: sha(Buffer.from(r.data)) }))
   }
@@ -299,21 +311,51 @@ export class SyncClient {
       if (known.x !== sha(Buffer.from(r.data))) rows.push({ ...r, h: tick(this.db) })
     }
     if (!rows.length) return
-    await this.send({ v: SCHEMA, k: 'login', rows })
+    await this.sendRows(rows)
     for (const r of rows) setState(this.db, 'login:' + r.id, JSON.stringify({ h: r.h, x: sha(Buffer.from(r.data)) }))
+  }
+
+  /** Who may log in on this laptop. Null = everyone. */
+  private allowed(id = this.o.me.id): number[] | null {
+    return roster(this.db).find((d) => d.id === id)?.users ?? null
+  }
+
+  private async sendRows(rows: LoginRow[], only?: string): Promise<void> {
+    const to: Record<string, string> = {}
+    for (const d of roster(this.db)) {
+      if (d.blocked || d.id === this.o.me.id || (only && d.id !== only)) continue
+      const mine = rows.filter((r) => (r.id === 'recovery' ? !d.users : !d.users || d.users.includes(Number(r.id))))
+      if (mine.length) to[d.id] = wrapFor(d.box, Buffer.from(JSON.stringify(mine)), `login|${this.o.me.clinic}|${this.o.me.id}`)
+    }
+    if (Object.keys(to).length) await this.send({ v: SCHEMA, k: 'login', to })
+  }
+
+  /** Someone may no longer log in here: their password leaves this laptop. */
+  private keepOnlyAllowed(): void {
+    const ok = this.allowed()
+    const ks = this.o.loadKeystore()
+    if (!ok || !ks) return
+    setState(this.db, 'norecovery', '1')
+    const left = ks.users.filter((u) => ok.includes(u.id))
+    if (!left.length || left.length === ks.users.length) return
+    ks.users = left
+    this.o.saveKeystore(ks)
   }
 
   private takeLogins(rows: LoginRow[]): void {
     const ks = this.o.loadKeystore()
     if (!ks) return
     let touched = false
+    const ok = this.allowed()
     for (const r of rows) {
+      if (ok && (r.id === 'recovery' || !ok.includes(Number(r.id)))) continue
       const known = JSON.parse(getState(this.db, 'login:' + r.id) ?? '{}') as { h?: string; x?: string }
       const mine = this.loginRows(ks).find((x) => x.id === r.id)
       // A change made here and not sent yet is newer than anything that arrives now.
       const unsent = mine && known.x !== undefined && known.x !== sha(Buffer.from(mine.data))
       if (unsent || (known.h ?? '') >= r.h) continue
       const v = JSON.parse(r.data) as Record<string, unknown>
+      if (r.id === 'recovery') this.db.prepare("DELETE FROM sync_state WHERE k = 'norecovery'").run()
       if (r.id === 'recovery') Object.assign(ks, { recovery: v.recovery, devWrapped: v.devWrapped, devEscrow: v.devEscrow })
       else if (/^\d+$/.test(r.id) && Number(v.id) === Number(r.id)) ks.users = [...ks.users.filter((u) => String(u.id) !== r.id), v as unknown as Keystore['users'][number]]
       else continue
@@ -439,43 +481,78 @@ export class SyncClient {
     this.putDevice(next)
   }
 
-  // ---------- adding a laptop ----------
-
-  /** A one-time code. The service only gets its hash and what it encrypts. */
-  async offer(clinicName: string): Promise<string> {
+  /** Who may log in on a laptop. Their passwords are sent to it; the others' are removed from it. */
+  async setUsers(id: string, users: number[] | null): Promise<void> {
+    const d = roster(this.db).find((x) => x.id === id)
+    const ks = this.o.loadKeystore()
+    if (!d || !ks) throw new SyncError('not_found')
     await this.run()
-    const code = makeCode()
-    await this.req('POST', '/offer', { code: codeId(code) }, seal(codeKey(code), Buffer.from(JSON.stringify({ clinic: this.o.me.clinic, name: clinicName, from: this.o.me.name })), 'offer'))
-    return code
+    const next = { ...d, users }
+    await this.send({ v: SCHEMA, k: 'device', device: next })
+    this.putDevice(next)
+    if (id === this.o.me.id) this.keepOnlyAllowed()
+    else await this.sendRows(this.loginRows(ks).map((r) => ({ ...r, h: tick(this.db) })), id)
   }
 
-  /** Has the new laptop typed the code? If so, take it in and give it the data. Returns its name when done. */
-  async finishOffer(code: string, mk: Buffer): Promise<string | null> {
-    const r = jsonOf(await this.req('GET', '/answer', { code: codeId(code) }))
-    if (!r.answer) return null
-    const a = JSON.parse(unseal(codeKey(code), Buffer.from(String(r.answer), 'base64'), 'answer').toString('utf8')) as { id: string; sign: string; box: string; name: string; proof: string }
-    if (!/^[0-9a-f]{32}$/.test(a.id) || !check(a.sign, a.proof, `answer|${codeId(code)}|${a.id}|${a.box}`)) throw new SyncError('bad_answer')
+  // ---------- a new PC asks to join ----------
+
+  async asks(): Promise<{ id: string; at: number; dev: string | null }[]> {
+    return (jsonOf(await this.req('GET', '/asks')).rows ?? []) as { id: string; at: number; dev: string | null }[]
+  }
+
+  private claims = new Map<string, { claim: Claim; commitment: string; who: Reveal | null }>()
+
+  /** Look at a request: from now on this PC answers it. Null while the new PC has not shown its keys yet. */
+  async review(id: string): Promise<{ name: string; username: string; number: string } | null> {
+    let c = this.claims.get(id)
+    if (!c) {
+      const claim: Claim = { nonce: randomId() + randomId(), box: this.o.me.keys.boxPub }
+      const r = jsonOf(await this.req('POST', '/claim', {}, Buffer.from(JSON.stringify({ id, claim: JSON.stringify(claim) }))))
+      c = { claim, commitment: String(r.commitment), who: null }
+      this.claims.set(id, c)
+    }
+    if (!c.who) {
+      const r = jsonOf(await this.req('GET', '/reveal', { id }))
+      if (!r.reveal) return null
+      const who = JSON.parse(unwrapMine(this.o.me.keys, String(r.reveal), 'reveal|' + id).toString('utf8')) as Reveal
+      // It must be exactly what was promised before it knew our part.
+      if (who.id !== id || commitment(who) !== c.commitment || !/^[0-9a-f]{64}$/.test(who.sign) || !/^[0-9a-f]{64}$/.test(who.box)) throw new SyncError('bad_ask')
+      c.who = who
+    }
+    return { name: c.who.name.slice(0, 40), username: c.who.username.slice(0, 40), number: joinNumber(this.o.me.clinic, c.who, c.claim) }
+  }
+
+  async deny(id: string): Promise<void> {
+    this.claims.delete(id)
+    await this.req('POST', '/deny', {}, Buffer.from(JSON.stringify({ id })))
+  }
+
+  /** The admin compared the numbers and said yes: the keys and a copy of the data, encrypted for that PC only. */
+  async approve(id: string, users: number[] | null, mk: Buffer): Promise<string> {
+    const c = this.claims.get(id)
+    const ks = this.o.loadKeystore()
+    if (!c?.who || !ks) throw new SyncError('expired')
+    const who = c.who
     await this.run()
     const all = roster(this.db)
-    let device = all.find((x) => x.id === a.id)
+    let device = all.find((x) => x.id === id)
     if (!device) {
       const no = Math.max(...all.map((x) => x.no)) + 1
-      device = { id: a.id, no, letter: letterOf(no), name: a.name.slice(0, 40), sign: a.sign, box: a.box, blocked: false }
+      device = { id, no, letter: letterOf(no), name: who.name.slice(0, 40), sign: who.sign, box: who.box, blocked: false, users }
       // First the service (it must know it before anything is kept for it), then the other laptops.
-      await this.req('POST', '/device', {}, Buffer.from(JSON.stringify({ id: a.id, pub: a.sign, from: Number(getState(this.db, 'cursor') ?? 0) })))
+      await this.req('POST', '/device', {}, Buffer.from(JSON.stringify({ id, pub: who.sign, from: Number(getState(this.db, 'cursor') ?? 0) })))
       await this.send({ v: SCHEMA, k: 'device', device })
       this.putDevice(device)
     }
     const key = Buffer.from(randomId() + randomId(), 'hex')
     const blob = `snap-${randomId()}`
-    await this.putBlob(blob, this.copyDb(), key, a.id)
-    const reply = { mk: mk.toString('hex'), clinic: this.o.me.clinic, no: device.no, letter: device.letter, keystore: this.o.loadKeystore(), blob, key: key.toString('hex') }
-    await this.req('POST', '/reply', { code: codeId(code) }, seal(codeKey(code), Buffer.from(JSON.stringify(reply)), 'reply'))
+    await this.putBlob(blob, this.copyDb(), key, id)
+    // A limited laptop gets only those people's passwords, and no recovery code.
+    const keystore = users ? { ...ks, users: ks.users.filter((u) => users.includes(u.id)), recovery: await wrapKey(randomKey(), randomId()), devWrapped: undefined, devEscrow: undefined } : ks
+    const reply = { mk: mk.toString('hex'), no: device.no, letter: device.letter, keystore, blob, key: key.toString('hex') }
+    await this.req('POST', '/reply', {}, Buffer.from(JSON.stringify({ id, reply: wrapFor(who.box, Buffer.from(JSON.stringify(reply)), `reply|${this.o.me.clinic}|${id}`) })))
+    this.claims.delete(id)
     return device.name
-  }
-
-  cancelOffer(): Promise<unknown> {
-    return this.req('POST', '/unoffer')
   }
 
   /** The whole database as it is now, still encrypted with the master key. */

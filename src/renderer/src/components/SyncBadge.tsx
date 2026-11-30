@@ -38,10 +38,9 @@ const local = (iso: string | null): string => {
 export { local as localTime }
 
 /** In the header of every page: Online, Offline, Sending..., or what is wrong. */
-export function SyncBadge({ tiny }: { tiny?: boolean }): JSX.Element | null {
+export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null }): JSX.Element | null {
   const { t } = useTranslation()
   const { isAdmin } = useSession()
-  const s = useSync()
   const [open, setOpen] = useState(false)
   const [list, setList] = useState<SyncDevice[]>([])
   useEffect(() => {

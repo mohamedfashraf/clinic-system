@@ -27,7 +27,8 @@ You need it only if you use the app on several laptops. Do this once, on one PC 
 ## Connect the laptops
 
 1. First laptop (the one with the data): Settings › Laptops. Type the address, the setup key, a name for the laptop and your password. Turn on.
-2. Every other laptop: install the app. On the first laptop press **Add laptop**. On the new one choose **Join my clinic** and type the address and the code.
+2. Every other laptop: send the **clinic link** (Settings › Laptops › Invite). There, install the app, choose **Join my clinic**, paste the link and type the username.
+   Your screen asks for approval: compare the number with the person on the phone, choose who may log in there, and approve.
 
 ## Good to know
 

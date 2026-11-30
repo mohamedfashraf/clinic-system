@@ -95,20 +95,27 @@ export function unwrapMine(keys: Keys, wrapped: string, label: string): Buffer {
   return unseal(k, Buffer.from(wrapped.slice(64), 'hex'), label)
 }
 
-// ---------- join code ----------
+// ---------- joining: both screens show the same number ----------
 
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-/** 20 characters (about 99 bits): too many to guess, even for the service that holds what it encrypts. */
-export function makeCode(): string {
-  let s = ''
-  while (s.length < 20) {
-    const b = crypto.randomBytes(1)[0]
-    if (b < 248) s += ALPHABET[b % 31]
-  }
-  return s.match(/.{5}/g)!.join('-')
-}
-export const cleanCode = (c: string): string => c.toUpperCase().replace(/[^A-Z0-9]/g, '')
-export const codeId = (c: string): string => crypto.createHash('sha256').update('id|' + cleanCode(c)).digest('hex')
-export const codeKey = (c: string): Buffer => Buffer.from(crypto.hkdfSync('sha256', cleanCode(c), 'clinic-join', 'key', 32))
-/** The clinic's id on the service is part of the code's text, so the new laptop needs only the address and the code. */
 export const sha = (b: Buffer): string => crypto.createHash('sha256').update(b).digest('hex')
+
+export interface Reveal {
+  id: string
+  sign: string
+  box: string
+  nonce: string
+  name: string
+  username: string
+}
+/** What the new PC promises before it knows anything about the other side. */
+export const commitment = (r: Reveal): string => sha(Buffer.from(JSON.stringify(['join', r.id, r.sign, r.box, r.nonce, r.name, r.username])))
+
+export interface Claim {
+  nonce: string
+  box: string
+}
+/** Six digits from everything both sides sent. Other keys, put in by someone in between, give another number. */
+export function joinNumber(clinic: string, r: Reveal, c: Claim): string {
+  const h = crypto.createHash('sha256').update(JSON.stringify(['number', clinic, commitment(r), c.nonce, c.box])).digest()
+  return String(Number(h.readBigUInt64BE(0) % 1_000_000n)).padStart(6, '0')
+}

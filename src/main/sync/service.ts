@@ -3,7 +3,7 @@ import { copyFileSync, rmSync, writeFileSync } from 'fs'
 import { hostname, tmpdir } from 'os'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
-import type { SyncDevice, SyncOverview, SyncStatus } from '@shared/types'
+import type { SyncAsk, SyncDevice, SyncJoining, SyncOverview, SyncStatus } from '@shared/types'
 import { migrate, openEncrypted, type DB } from '../db'
 import { AppError, assert } from '../errors'
 import { broadcastChange, onChange } from '../ipc'
@@ -14,7 +14,7 @@ import { parseAccess } from '../access'
 import * as backup from '../services/backup'
 import { getSettings, saveSettings } from '../services/settings'
 import { roster, getState, setState, signed, SyncClient, SyncError, type Http, type Identity } from './client'
-import { applyKeep, createClinic, joinClinic, keepOf, loadIdentity, saveIdentity, type Keep } from './join'
+import { applyKeep, clinicLink, createClinic, joinClinic, keepOf, loadIdentity, saveIdentity, type Keep } from './join'
 import { syncOn, waiting } from './log'
 import { quietly } from './clock'
 
@@ -40,7 +40,6 @@ let running = false
 let again = false
 let fails = 0
 let ws: WebSocket | null = null
-let offerCode: string | null = null
 let hooked = false
 
 const tmp = (): string => join(tmpdir(), `cm-sync-${randomUUID()}.db`)
@@ -86,6 +85,11 @@ export function startSync(): void {
     replace: (file) => replaceDatabase(file, key),
     tmpFile: tmp
   })
+  // Just joined: the passwords here came from the others, there is nothing to send.
+  if (getState(db, 'fresh')) {
+    client.markLoginsSent()
+    db.prepare("DELETE FROM sync_state WHERE k = 'fresh'").run()
+  }
   if (!hooked) {
     hooked = true
     onChange((channel) => {
@@ -100,7 +104,6 @@ export function stopSync(): void {
   client = null
   db = null
   me = null
-  offerCode = null
   if (timer) clearTimeout(timer)
   timer = null
   closeLive()
@@ -169,10 +172,14 @@ function openLive(): void {
     ws = sock
     let ping: ReturnType<typeof setInterval> | null = null
     sock.onopen = () => {
+      broadcastChange('sync:join') // asked while this PC was not listening
       // Also notices a connection that died silently (laptop lid, Wi-Fi change).
       ping = setInterval(() => sock.readyState === 1 && sock.send('ping'), 240_000)
     }
-    sock.onmessage = (e) => e.data === 'new' && kick(50)
+    sock.onmessage = (e) => {
+      if (e.data === 'new') kick(50)
+      if (e.data === 'join') broadcastChange('sync:join')
+    }
     sock.onclose = () => {
       if (ping) clearInterval(ping)
       if (ws !== sock) return
@@ -240,7 +247,7 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
     if (e instanceof SyncError) throw new AppError('sync_' + e.code)
     if (e instanceof TypeError && /Invalid URL/i.test(e.message)) throw new AppError('sync_bad_address')
     // fetch: no connection, timeout, name not found. Decrypting: not the right code.
-    if (/auth|decrypt|authenticate/i.test((e as Error).message)) throw new AppError('sync_wrong_code')
+    if (/auth|decrypt|authenticate/i.test((e as Error).message)) throw new AppError('sync_bad_ask')
     throw new AppError('sync_offline')
   }
 }
@@ -257,25 +264,36 @@ export async function enable(o: { url: string; setupKey: string; name: string })
   client!.markLoginsSent()
 }
 
-export async function offer(): Promise<{ code: string; url: string }> {
-  const c = need()
-  offerCode = await guard(() => c.offer(getSettings(db!).clinicName))
-  return { code: offerCode, url: me!.url }
+/** The link to send to someone who should join. */
+export const link = (): string => {
+  need()
+  return clinicLink(me!)
 }
 
-/** Asked every few seconds while the code is on the screen. */
-export async function offerState(): Promise<{ done: string | null }> {
+let joins: SyncAsk[] = []
+/** PCs that ask to join now. Fetched when the service says so, and at each start. */
+export async function asks(): Promise<SyncAsk[]> {
   const c = need()
-  if (!offerCode) return { done: null }
-  const name = await guard(() => c.finishOffer(offerCode!, getMasterKey()))
-  if (name) offerCode = null
-  return { done: name }
+  const rows = await c.asks().catch(() => [])
+  joins = rows.filter((x) => !x.dev || x.dev === me!.id).map((x) => ({ id: x.id, at: new Date(x.at).toISOString() }))
+  return joins
 }
-
-export async function cancelOffer(): Promise<void> {
-  offerCode = null
-  await client?.cancelOffer().catch(() => {})
+export const review = (id: string): Promise<{ name: string; username: string; number: string } | null> => guard(() => need().review(id))
+export const deny = (id: string): Promise<void> => guard(() => need().deny(id))
+export async function approve(id: string, users: number[] | null): Promise<string> {
+  assert(!users || users.length > 0, 'sync_no_users')
+  const name = await guard(() => need().approve(id, users, getMasterKey()))
+  broadcastChange('sync:join')
+  return name
 }
+export const setUsers = (id: string, users: number[] | null): Promise<void> => {
+  assert(!users || users.length > 0, 'sync_no_users')
+  // Nobody may lock themselves out of the PC they sit at.
+  assert(id !== me?.id || !users || users.includes(currentUser()!.id), 'own_access')
+  return guard(() => need().setUsers(id, users))
+}
+/** This laptop has no real recovery code (only some people may log in on it). */
+export const limited = (): boolean => alive() && !!roster(db!).find((d) => d.id === me!.id)?.users
 
 export async function devices(): Promise<SyncOverview> {
   const c = need()
@@ -284,7 +302,7 @@ export async function devices(): Promise<SyncOverview> {
   return {
     rows: known.map((d) => {
       const x = s?.devices.find((y) => y.id === d.id)
-      return { id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: d.id === me!.id, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0 }
+      return { id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: d.id === me!.id, users: d.users ?? null, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0 }
     }),
     used: s?.used ?? 0,
     limit: s?.limit ?? 0,
@@ -318,20 +336,46 @@ export function leave(): void {
   rmSync(identityFile(), { force: true })
 }
 
-export async function joinHere(o: { url: string; code: string; name: string }): Promise<{ clinicName: string }> {
+let joining: SyncJoining | null = null
+let stopJoin = false
+export const joinProgress = (): SyncJoining | null => joining
+export const cancelJoin = (): void => {
+  stopJoin = true
+}
+
+export async function joinHere(o: { link: string; username: string; name: string }): Promise<{ clinicName: string }> {
+  assert(!joining, 'sync_already_on')
+  stopJoin = false
+  joining = { step: 'asked', number: null }
+  try {
+    return await join2(o)
+  } finally {
+    joining = null
+  }
+}
+
+async function join2(o: { link: string; username: string; name: string }): Promise<{ clinicName: string }> {
   const j = await guard(() =>
-    joinClinic(http, { ...o, dbFile: dbPath(), wait: (ms) => new Promise((r) => setTimeout(r, ms)) })
+    joinClinic(http, {
+      ...o,
+      dbFile: dbPath(),
+      wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+      cancelled: () => stopJoin,
+      onStep: (step, number) => (joining = { step, number: number ?? joining?.number ?? null })
+    })
   )
   const x = openEncrypted(dbPath(), j.mk)
   // Folders, printers and backups of the other laptop mean nothing here.
   backup.fixFolders(x, true)
+  const clinicName = getSettings(x).clinicName
   saveSettings(x, { printer: '', printSilent: false, backupCopyDir: '' })
+  setState(x, 'fresh', '1')
   x.close()
   saveIdentity(identityFile(), j.me, j.mk)
   j.mk.fill(0)
   // Last: until this file exists the app still counts as not set up, and joining can be repeated.
   saveKeystore(j.keystore)
-  return { clinicName: j.clinicName }
+  return { clinicName }
 }
 
 // ---------- restoring a backup while sync is on ----------

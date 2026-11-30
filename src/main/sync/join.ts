@@ -3,7 +3,7 @@ import { openEncrypted, migrate, MIGRATIONS, type DB } from '../db'
 import { BLOCK } from '../ids'
 import type { Keystore } from '../keystore'
 import { getState, KEEP_STATE, setState, signed, SyncError, type Device, type Http, type Identity } from './client'
-import { codeId, codeKey, makeKeys, randomId, seal, sign, unseal } from './crypto'
+import { commitment, joinNumber, makeKeys, randomId, seal, sign, unseal, unwrapMine, wrapFor, type Claim, type Reveal } from './crypto'
 import { attachSync } from './log'
 
 /** The address as typed -> "https://host". Plain http only on this PC (tests). */
@@ -13,6 +13,15 @@ export function cleanUrl(u: string): string {
   const p = new URL(t)
   if (p.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(p.hostname)) throw new SyncError('https_only')
   return p.origin
+}
+
+/** The clinic link: where the service is and which clinic. It is not a secret: joining needs an admin's approval. */
+export const clinicLink = (me: Pick<Identity, 'url' | 'clinic'>): string => `${me.url}/j/${me.clinic}`
+
+export function readLink(text: string): { url: string; clinic: string } {
+  const m = /((?:https?:\/\/)?[a-z0-9.-]+(?::\d+)?)\/j\/([0-9a-f]{32})/i.exec(text.trim())
+  if (!m) throw new SyncError('bad_link')
+  return { url: cleanUrl(m[1]), clinic: m[2].toLowerCase() }
 }
 
 // ---------- this laptop's identity (sync.json), encrypted with the master key ----------
@@ -51,7 +60,7 @@ export async function createClinic(db: DB, http: Http, o: { url: string; setupKe
   const dev = db.prepare('SELECT no, letter FROM device').get() as { no: number; letter: string }
   const me: Identity = { url, clinic: randomId(), id: randomId(), no: dev.no, letter: dev.letter, name: o.name.trim().slice(0, 40) || 'Laptop', keys: makeKeys() }
   await ask(http, 'POST', `${url}/c/${me.clinic}/create`, { 'x-setup': o.setupKey.trim() }, Buffer.from(JSON.stringify({ id: me.id, pub: me.keys.signPub, sig: sign(me.keys, 'create\n' + me.id) })))
-  const self: Device = { id: me.id, no: me.no, letter: me.letter, name: me.name, sign: me.keys.signPub, box: me.keys.boxPub, blocked: false }
+  const self: Device = { id: me.id, no: me.no, letter: me.letter, name: me.name, sign: me.keys.signPub, box: me.keys.boxPub, blocked: false, users: null }
   db.transaction(() => {
     setState(db, 'roster', JSON.stringify([self]))
     setState(db, 'epochs', JSON.stringify({ 0: randomId() + randomId() }))
@@ -67,28 +76,40 @@ export interface Joined {
   me: Identity
   mk: Buffer
   keystore: Keystore
-  clinicName: string
 }
 
-/** New laptop: the code decrypts the offer, the answer introduces us, the reply brings the keys and a copy of the data. */
-export async function joinClinic(http: Http, o: { url: string; code: string; name: string; dbFile: string; wait: (ms: number) => Promise<void>; timeoutMs?: number; onStep?: (s: string) => void }): Promise<Joined> {
-  const url = cleanUrl(o.url)
-  const id = codeId(o.code), key = codeKey(o.code)
-  const clinic = String((await ask(http, 'GET', `${url}/find?code=${id}`)).clinic ?? '')
-  if (!/^[0-9a-f]{32}$/.test(clinic)) throw new SyncError('wrong_code')
-  const base = `${url}/c/${clinic}/join`
-  const offer = JSON.parse(unseal(key, Buffer.from(String((await ask(http, 'GET', `${base}/offer?code=${id}`)).offer), 'base64'), 'offer').toString('utf8')) as { clinic: string; name: string }
-  if (offer.clinic !== clinic) throw new SyncError('wrong_code')
+/** New laptop: promise our keys, get the admin's random part, show our keys and the number, and wait for the approval. */
+export async function joinClinic(http: Http, o: {
+  link: string
+  username: string
+  name: string
+  dbFile: string
+  wait: (ms: number) => Promise<void>
+  timeoutMs?: number
+  onStep?: (step: 'asked' | 'number' | 'downloading', number?: string) => void
+  cancelled?: () => boolean
+}): Promise<Joined> {
+  const { url, clinic } = readLink(o.link)
   const me: Identity = { url, clinic, id: randomId(), no: 0, letter: '', name: o.name.trim().slice(0, 40) || 'Laptop', keys: makeKeys() }
-  o.onStep?.('waiting')
-  await ask(http, 'POST', `${base}/answer?code=${id}`, {}, seal(key, Buffer.from(JSON.stringify({ id: me.id, sign: me.keys.signPub, box: me.keys.boxPub, name: me.name, proof: sign(me.keys, `answer|${id}|${me.id}|${me.keys.boxPub}`) })), 'answer'))
-  const until = Date.now() + (o.timeoutMs ?? 14 * 60_000)
+  const reveal: Reveal = { id: me.id, sign: me.keys.signPub, box: me.keys.boxPub, nonce: randomId() + randomId(), name: me.name, username: o.username.trim().slice(0, 40) }
+  const base = `${url}/c/${clinic}/join`
+  const id = me.id
+  await ask(http, 'POST', `${base}/ask?id=${id}`, {}, Buffer.from(JSON.stringify({ commitment: commitment(reveal) })))
+  o.onStep?.('asked')
   type Reply = { mk: string; no: number; letter: string; keystore: Keystore; blob: string; key: string }
+  const until = Date.now() + (o.timeoutMs ?? 10 * 60_000)
+  let claim: Claim | null = null
   let got: Reply | null = null
   while (!got) {
+    if (o.cancelled?.()) throw new SyncError('cancelled')
     if (Date.now() > until) throw new SyncError('join_timeout')
-    const r = await ask(http, 'GET', `${base}/reply?code=${id}`)
-    if (r.reply) got = JSON.parse(unseal(key, Buffer.from(String(r.reply), 'base64'), 'reply').toString('utf8')) as Reply
+    const r = await ask(http, 'GET', `${base}/state?id=${id}`)
+    if (!claim && r.claim) {
+      claim = JSON.parse(String(r.claim)) as Claim
+      await ask(http, 'POST', `${base}/reveal?id=${id}`, {}, Buffer.from(JSON.stringify({ reveal: wrapFor(claim.box, Buffer.from(JSON.stringify(reveal)), 'reveal|' + id) })))
+      o.onStep?.('number', joinNumber(clinic, reveal, claim))
+    }
+    if (claim && r.reply) got = JSON.parse(unwrapMine(me.keys, String(r.reply), `reply|${clinic}|${id}`).toString('utf8')) as Reply
     else await o.wait(1500)
   }
   const reply: Reply = got
@@ -123,7 +144,7 @@ export async function joinClinic(http: Http, o: { url: string; code: string; nam
   db.close()
   const s = signed(me, 'POST', '/gotblob', {}, Buffer.from(JSON.stringify({ name: reply.blob })), Date.now() + offset)
   await http('POST', s.url, s.headers, Buffer.from(JSON.stringify({ name: reply.blob }))).catch(() => {})
-  return { me, mk, keystore: { ...reply.keystore, failed: {} }, clinicName: offer.name }
+  return { me, mk, keystore: { ...reply.keystore, failed: {} } }
 }
 
 /** A database copied from another laptop becomes this laptop's: its number, its letter, its own block of ids. */

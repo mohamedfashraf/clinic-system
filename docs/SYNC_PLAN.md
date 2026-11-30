@@ -66,8 +66,8 @@ A laptop with an older app version stops receiving and says "Update this laptop"
 ### 4. Security
 - Every change is encrypted on the laptop (AES-256-GCM, `crypto.ts`) with a random sync key. The service sees sizes, times and laptop ids only.
 - Each laptop has its own signing key (Ed25519); the service refuses unsigned or blocked laptops and can't forge changes.
-- **Add a laptop:** an admin gets a one-time code (20 characters, 15 minutes). It decrypts a join package; the new laptop
-  downloads a snapshot, then everyone logs in with their normal username and password.
+- **Add a laptop:** the clinic link (not secret) + an admin's approval. The new laptop commits to its keys, the admin's PC answers with a random part,
+  both screens show the same 6 digits, and the keys and data are sent encrypted for that laptop only. "Who can log in" decides whose passwords it gets.
 - **Block a laptop:** the service refuses it at once, and the remaining laptops switch to a new sync key it never gets. What is
   already on it stays encrypted behind its passwords. Recommend BitLocker and strong passwords in the app.
 - Laptop keys live outside the database and backups, encrypted with the master key: restoring a backup can't create a twin laptop.

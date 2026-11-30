@@ -7,13 +7,14 @@ name = "CLINIC"
 class_name = "Clinic"
 
 [[durable_objects.bindings]]
-name = "CODES"
-class_name = "Codes"
-
-[[durable_objects.bindings]]
 name = "FILES"
 class_name = "Files"
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Clinic", "Codes", "Files"]
+
+# The one-time codes of the first test version.
+[[migrations]]
+tag = "v2"
+deleted_classes = ["Codes"]

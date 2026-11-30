@@ -245,7 +245,10 @@ function registerIpc(): void {
   handle<{ oldPassword: string; newPassword: string }>('auth:changePassword', 'user', (p) =>
     auth.changeOwnPassword(p.oldPassword, p.newPassword)
   )
-  handle<{ password: string }>('auth:regenerateRecovery', 'admin', (p) => auth.regenerateRecoveryCode(p.password))
+  handle<{ password: string }>('auth:regenerateRecovery', 'admin', (p) => {
+    assert(!sync.limited(), 'sync_limited')
+    return auth.regenerateRecoveryCode(p.password)
+  })
   handle<{ code: string; clinic: string; title: string; note: string }>('auth:printRecovery', 'user', (p) =>
     printHtml(`<!doctype html><html><head><meta charset="utf-8"><style>${fontsCssForPrint()}
       body{font-family:Cairo,sans-serif;text-align:center;padding:40px}
@@ -605,13 +608,24 @@ function registerIpc(): void {
     backup.auditBackup(getDb(), u, 'sync_enabled', { name: p.name })
   })
   handle('sync:devices', 'admin', () => sync.devices())
-  handle('sync:offer', 'admin', () => sync.offer())
-  handle('sync:offerState', 'admin', async (_p, u) => {
-    const r = await sync.offerState()
-    if (r.done) backup.auditBackup(getDb(), u, 'sync_laptop_added', { name: r.done })
-    return r
+  handle('sync:link', 'admin', () => sync.link())
+  handle('sync:asks', 'admin', () => sync.asks())
+  handle<string>('sync:review', 'admin', (id) => sync.review(id))
+  handle<string>('sync:deny', 'admin', async (id, u) => {
+    await sync.deny(id)
+    backup.auditBackup(getDb(), u, 'sync_join_denied', {})
   })
-  handle('sync:cancelOffer', 'admin', () => sync.cancelOffer())
+  handle<{ id: string; users: number[] | null; password: string }>('sync:approve', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    const name = await sync.approve(p.id, p.users)
+    backup.auditBackup(getDb(), u, 'sync_laptop_added', { name })
+    return name
+  })
+  handle<{ id: string; users: number[] | null; password: string }>('sync:users', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    await sync.setUsers(p.id, p.users)
+    backup.auditBackup(getDb(), u, 'sync_users_changed', {})
+  })
   handle<{ id: string; name: string }>('sync:rename', 'admin', (p) => sync.rename(p.id, p.name))
   handle<{ id: string; password: string }>('sync:block', 'admin', async (p, u) => {
     await auth.verifyPassword(p.password)
@@ -625,7 +639,9 @@ function registerIpc(): void {
     backup.auditBackup(getDb(), u, 'sync_left', {})
     sync.startSync()
   })
-  handle<{ url: string; code: string; name: string }>('sync:join', 'public', async (p) => {
+  handle('sync:joining', 'public', () => sync.joinProgress())
+  handle('sync:cancelJoin', 'public', () => sync.cancelJoin())
+  handle<{ link: string; username: string; name: string }>('sync:join', 'public', async (p) => {
     assert(!auth.isSetup(), 'already_setup')
     return sync.joinHere(p)
   })

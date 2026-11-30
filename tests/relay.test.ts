@@ -19,8 +19,8 @@ import { randomKey, unwrapKey, wrapKey } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import type { Keystore } from '../src/main/keystore'
 import { getState, letterOf, roster, setState, SyncClient, type Http, type Identity } from '../src/main/sync/client'
-import { codeId, makeCode, packMessage, randomId, unwrapMine, wrapFor, makeKeys, openMessage } from '../src/main/sync/crypto'
-import { applyKeep, becomeDevice, createClinic, joinClinic, keepOf, loadIdentity, saveIdentity } from '../src/main/sync/join'
+import { commitment, joinNumber, packMessage, randomId, unwrapMine, wrapFor, makeKeys, openMessage } from '../src/main/sync/crypto'
+import { applyKeep, becomeDevice, clinicLink, createClinic, joinClinic, keepOf, loadIdentity, readLink, saveIdentity } from '../src/main/sync/join'
 import { attachSync, waiting } from '../src/main/sync/log'
 import { createPatient, searchPatients, updatePatient } from '../src/main/services/patients'
 import { createInvoice, getInvoice } from '../src/main/services/invoices'
@@ -37,8 +37,13 @@ function service() {
   const fixed = (r: Record<string, unknown>): Record<string, unknown> =>
     Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Buffer.isBuffer(v) ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : v]))
   const clinics = new Map<string, Relay>()
-  const codes = new Map<string, string>()
-  const st = { online: true, now: 0, seen: [] as Buffer[], loseAnswer: false, calls: 0, tamper: null as ((b: Buffer) => Buffer) | null }
+  const out0 = (path: string, r: { json?: unknown }): void => st.mitm?.(path, r)
+  const st = { online: true, now: 0, seen: [] as Buffer[], loseAnswer: false, calls: 0, tamper: null as ((b: Buffer) => Buffer) | null, mitm: null as ((path: string, r: { json?: unknown }) => void) | null }
+  // Every clinic has its own database on Cloudflare; the tests look into the first one.
+  const empty = (): typeof sql => {
+    const x = new Database(':memory:')
+    return { all: (q, ...b) => { const st = x.prepare(q); return st.reader ? (st.all(...b) as Record<string, unknown>[]) : (st.run(...b), []) }, tx: (fn) => x.transaction(fn)() }
+  }
   const sql = {
     all: (q: string, ...b: unknown[]) => {
       const s = db.prepare(q)
@@ -58,16 +63,12 @@ function service() {
     st.calls++
     const u = new URL(url)
     if (body) st.seen.push(Buffer.from(body))
-    if (u.pathname === '/find') {
-      const c = codes.get(u.searchParams.get('code')!)
-      return { status: c ? 200 : 404, body: Buffer.from(JSON.stringify(c ? { clinic: c } : { error: 'wrong_code' })) }
-    }
     const m = /^\/c\/([0-9a-f]{32})(\/.*)$/.exec(u.pathname)!
     if (m[2] === '/create' && headers['x-setup'] !== SETUP) return { status: 403, body: Buffer.from('{"error":"setup_key"}') }
     let relay = clinics.get(m[1])
-    if (!relay) clinics.set(m[1], (relay = new Relay(sql, () => {}, store, () => 1, () => Date.now() + st.now)))
+    if (!relay) clinics.set(m[1], (relay = new Relay(clinics.size ? empty() : sql, () => {}, store, () => 1, () => Date.now() + st.now)))
     const r = await relay.handle({ method, path: m[2], query: u.searchParams, headers: (h) => headers[h] ?? null, body: new Uint8Array(body ?? Buffer.alloc(0)) })
-    if (m[2] === '/offer' && r.status === 200 && method === 'POST') codes.set(u.searchParams.get('code')!, m[1])
+    if (st.mitm) out0(m[2], r)
     if (st.loseAnswer && m[2] === '/push') throw new Error('answer lost')
     let out = r.bytes ? Buffer.from(r.bytes) : Buffer.from(JSON.stringify(r.json ?? {}))
     if (st.tamper && m[2] === '/pull') out = st.tamper(out)
@@ -116,11 +117,21 @@ async function first(http: Http): Promise<Laptop> {
   return l
 }
 
-async function add(http: Http, a: Laptop, name = 'Doctor laptop'): Promise<Laptop> {
-  const code = await a.client.offer('My clinic')
+/** A new PC asks, the admin on `a` compares the numbers and approves. */
+async function add(http: Http, a: Laptop, name = 'Doctor laptop', users: number[] | null = null): Promise<Laptop> {
   const file = join(dir, `r${n++}.db`)
-  const j = joinClinic(http, { url: 'http://localhost', code, name, dbFile: file, wait: () => new Promise((r) => setTimeout(r, 5)) })
-  for (let i = 0; i < 200 && !(await a.client.finishOffer(code, a.mk)); i++) await new Promise((r) => setTimeout(r, 5))
+  let shown = ''
+  const j = joinClinic(http, { link: 'Join us: ' + clinicLink(a.me), username: 'doc', name, dbFile: file, wait: () => new Promise((r) => setTimeout(r, 5)), onStep: (_s, x) => (shown = x ?? shown) })
+  j.catch(() => {})
+  let seen: { number: string; name: string } | null = null
+  let id = ''
+  for (let i = 0; i < 300 && !seen; i++) {
+    id = (await a.client.asks()).at(-1)?.id ?? ''
+    if (id) seen = await a.client.review(id)
+    await new Promise((r) => setTimeout(r, 5))
+  }
+  expect([seen!.number, seen!.name]).toEqual([shown, name])
+  await a.client.approve(id, users, a.mk)
   const x = await j
   const db = openEncrypted(file, x.mk)
   attachSync(db)
@@ -303,24 +314,113 @@ describe('the service', () => {
     expect([names(a).includes('From B'), names(d).includes('From B'), d.me.letter]).toEqual([true, true, 'D'])
   })
 
-  it('a join code works once, for 15 minutes, and cannot be guessed', async () => {
+  describe('joining', () => {
+    const ask = (s: ReturnType<typeof service>, a: Laptop, o: Partial<Parameters<typeof joinClinic>[1]> = {}) =>
+      joinClinic(s.http, { link: clinicLink(a.me), username: 'nour', name: 'New PC', dbFile: join(dir, 'no.db'), wait: () => new Promise((r) => setTimeout(r, 5)), timeoutMs: 300, ...o })
+
+    it('the link alone gives nothing: without an approval the new PC gets no data', async () => {
+      const s = service()
+      const a = await first(s.http)
+      await expect(ask(s, a)).rejects.toThrow('join_timeout')
+      expect(existsSync(join(dir, 'no.db'))).toBe(false)
+      await expect(ask(s, a, { link: 'http://localhost/j/' + randomId() })).rejects.toThrow('no_clinic')
+      await expect(ask(s, a, { link: 'hello' })).rejects.toThrow('bad_link')
+      expect(readLink(' Please join: localhost/j/' + a.me.clinic + ' thanks').clinic).toBe(a.me.clinic)
+      expect(() => readLink('http://evil.example/j/' + a.me.clinic)).toThrow('https_only')
+    })
+
+    it('denied, expired, cancelled, and not more than a few at once', async () => {
+      const s = service()
+      const a = await first(s.http)
+      const j = ask(s, a, { timeoutMs: 3000 })
+      j.catch(() => {})
+      await new Promise((r) => setTimeout(r, 30))
+      await a.client.deny((await a.client.asks())[0].id)
+      await expect(j).rejects.toThrow('denied')
+      expect(await a.client.asks()).toEqual([])
+      await expect(ask(s, a, { cancelled: () => true })).rejects.toThrow('cancelled')
+      const many = await Promise.allSettled(Array.from({ length: 8 }, () => ask(s, a, { timeoutMs: 60 })))
+      expect(many.filter((x) => x.status === 'rejected' && (x.reason as Error).message === 'too_many_asks').length).toBeGreaterThan(2)
+      s.st.now = 11 * 60_000
+      await a.client.checkTime()
+      expect(await a.client.asks()).toEqual([])
+    })
+
+    it('two admin PCs: one answers, the other cannot take it over', async () => {
+      const s = service()
+      const a = await first(s.http)
+      const b = await add(s.http, a)
+      const j = ask(s, a, { timeoutMs: 500 })
+      j.catch(() => {})
+      await new Promise((r) => setTimeout(r, 20))
+      const id = (await b.client.asks())[0].id
+      await b.client.review(id)
+      await expect(a.client.review(id)).rejects.toThrow('taken')
+      await expect(a.client.approve(id, null, a.mk)).rejects.toThrow('expired')
+      await j.catch(() => {})
+    })
+
+    it('a service that puts in its own keys makes the numbers different, or is refused', async () => {
+      const s = service()
+      const a = await first(s.http)
+      const evil = makeKeys()
+      // Towards the new PC it plays the admin with its own key.
+      s.st.mitm = (path, r) => {
+        const j = r.json as { claim?: string } | undefined
+        if (path === '/join/state' && j?.claim) j.claim = JSON.stringify({ ...(JSON.parse(j.claim) as object), box: evil.boxPub })
+      }
+      let shown = ''
+      const j = ask(s, a, { timeoutMs: 800, onStep: (_x, num) => (shown = num ?? shown) })
+      j.catch(() => {})
+      await new Promise((r) => setTimeout(r, 20))
+      const id = (await a.client.asks())[0].id
+      await a.client.review(id)
+      await new Promise((r) => setTimeout(r, 60))
+      // What the new PC sent is readable only for the attacker, who now sends his own version to the admin.
+      const row = s.db.prepare('SELECT reveal FROM asks WHERE id = ?').get(id) as { reveal: string }
+      const real = JSON.parse(unwrapMine(evil, row.reveal, 'reveal|' + id).toString()) as Parameters<typeof commitment>[0]
+      s.db.prepare('UPDATE asks SET reveal = ? WHERE id = ?').run(wrapFor(a.me.keys.boxPub, Buffer.from(JSON.stringify({ ...real, box: evil.boxPub })), 'reveal|' + id), id)
+      await expect(a.client.review(id)).rejects.toThrow('bad_ask') // not what was promised
+      // Passing on the real keys: accepted, but the admin's number is another one than the new PC shows.
+      s.db.prepare('UPDATE asks SET reveal = ? WHERE id = ?').run(wrapFor(a.me.keys.boxPub, Buffer.from(JSON.stringify(real)), 'reveal|' + id), id)
+      const seen = await a.client.review(id)
+      expect(shown).toMatch(/^\d{6}$/)
+      expect(seen!.number).not.toBe(shown)
+      await j.catch(() => {})
+      const c = { nonce: 'n', box: 'b' }
+      expect(joinNumber('x', real, c)).not.toBe(joinNumber('x', { ...real, sign: evil.signPub }, c))
+    })
+
+    it('only the chosen people can log in on a PC, also later, and others\' passwords never reach it', async () => {
+      const s = service()
+      const a = await first(s.http)
+      a.ks.v.users.push({ id: 50, username: 'nour', wrapped: await wrapKey(a.mk, 'nourpass1') })
+      a.db.prepare("INSERT INTO users(id, username, display_name, role, created_at) VALUES (50,'nour','Nour','staff','now')").run()
+      const b = await add(s.http, a, 'Nour laptop', [50])
+      expect(b.ks.v.users.map((u) => u.id)).toEqual([50])
+      expect(await unwrapKey(b.ks.v.recovery, 'CODE')).toBe(null) // the recovery code does not open it there
+      a.ks.v.users[0].wrapped = await wrapKey(a.mk, 'newpass123')
+      a.ks.v.recovery = await wrapKey(a.mk, 'NEWCODE')
+      a.ks.v.users[1].wrapped = await wrapKey(a.mk, 'nourpass2')
+      await sync(a, b, a)
+      expect(b.ks.v.users.map((u) => u.id)).toEqual([50])
+      expect(await unwrapKey(b.ks.v.users[0].wrapped, 'nourpass2')).toBeTruthy()
+      // The limited PC never overwrites the clinic's recovery code.
+      expect(await unwrapKey(a.ks.v.recovery, 'NEWCODE')).toBeTruthy()
+      await a.client.setUsers(b.me.id, [1])
+      await sync(b, a, b)
+      expect(b.ks.v.users.map((u) => u.id)).toEqual([1])
+      await a.client.setUsers(b.me.id, null)
+      await sync(b, a, b)
+      expect(b.ks.v.users.map((u) => u.id).sort()).toEqual([1, 50])
+      expect(await unwrapKey(b.ks.v.recovery, 'NEWCODE')).toBeTruthy()
+    })
+  })
+
+  it('an unknown clinic id costs the service nothing', async () => {
     const s = service()
-    const a = await first(s.http)
-    const wait = (): Promise<void> => Promise.reject(new Error('stop'))
-    const tryJoin = (code: string): Promise<unknown> => joinClinic(s.http, { url: 'http://localhost', code, name: 'x', dbFile: join(dir, 'no.db'), wait })
-    await expect(tryJoin(makeCode())).rejects.toThrow('wrong_code')
-    const code = await a.client.offer('C')
-    await expect(tryJoin(code)).rejects.toThrow('stop') // answered, waits for the admin
-    await expect(tryJoin(code.toLowerCase().replace(/-/g, ' '))).rejects.toThrow('used')
-    const late = await a.client.offer('C')
-    s.st.now = 16 * 60_000
-    await expect(tryJoin(late)).rejects.toThrow('wrong_code')
-    s.st.now = 0
-    await a.client.offer('C')
-    const url = `http://localhost/c/${a.me.clinic}/join/offer?code=`
-    const st: number[] = []
-    for (let i = 0; i < 12; i++) st.push((await s.http('GET', url + codeId(makeCode()), {})).status)
-    expect(st.slice(0, 10).every((x) => x === 404) && st[11] === 429).toBe(true)
+    expect((await s.http('GET', `http://localhost/c/${randomId()}/pull?after=0`, {})).status).toBe(404)
+    expect((s.db.prepare("SELECT count(*) AS c FROM sqlite_master").get() as { c: number }).c).toBe(0)
   })
 
   it('a changed password, a new user and a disabled one reach the other laptops', async () => {

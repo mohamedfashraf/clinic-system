@@ -1,14 +1,15 @@
 import { PreAuthFooter } from '../components/AppFooter'
 import { L } from '../components/FieldLabel'
-import { useState } from 'react'
-import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
+import { useEffect, useState } from 'react'
+import { Alert, Anchor, Button, Card, Center, Checkbox, Group, Loader, PasswordInput, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
 import { ArchiveRestore as IconDatabaseImport, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { BackupHeader, Lang } from '@shared/types'
+import type { BackupHeader, Lang, SyncJoining } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { RecoveryCodeBox } from '../components/common'
+import { spaced } from '../components/JoinRequests'
 import { LangSwitch } from '../components/Layout'
 
 /** An exported file (own password), or a daily backup (the passwords it had). */
@@ -30,13 +31,19 @@ export default function Setup(): JSX.Element {
   const [backup, setBackup] = useState<Picked | null>(null)
   const [exportPw, setExportPw] = useState('')
 
-  const [url, setUrl] = useState('')
-  const [joinCode, setJoinCode] = useState('')
+  const [link, setLink] = useState('')
+  const [prog, setProg] = useState<SyncJoining | null>(null)
+  // Which step the joining is at, and the number to compare.
+  useEffect(() => {
+    if (!busy || mode !== 'join') return setProg(null)
+    const h = setInterval(() => void call<SyncJoining | null>('sync:joining').then(setProg).catch(() => {}), 500)
+    return () => clearInterval(h)
+  }, [busy, mode])
   const [laptop, setLaptop] = useState('')
   const join = async (): Promise<void> => {
     setBusy(true)
     try {
-      const r = await call<{ clinicName: string }>('sync:join', { url, code: joinCode, name: laptop })
+      const r = await call<{ clinicName: string }>('sync:join', { link, username, name: laptop })
       showOk(t('sync.joined', { name: r.clinicName }))
       await refresh()
     } catch (e) {
@@ -151,13 +158,29 @@ export default function Setup(): JSX.Element {
               <form onSubmit={(e) => { e.preventDefault(); void join() }}>
                 <Stack mt="sm" gap="sm">
                   <Text size="sm">{t('sync.joinHint')}</Text>
-                  <TextInput label={<L k="sync.url" />} value={url} onChange={(e) => setUrl(e.currentTarget.value)} classNames={{ input: 'ltr' }} required disabled={busy} />
-                  <TextInput label={<L k="sync.code" />} placeholder="XXXXX-XXXXX-XXXXX-XXXXX" value={joinCode} onChange={(e) => setJoinCode(e.currentTarget.value)} classNames={{ input: 'ltr' }} required disabled={busy} />
-                  <TextInput label={<L k="sync.laptopName" />} value={laptop} onChange={(e) => setLaptop(e.currentTarget.value)} maxLength={40} required disabled={busy} />
-                  {busy && <Text size="sm" c="dimmed">{t('sync.joining')}</Text>}
+                  {!busy && <>
+                  <TextInput label={<L k="sync.link" />} placeholder="clinic-sync.example.workers.dev/j/…" value={link} onChange={(e) => setLink(e.currentTarget.value)} classNames={{ input: 'ltr' }} required />
+                  <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} classNames={{ input: 'ltr' }} required />
+                  <TextInput label={<L k="sync.laptopName" />} value={laptop} onChange={(e) => setLaptop(e.currentTarget.value)} maxLength={40} required />
+                  </>}
+                  {busy && (
+                    <Stack gap="sm" align="center" py="sm">
+                      {prog?.step === 'number' && prog.number ? (
+                        <>
+                          <div className="join-number" aria-label={t('sync.number')}>{spaced(prog.number)}</div>
+                          <Text size="sm" ta="center">{t('sync.tellNumber')}</Text>
+                        </>
+                      ) : (
+                        <>
+                          <Loader size="sm" />
+                          <Text size="sm" c="dimmed" ta="center">{t(prog?.step === 'downloading' ? 'sync.downloading' : 'sync.waitingAdmin')}</Text>
+                        </>
+                      )}
+                    </Stack>
+                  )}
                   <Group justify="space-between" mt={4}>
-                    <Button variant="default" onClick={() => setStep(0)} disabled={busy}>{t('common.back')}</Button>
-                    <Button type="submit" loading={busy} disabled={!url || joinCode.replace(/[^A-Za-z0-9]/g, '').length !== 20 || !laptop.trim()}>{t('sync.join')}</Button>
+                    <Button variant="default" onClick={() => { if (busy) void call('sync:cancelJoin').catch(() => {}); else setStep(0) }} disabled={prog?.step === 'downloading'}>{t(busy ? 'common.cancel' : 'common.back')}</Button>
+                    <Button type="submit" loading={busy} disabled={!link.trim() || !username.trim() || !laptop.trim()}>{t('sync.join')}</Button>
                   </Group>
                 </Stack>
               </form>

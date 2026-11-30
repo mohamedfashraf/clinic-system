@@ -29,8 +29,10 @@ export interface Res {
 
 const MAX_BODY = 1_500_000
 const MAX_SKEW = 5 * 60_000
-const JOIN_MS = 15 * 60_000
-const MAX_JOIN_TRIES = 10
+/** A request to join waits this long for an admin; only a few can wait at once, so nobody can flood the screen. */
+const JOIN_MS = 10 * 60_000
+const MAX_JOINS = 5
+const MAX_JOINS_HOUR = 30
 /** Cloudflare's free plan: 5 GB in all, 1 GB per object. Files are spread over SHARDS objects; a little is kept free. */
 export const SHARDS = 5
 const SHARD_LIMIT = 880_000_000
@@ -64,18 +66,35 @@ export class Relay {
   constructor(
     private sql: Sql,
     /** Told after every change that other laptops should fetch. */
-    private notify: (exceptDevice: string) => void,
+    private notify: (exceptDevice: string, what?: 'new' | 'join') => void,
     private store: Store,
     /** Rows written since the last call (Cloudflare counts them). */
     private rowsWritten: () => number,
     private now: () => number = Date.now
-  ) {
+  ) {}
+
+  private made = false
+  /** Nothing is written until someone with the setup key creates the clinic: unknown ids cost nothing. */
+  private exists(): boolean {
+    if (this.made) return true
+    try {
+      this.sql.all('SELECT 1 FROM devices LIMIT 1')
+      this.make()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private make(): void {
+    const sql = this.sql
+    this.made = true
     sql.all(`CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, pub TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0, ack INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS msgs(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, dev TEXT NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS blobs(name TEXT NOT NULL, part INTEGER NOT NULL, shard INTEGER NOT NULL, key TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(name, part))`)
     sql.all(`CREATE TABLE IF NOT EXISTS blob_info(name TEXT PRIMARY KEY, parts INTEGER NOT NULL, dev TEXT NOT NULL, at INTEGER NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS blob_for(name TEXT NOT NULL, dev TEXT NOT NULL, PRIMARY KEY(name, dev))`)
-    sql.all(`CREATE TABLE IF NOT EXISTS joins(code TEXT PRIMARY KEY, dev TEXT NOT NULL, expires INTEGER NOT NULL, offer BLOB, answer BLOB, reply BLOB)`)
+    sql.all(`CREATE TABLE IF NOT EXISTS asks(id TEXT PRIMARY KEY, commitment TEXT NOT NULL, at INTEGER NOT NULL, dev TEXT, claim TEXT, reveal TEXT, reply TEXT, denied INTEGER NOT NULL DEFAULT 0)`)
     sql.all(`CREATE TABLE IF NOT EXISTS trash(shard INTEGER NOT NULL, key TEXT NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)`)
   }
@@ -123,6 +142,8 @@ export class Relay {
   }
 
   async handle(r: Req): Promise<Res> {
+    if (r.method === 'GET' && r.path === '/time') return { status: 200, json: { now: this.now() } }
+    if (!this.exists()) return r.method === 'POST' && r.path === '/create' ? this.create(r) : fail(404, 'no_clinic')
     this.count()
     const res = await this.answerTo(r)
     await this.emptyTrash()
@@ -145,8 +166,7 @@ export class Relay {
 
   private async answerTo(r: Req): Promise<Res> {
     if (r.body.length > MAX_BODY) return fail(413, 'too_big')
-    if (r.method === 'GET' && r.path === '/time') return { status: 200, json: { now: this.now() } }
-    if (r.method === 'POST' && r.path === '/create') return this.create(r)
+    if (r.method === 'POST' && r.path === '/create') return fail(409, 'exists')
     if (r.path.startsWith('/join/')) return this.join(r)
     const me = await this.who(r)
     if (!me) return fail(401, 'unsigned')
@@ -159,10 +179,11 @@ export class Relay {
       case 'GET /status': return this.status()
       case 'POST /device': return this.addDevice(r, me.id)
       case 'POST /block': return this.block(r, me.id)
-      case 'POST /offer': return this.offer(r, me.id)
-      case 'GET /answer': return this.answer(r, me.id)
+      case 'GET /asks': return this.asks()
+      case 'POST /claim': return this.claim(r, me.id)
+      case 'GET /reveal': return this.reveal(r, me.id)
       case 'POST /reply': return this.reply(r, me.id)
-      case 'POST /unoffer': return this.unoffer(r, me.id)
+      case 'POST /deny': return this.deny(r)
       case 'PUT /blob': return this.putBlob(r, me.id)
       case 'GET /blob': return this.getBlob(r)
       case 'POST /gotblob': return this.gotBlob(r, me.id)
@@ -184,10 +205,10 @@ export class Relay {
   private async create(r: Req): Promise<Res> {
     const b = this.json(r)
     const pub = String(b.pub ?? ''), id = String(b.id ?? '')
-    if (this.one('SELECT 1 AS x FROM devices LIMIT 1')) return fail(409, 'exists')
     if (!/^[0-9a-f]{32}$/.test(id) || !(await verify(pub, String(b.sig ?? ''), 'create\n' + id))) return fail(400, 'bad_create')
     // Awaited above: check again so that two creates at once can't both win.
-    if (this.one('SELECT 1 AS x FROM devices LIMIT 1')) return fail(409, 'exists')
+    if (this.exists()) return fail(409, 'exists')
+    this.make()
     this.sql.all('INSERT INTO devices(id, pub, seen, added) VALUES (?,?,?,?)', id, pub, this.now(), this.now())
     return { status: 200, json: {} }
   }
@@ -252,7 +273,7 @@ export class Relay {
     this.sql.tx(() => {
       this.sql.all('UPDATE devices SET blocked = 1 WHERE id = ?', id)
       this.sql.all('DELETE FROM blob_for WHERE dev = ?', id)
-      this.sql.all('DELETE FROM joins WHERE dev = ?', id)
+      this.sql.all('DELETE FROM asks WHERE dev = ?', id)
       this.dropFreeBlobs()
       this.clean()
     })
@@ -260,54 +281,77 @@ export class Relay {
     return { status: 200, json: {} }
   }
 
-  // ---------- joining: an offer (encrypted with the code), the new laptop's answer, the package for it ----------
+  // ---------- joining ----------
+  // The new PC sends a commitment to its keys; an admin's PC answers with its random part; only then are the keys shown.
+  // Both screens calculate the same number from all of it, so nobody in between (also not this service) can put in
+  // other keys without the numbers being different.
 
-  private offer(r: Req, me: string): Res {
-    const code = r.query.get('code') ?? ''
-    if (!/^[0-9a-f]{64}$/.test(code)) return fail(400, 'bad_code')
-    this.sql.all('DELETE FROM joins WHERE expires < ? OR dev = ?', this.now(), me)
-    this.sql.all('INSERT INTO joins(code, dev, expires, offer) VALUES (?,?,?,?)', code, me, this.now() + JOIN_MS, buf(r.body))
-    this.sql.all("INSERT INTO meta(k, v) VALUES ('tries', '0') ON CONFLICT(k) DO UPDATE SET v = '0'")
-    return { status: 200, json: { minutes: JOIN_MS / 60_000 } }
+  private open(id: string): Record<string, unknown> | undefined {
+    return this.one('SELECT * FROM asks WHERE id = ? AND at >= ?', id, this.now() - JOIN_MS)
   }
 
-  private unoffer(_r: Req, me: string): Res {
-    this.sql.all('DELETE FROM joins WHERE dev = ?', me)
-    return { status: 200, json: {} }
+  /** The new PC: no key here yet, so it is only known by the random id it chose. */
+  private join(r: Req): Res {
+    const b = this.json(r)
+    const id = r.query.get('id') ?? ''
+    if (!/^[0-9a-f]{32}$/.test(id)) return fail(400, 'bad_ask')
+    if (r.method === 'POST' && r.path === '/join/ask') {
+      const commitment = String(b.commitment ?? '')
+      if (!/^[0-9a-f]{64}$/.test(commitment) || this.one('SELECT 1 AS x FROM asks WHERE id = ?', id)) return fail(400, 'bad_ask')
+      this.sql.all('DELETE FROM asks WHERE at < ?', this.now() - 3_600_000)
+      if ((this.one('SELECT count(*) AS c FROM asks')!.c as number) >= MAX_JOINS_HOUR) return fail(429, 'too_many_asks')
+      if ((this.one('SELECT count(*) AS c FROM asks WHERE at >= ? AND reply IS NULL AND denied = 0', this.now() - JOIN_MS)!.c as number) >= MAX_JOINS) return fail(429, 'too_many_asks')
+      this.sql.all('INSERT INTO asks(id, commitment, at) VALUES (?,?,?)', id, commitment, this.now())
+      this.notify('', 'join')
+      return { status: 200, json: { minutes: JOIN_MS / 60_000 } }
+    }
+    const a = this.open(id)
+    if (!a) return fail(404, 'expired')
+    if (a.denied) return fail(403, 'denied')
+    if (r.method === 'GET' && r.path === '/join/state') return { status: 200, json: { claim: a.claim, reply: a.reply } }
+    if (r.method === 'POST' && r.path === '/join/reveal') {
+      const text = String(b.reveal ?? '')
+      if (!a.claim || a.reveal || !text || text.length > 20_000) return fail(409, 'bad_ask')
+      this.sql.all('UPDATE asks SET reveal = ? WHERE id = ?', text, id)
+      this.notify('', 'join')
+      return { status: 200, json: {} }
+    }
+    return fail(404, 'not_found')
   }
 
-  private answer(r: Req, me: string): Res {
-    const j = this.one('SELECT answer FROM joins WHERE code = ? AND dev = ? AND expires >= ?', r.query.get('code') ?? '', me, this.now())
-    if (!j) return fail(404, 'expired')
-    return { status: 200, json: { answer: j.answer ? b64(new Uint8Array(j.answer as ArrayBuffer)) : null } }
+  private asks(): Res {
+    return { status: 200, json: { rows: this.sql.all('SELECT id, at, dev FROM asks WHERE at >= ? AND reply IS NULL AND denied = 0 ORDER BY at', this.now() - JOIN_MS) } }
+  }
+
+  /** One admin PC takes the request: the number is calculated with its random part. */
+  private claim(r: Req, me: string): Res {
+    const b = this.json(r)
+    const a = this.open(String(b.id ?? ''))
+    if (!a || a.denied) return fail(404, 'expired')
+    if (a.claim && a.dev !== me) return fail(409, 'taken')
+    const claim = String(b.claim ?? '')
+    if (!a.claim && claim && claim.length < 2000) this.sql.all('UPDATE asks SET dev = ?, claim = ? WHERE id = ?', me, claim, a.id as string)
+    return { status: 200, json: { commitment: a.commitment } }
+  }
+
+  private reveal(r: Req, me: string): Res {
+    const a = this.open(r.query.get('id') ?? '')
+    if (!a || a.denied || a.dev !== me) return fail(404, 'expired')
+    return { status: 200, json: { reveal: a.reveal } }
   }
 
   private reply(r: Req, me: string): Res {
-    const code = r.query.get('code') ?? ''
-    if (!this.one('SELECT 1 AS x FROM joins WHERE code = ? AND dev = ? AND expires >= ?', code, me, this.now())) return fail(404, 'expired')
-    this.sql.all('UPDATE joins SET reply = ? WHERE code = ?', buf(r.body), code)
+    const b = this.json(r)
+    const a = this.open(String(b.id ?? ''))
+    if (!a || a.denied || a.dev !== me || !a.reveal) return fail(404, 'expired')
+    this.sql.all('UPDATE asks SET reply = ? WHERE id = ?', String(b.reply ?? ''), a.id as string)
     return { status: 200, json: {} }
   }
 
-  /** The new laptop has no key here yet: it shows the hash of the code. Guessing is limited per offer. */
-  private join(r: Req): Res {
-    const code = r.query.get('code') ?? ''
-    const tries = Number(this.one("SELECT v FROM meta WHERE k = 'tries'")?.v ?? 0)
-    if (tries >= MAX_JOIN_TRIES) return fail(429, 'too_many_tries')
-    const j = this.one('SELECT * FROM joins WHERE code = ? AND expires >= ?', code, this.now())
-    if (!j) {
-      this.sql.all("INSERT INTO meta(k, v) VALUES ('tries', '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1")
-      return fail(404, 'wrong_code')
-    }
-    if (r.method === 'GET' && r.path === '/join/offer') return { status: 200, json: { offer: b64(new Uint8Array(j.offer as ArrayBuffer)) } }
-    if (r.method === 'POST' && r.path === '/join/answer') {
-      if (j.answer) return fail(409, 'used') // one laptop per code
-      this.sql.all('UPDATE joins SET answer = ? WHERE code = ?', buf(r.body), code)
-      this.notify('')
-      return { status: 200, json: {} }
-    }
-    if (r.method === 'GET' && r.path === '/join/reply') return { status: 200, json: { reply: j.reply ? b64(new Uint8Array(j.reply as ArrayBuffer)) : null } }
-    return fail(404, 'not_found')
+  private deny(r: Req): Res {
+    this.sql.all('UPDATE asks SET denied = 1 WHERE id = ? AND reply IS NULL', String(this.json(r).id ?? ''))
+    this.notify('', 'join')
+    return { status: 200, json: {} }
   }
 
   // ---------- files: photos and snapshots, encrypted, in parts ----------

@@ -677,7 +677,7 @@ const AUDIT_GROUPS: Record<string, string[]> = {
   appointments: ['appointment_created', 'appointment_updated', 'appointment_deleted'],
   users: ['login', 'logout', 'user_created', 'user_updated', 'user_password_reset', 'password_changed', 'password_recovered', 'password_recovered_by_developer', 'recovery_code_regenerated'],
   backup: ['backup_exported', 'backup_import_started', 'backup_imported', 'auto_backup_restored', 'backup_restored_fresh', 'csv_exported', 'setup'],
-  sync: ['sync_enabled', 'sync_laptop_added', 'sync_laptop_blocked', 'sync_left']
+  sync: ['sync_enabled', 'sync_laptop_added', 'sync_join_denied', 'sync_users_changed', 'sync_laptop_blocked', 'sync_left']
 }
 const AUDIT_PAGE = 50
 

@@ -508,9 +508,22 @@ export interface SyncDevice {
   name: string
   blocked: boolean
   me: boolean
+  /** Who may log in on it (user ids). Null = everyone. */
+  users: number[] | null
   seen: string | null
   /** Messages it has not received yet. */
   behind: number
+}
+
+/** A PC that asks to join. */
+export interface SyncAsk {
+  id: string
+  at: string
+}
+
+export interface SyncJoining {
+  step: 'asked' | 'number' | 'downloading'
+  number: string | null
 }
 
 export interface SyncOverview {
