@@ -43,7 +43,7 @@ import { Amount } from '../components/Amount'
 import { DocNo } from '../components/DocNo'
 import type { DashboardData } from '@shared/types'
 import { call, showError } from '../api'
-import { daysUntil, money, qty, short } from '../format'
+import { daysUntil, docNo, money, qty, short } from '../format'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { Empty } from '../components/Empty'
@@ -152,6 +152,20 @@ export default function Dashboard(): JSX.Element {
 
   // One "needs attention" list: low stock, expiring boxes, opened boxes, follow-ups
   const attention: Attention[] = [
+    ...d.attention.minus.map((x) => ({
+      key: `minus${x.product_id}`,
+      icon: <TriangleAlert size={16} color="var(--mantine-color-red-filled)" />,
+      text: x.product,
+      badge: <Badge size="sm" variant="light" color="red">{t('sync.minus', { qty: `${qty(x.qty)} ${t(`inventory.units.${x.unit}`, x.unit)}` })}</Badge>,
+      onClick: () => nav(`/inventory?product=${x.product_id}`)
+    })),
+    ...d.attention.overpaid.map((x) => ({
+      key: `over${x.invoice_id}`,
+      icon: <TriangleAlert size={16} color="var(--mantine-color-red-filled)" />,
+      text: `${x.patient} · ${docNo(x.number)}`,
+      badge: <Badge size="sm" variant="light" color="red">{t('sync.overpaid', { amount: money(x.over, x.currency) })}</Badge>,
+      onClick: () => setInvoiceId(x.invoice_id)
+    })),
     ...d.lowStock.map((p) => ({
       key: `low${p.id}`,
       icon: <Package size={16} color="var(--mantine-color-dimmed)" />,

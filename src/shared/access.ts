@@ -13,6 +13,8 @@ export const CHANNEL_PAGES: Record<string, Page[] | '*'> = {
   'auth:printRecovery': '*',
   'settings:get': '*',
   'email:pending': '*',
+  'sync:status': '*',
+  'sync:now': '*',
   'users:names': ['sale'],
   'patients:search': ['patients', 'sale', 'appointments'],
   'patients:get': ['patients', 'sale', 'appointments'],

@@ -1,14 +1,15 @@
 import { PreAuthFooter } from '../components/AppFooter'
 import { L } from '../components/FieldLabel'
-import { useState } from 'react'
-import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
+import { useEffect, useState } from 'react'
+import { Alert, Anchor, Button, Card, Center, Checkbox, Group, Loader, PasswordInput, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
 import { ArchiveRestore as IconDatabaseImport, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { BackupHeader, Lang } from '@shared/types'
+import type { BackupHeader, Lang, SyncJoining } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { RecoveryCodeBox } from '../components/common'
+import { spaced } from '../components/JoinRequests'
 import { LangSwitch } from '../components/Layout'
 
 /** An exported file (own password), or a daily backup (the passwords it had). */
@@ -18,7 +19,7 @@ export default function Setup(): JSX.Element {
   const { t, i18n } = useTranslation()
   const { refresh } = useSession()
   const [step, setStep] = useState(0)
-  const [mode, setMode] = useState<'new' | 'restore'>('new')
+  const [mode, setMode] = useState<'new' | 'restore' | 'join'>('new')
   const [clinicName, setClinicName] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [username, setUsername] = useState('')
@@ -29,6 +30,28 @@ export default function Setup(): JSX.Element {
   const [saved, setSaved] = useState(false)
   const [backup, setBackup] = useState<Picked | null>(null)
   const [exportPw, setExportPw] = useState('')
+
+  const [link, setLink] = useState('')
+  const [prog, setProg] = useState<SyncJoining | null>(null)
+  // Which step the joining is at, and the number to compare.
+  useEffect(() => {
+    if (!busy || mode !== 'join') return setProg(null)
+    const h = setInterval(() => void call<SyncJoining | null>('sync:joining').then(setProg).catch(() => {}), 500)
+    return () => clearInterval(h)
+  }, [busy, mode])
+  const [laptop, setLaptop] = useState('')
+  const join = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      const r = await call<{ clinicName: string }>('sync:join', { link, username, name: laptop })
+      showOk(t('sync.joined', { name: r.clinicName }))
+      await refresh()
+    } catch (e) {
+      showError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const pwOk = pw.length >= 8 && pw === pw2
 
@@ -121,16 +144,47 @@ export default function Setup(): JSX.Element {
                 </Button>
               </Group>
               <Group justify="space-between">
-                <Anchor size="sm" onClick={() => { setMode('restore'); setStep(1) }}>
-                  {t('setup.restoreInstead')}
-                </Anchor>
+                <Stack gap={6}>
+                  <Anchor size="sm" component="button" type="button" ta="start" onClick={() => { setMode('join'); setStep(1) }}>{t('sync.joinInstead')}</Anchor>
+                  <Anchor size="sm" component="button" type="button" ta="start" onClick={() => { setMode('restore'); setStep(1) }}>{t('setup.restoreInstead')}</Anchor>
+                </Stack>
                 <Button onClick={() => { setMode('new'); setStep(1) }}>{t('common.next')}</Button>
               </Group>
             </Stack>
           </Stepper.Step>
 
-          <Stepper.Step label={mode === 'new' ? t('setup.stepAdmin') : t('setup.restoreTitle')}>
-            {mode === 'new' ? (
+          <Stepper.Step label={mode === 'new' ? t('setup.stepAdmin') : mode === 'join' ? t('sync.joinTitle') : t('setup.restoreTitle')}>
+            {mode === 'join' ? (
+              <form onSubmit={(e) => { e.preventDefault(); void join() }}>
+                <Stack mt="sm" gap="sm">
+                  <Text size="sm">{t('sync.joinHint')}</Text>
+                  {!busy && <>
+                  <TextInput label={<L k="sync.link" />} placeholder="clinic-sync.example.workers.dev/j/…" value={link} onChange={(e) => setLink(e.currentTarget.value)} classNames={{ input: 'ltr' }} required />
+                  <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} classNames={{ input: 'ltr' }} required />
+                  <TextInput label={<L k="sync.laptopName" />} value={laptop} onChange={(e) => setLaptop(e.currentTarget.value)} maxLength={40} required />
+                  </>}
+                  {busy && (
+                    <Stack gap="sm" align="center" py="sm">
+                      {prog?.step === 'number' && prog.number ? (
+                        <>
+                          <div className="join-number" aria-label={t('sync.number')}>{spaced(prog.number)}</div>
+                          <Text size="sm" ta="center">{t('sync.tellNumber')}</Text>
+                        </>
+                      ) : (
+                        <>
+                          <Loader size="sm" />
+                          <Text size="sm" c="dimmed" ta="center">{t(prog?.step === 'downloading' ? 'sync.downloading' : 'sync.waitingAdmin')}</Text>
+                        </>
+                      )}
+                    </Stack>
+                  )}
+                  <Group justify="space-between" mt={4}>
+                    <Button variant="default" onClick={() => { if (busy) void call('sync:cancelJoin').catch(() => {}); else setStep(0) }} disabled={prog?.step === 'downloading'}>{t(busy ? 'common.cancel' : 'common.back')}</Button>
+                    <Button type="submit" loading={busy} disabled={!link.trim() || !username.trim() || !laptop.trim()}>{t('sync.join')}</Button>
+                  </Group>
+                </Stack>
+              </form>
+            ) : mode === 'new' ? (
               <form onSubmit={(e) => { e.preventDefault(); void create() }}>
                 <Stack mt="sm" gap="sm">
                   <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">

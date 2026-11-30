@@ -1,3 +1,4 @@
+import { ID } from '../ids'
 import type {
   Amounts,
   Appointment,
@@ -12,6 +13,8 @@ import type {
 } from '@shared/types'
 import type { DB } from '../db'
 import { assert } from '../errors'
+import { FILE_IS, NO, noParams } from '../numbers'
+import { deviceLetter } from '../db'
 import { audit } from '../audit'
 import { nowLocal, round2, trimOrNull } from '../util'
 import { baseCurrency, CUR, toAmounts } from './money'
@@ -59,10 +62,10 @@ export function searchPatients(
   const cleanPhone = (col: string): string => `replace(replace(replace(replace(${col}, ' ', ''), '-', ''), '+', ''), '(', '')`
   const phoneMatch = digits.length >= 3 ? ` OR ${cleanPhone('p.phone')} LIKE @d OR ${cleanPhone('p.alt_phone')} LIKE @d` : ''
   const owing = opts.owingOnly ? ` AND ${OWES}` : ''
-  const where = `WHERE (p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR p.file_no = @f OR p.national_id LIKE @t${phoneMatch})${owing}`
-  // The file number is shown as #0002: typing it that way finds file 2.
+  const where = `WHERE (p.full_name LIKE @t OR p.phone LIKE @t OR p.alt_phone LIKE @t OR p.file_no LIKE @t OR ${FILE_IS} OR p.national_id LIKE @t${phoneMatch})${owing}`
+  // The file number is shown as A-0002: typing it that way, or only the number, finds it.
   const base = baseCurrency(db)
-  const params = { t: term, d: `%${digits}%`, f: raw.replace(/^#?0*/, '') || raw }
+  const params = { t: term, d: `%${digits}%`, ...noParams(raw) }
   // Biggest debt first: in the main currency, then in the others.
   const owedIn = (op: string): string =>
     `COALESCE((SELECT SUM${OWED} FROM invoices i WHERE i.patient_id = p.id AND i.status = 'active' AND ${CUR} ${op} @base), 0)`
@@ -90,10 +93,12 @@ export function searchPatients(
 
 /** The file number the next new patient will get (shown greyed out in the form). */
 export function nextFileNo(db: DB): string {
+  const letter = deviceLetter(db)
   const r = db
-    .prepare("SELECT MAX(CAST(file_no AS INTEGER)) AS m FROM patients WHERE file_no GLOB '[0-9]*'")
-    .get() as { m: number | null }
-  return String((r.m ?? 0) + 1)
+    .prepare('SELECT MAX(CAST(substr(file_no, length(@l) + 2) AS INTEGER)) AS m FROM patients WHERE file_no GLOB @l || \'-[0-9]*\'')
+    .get({ l: letter }) as { m: number | null }
+  const used = db.prepare('SELECT v FROM sync_state WHERE k = ?').get('file:' + letter) as { v: string } | undefined
+  return `${letter}-${Math.max(r.m ?? 0, Number(used?.v ?? 0)) + 1}`
 }
 
 function clean(input: PatientInput): Record<string, string | null> {
@@ -113,14 +118,17 @@ export function createPatient(db: DB, user: SessionUser, input: PatientInput): n
   assert(data.full_name, 'name_required')
   assertPhone(data.phone)
   // The file number is always assigned automatically, never typed by the user.
+  // Never the same one twice, even after a delete: that patient may still come back from another laptop.
   data.file_no = nextFileNo(db)
+  const [letter, no] = data.file_no.split('-')
   const id = Number(
     db
       .prepare(
-        `INSERT INTO patients(${FIELDS.join(',')}, created_at) VALUES (${FIELDS.map((f) => '@' + f).join(',')}, @created_at)`
+        `INSERT INTO patients(id, ${FIELDS.join(',')}, created_at) VALUES (${ID('patients')}, ${FIELDS.map((f) => '@' + f).join(',')}, @created_at)`
       )
       .run({ ...data, created_at: nowLocal() }).lastInsertRowid
   )
+  db.prepare('INSERT INTO sync_state(k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run('file:' + letter, no)
   audit(db, user, 'patient_created', 'patient', id, { name: data.full_name })
   return id
 }
@@ -158,7 +166,7 @@ export function getPatient(db: DB, id: number): Patient {
 }
 
 export const INVOICE_SELECT = `
-  SELECT i.*, p.full_name AS patient_name, u.display_name AS created_by_name,
+  SELECT i.*, ${NO} AS number, p.full_name AS patient_name, u.display_name AS created_by_name,
     COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id), 0) AS paid
   FROM invoices i
   JOIN patients p ON p.id = i.patient_id
@@ -172,17 +180,17 @@ export function withRemaining(inv: Invoice): Invoice {
 
 export function getPatientProfile(db: DB, id: number): PatientProfile {
   const patient = getPatient(db, id)
-  const invoices = (db.prepare(`${INVOICE_SELECT} WHERE i.patient_id = ? ORDER BY i.date DESC, i.id DESC`).all(id) as Invoice[]).map(
+  const invoices = (db.prepare(`${INVOICE_SELECT} WHERE i.patient_id = ? ORDER BY i.date DESC, i.created_at DESC, i.id DESC`).all(id) as Invoice[]).map(
     withRemaining
   )
   const productsUsed = db
     .prepare(
-      `SELECT it.*, i.date, i.number AS invoice_number FROM invoice_items it
+      `SELECT it.*, i.date, ${NO} AS invoice_number FROM invoice_items it
        JOIN invoices i ON i.id = it.invoice_id
        WHERE i.patient_id = ? AND it.kind = 'product' AND i.status = 'active'
        ORDER BY i.date DESC`
     )
-    .all(id) as (InvoiceItem & { date: string; invoice_number: number })[]
+    .all(id) as (InvoiceItem & { date: string; invoice_number: string })[]
   const photos = db
     .prepare('SELECT id, patient_id, kind, taken_at, caption, mime, created_at FROM photos WHERE patient_id = ? ORDER BY taken_at DESC, id DESC')
     .all(id) as Photo[]

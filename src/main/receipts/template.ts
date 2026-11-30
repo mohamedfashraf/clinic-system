@@ -1,3 +1,4 @@
+import { docNo } from '@shared/numbers'
 import type { InvoiceDetail, Lang, Payment, Settings } from '@shared/types'
 
 const L = {
@@ -118,7 +119,7 @@ export function receiptHtml(d: ReceiptData): string {
   const dir = d.lang === 'ar' ? 'rtl' : 'ltr'
   const clinicName = d.lang === 'ar' && s.clinicNameAr ? s.clinicNameAr : s.clinicName
   const isLater = !!d.payment && payments.length > 0 && payments[0].id !== d.payment.id
-  const receiptNo = d.payment && isLater ? `${invoice.number}-${payments.findIndex((p) => p.id === d.payment!.id) + 1}` : String(invoice.number)
+  const receiptNo = d.payment && isLater ? `${docNo(invoice.number)}-${payments.findIndex((p) => p.id === d.payment!.id) + 1}` : docNo(invoice.number)
 
   const services = items.filter((i) => i.kind !== 'product')
   const products = items.filter((i) => i.kind === 'product')
@@ -232,7 +233,7 @@ footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); 
   </div>
   <div class="doc">
     <div class="title">${receiptTitle(d.lang, isLater)}</div>
-    <div class="no">${t.no}: ${esc(receiptNo)}${isLater ? ` · ${t.invoiceNo}: ${invoice.number}` : ''}</div>
+    <div class="no">${t.no}: <bdi>${esc(receiptNo)}</bdi>${isLater ? ` · ${t.invoiceNo}: <bdi>${docNo(invoice.number)}</bdi>` : ''}</div>
     <div class="date">${t.date}: <bdi>${esc((d.payment?.at ?? invoice.created_at).slice(0, 16))}</bdi></div>
   </div>
 </header>
@@ -240,7 +241,7 @@ footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); 
   <div>
     <div class="lbl">${t.patient}</div>
     <div class="name">${esc(patient.full_name)}</div>
-    <div class="sub">${t.fileNo}: ${esc(patient.file_no ? `#${patient.file_no.padStart(4, '0')}` : '—')}${patient.phone ? ` · ${t.phone}: <bdi dir="ltr">${esc(patient.phone)}</bdi>` : ''}</div>
+    <div class="sub">${t.fileNo}: ${esc(patient.file_no ? docNo(patient.file_no) : '—')}${patient.phone ? ` · ${t.phone}: <bdi dir="ltr">${esc(patient.phone)}</bdi>` : ''}</div>
   </div>
   ${status}
 </div>
@@ -273,7 +274,7 @@ export function receiptSummary(d: Omit<ReceiptData, 'fontsCss'>): string {
   const m = (n: number): string => money(n, d.detail.invoice.currency || d.settings.currency, d.lang)
   const { invoice, patient, items } = d.detail
   const lines = [
-    `${receiptTitle(d.lang, false)} #${invoice.number} — ${patient.full_name}`,
+    `${receiptTitle(d.lang, false)} ${docNo(invoice.number)} — ${patient.full_name}`,
     `${t.date}: ${invoice.date}`,
     '',
     ...items.map((i) => `• ${i.description}${i.kind === 'product' ? ` × ${qtyStr(i.qty)} ${i.unit ?? ''}` : ''} = ${m(i.line_total)}`),

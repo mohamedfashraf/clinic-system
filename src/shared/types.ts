@@ -127,7 +127,9 @@ export interface StockNotice {
   sealed: number
   remaining: number
   user_name: string | null
-  invoice_number: number | null
+  invoice_number: string | null
+  /** Time, then id: what "read" positions are compared by. */
+  key: string
   patient_name: string | null
 }
 
@@ -158,7 +160,7 @@ export interface StockMovement {
   type: string
   qty: number
   invoice_id: number | null
-  invoice_number?: number | null
+  invoice_number?: string | null
   patient_id: number | null
   patient_name?: string | null
   user_id: number | null
@@ -217,7 +219,7 @@ export interface CreateInvoiceInput {
 
 export interface Invoice {
   id: number
-  number: number
+  number: string
   patient_id: number
   patient_name?: string
   date: string
@@ -283,7 +285,7 @@ export interface Receipt {
 /** One row of the Receipts page. */
 export interface ReceiptListRow extends Receipt {
   receipt_no: string
-  invoice_number: number
+  invoice_number: string
   invoice_status: 'active' | 'void'
   patient_id: number
   patient_name: string
@@ -304,7 +306,7 @@ export interface InvoiceDetail {
 
 export interface CreateInvoiceResult {
   invoiceId: number
-  number: number
+  number: string
   receipt: Receipt | null
   receiptError?: string
 }
@@ -338,12 +340,17 @@ export interface PatientProfile {
   balance: Amounts
   totalSpent: Amounts
   invoices: Invoice[]
-  productsUsed: (InvoiceItem & { date: string; invoice_number: number })[]
+  productsUsed: (InvoiceItem & { date: string; invoice_number: string })[]
   photos: Photo[]
   appointments: Appointment[]
 }
 
 export interface DashboardData {
+  /** Things two laptops did at the same time while offline, for a person to decide. */
+  attention: {
+    minus: { product_id: number; product: string; unit: string; qty: number }[]
+    overpaid: { invoice_id: number; number: string; patient: string; over: number; currency: string | null }[]
+  }
   todayRevenue: Amounts
   todayInvoices: number
   monthRevenue: Amounts
@@ -361,7 +368,7 @@ export interface DashboardData {
   /** Collected per day this month (for the small chart). */
   daily: { day: string; revenue: number }[]
   /** Last 6 sales/visits (amounts in each sale's own currency). */
-  recentSales: { invoice_id: number; number: number; date: string; patient_id: number; patient_name: string; total: number; paid: number; currency: string | null; receipt_id: number | null }[]
+  recentSales: { invoice_id: number; number: string; date: string; patient_id: number; patient_name: string; total: number; paid: number; currency: string | null; receipt_id: number | null }[]
   /** Currencies that have sales, and the one the charts (monthly, daily, lastMonthSamePeriod) are in. */
   currencies: string[]
   shownCurrency: string
@@ -402,6 +409,9 @@ export interface AuditEntry {
   entity_id: number | null
   details: string | null
   at: string
+  /** Letter of the laptop it was done on. */
+  laptop: string | null
+  laptopName: string | null
   /** Name of the patient, product, service or user it is about. */
   subject: string | null
 }
@@ -475,6 +485,62 @@ export interface BackupHeader {
   appVersion: string
   clinicName: string
   counts: { patients: number; invoices: number; products: number; photos?: number }
+}
+
+export interface SyncStatus {
+  on: boolean
+  state: 'off' | 'connecting' | 'online' | 'offline' | 'problem'
+  /** What is wrong (state "problem"), or why sync is off. */
+  reason: string | null
+  last: string | null
+  /** Changes not sent yet. */
+  waiting: number
+  letter: string
+  name: string | null
+  url: string | null
+  laptops: number
+  missingPhotos: number
+  hostname: string
+}
+
+export interface SyncDevice {
+  id: string
+  letter: string
+  name: string
+  blocked: boolean
+  me: boolean
+  /** Who may log in on it (user ids). Null = everyone. */
+  users: number[] | null
+  seen: string | null
+  /** Its line to the service is open now. */
+  connected: boolean
+  /** Who is logged in (connected) or was last (not connected), and its app version. Null = it never said. */
+  user: number | null
+  version: string | null
+  /** Messages it has not received yet. */
+  behind: number
+}
+
+/** A PC that asks to join. */
+export interface SyncAsk {
+  id: string
+  at: string
+}
+
+export interface SyncJoining {
+  step: 'asked' | 'number' | 'downloading'
+  number: string | null
+}
+
+export interface SyncOverview {
+  rows: SyncDevice[]
+  /** Space used in the service, and what the free plan gives. */
+  used: number
+  limit: number
+  /** Used today (the limits start again at midnight UTC). */
+  today: { requests: number; rows: number }
+  perDay: { requests: number; rows: number }
+  online: boolean
 }
 
 export interface BackupStatus {

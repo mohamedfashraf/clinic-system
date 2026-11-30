@@ -203,7 +203,7 @@ try {
 
   step('receipts page')
   await page.getByRole('link', { name: 'الإيصالات' }).click()
-  await page.waitForSelector('text=0001')
+  await page.waitForSelector('text=A-0001')
   await shot('10a-receipts')
 
   step('insights')
@@ -287,7 +287,7 @@ try {
   must(openedPath !== rec.file_path && openedPath.includes('clinic-manager-copies'), 'staff opened the real file: ' + openedPath)
   must(statSync(openedPath).size > 1000 && readFileSync(openedPath).subarray(0, 4).toString() === '%PDF', 'the copy is not a PDF')
   await page.getByRole('link', { name: 'الإيصالات' }).click()
-  await page.waitForSelector('text=0001')
+  await page.waitForSelector('text=A-0001')
   must((await page.getByRole('button', { name: 'فتح مجلد الإيصالات' }).count()) === 0, 'staff see the receipts folder button')
   const product = async () => (await ok('products:list')).find((p) => p.name === 'Juvederm Voluma')
   const before = await product()

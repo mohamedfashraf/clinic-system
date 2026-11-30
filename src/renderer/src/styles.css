@@ -618,3 +618,89 @@ form.fill,
   margin-inline-end: 6px;
   line-height: 1;
 }
+
+/* Online / Offline in the header, and Settings > Laptops. */
+.sync-badge {
+  display: flex;
+}
+.sync-badge .mantine-Badge-root {
+  cursor: pointer;
+  text-transform: none;
+}
+.laptops-on {
+  display: grid;
+  gap: var(--mantine-spacing-xl);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.join-code {
+  flex: 1;
+  padding: 7px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--row-head);
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 16px;
+  direction: ltr;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.limits {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+/* How laptops are linked: laptop -- lock -- service -- lock -- laptop. */
+.link-flow {
+  display: flex;
+  align-items: stretch;
+}
+.link-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  text-align: center;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--row-head);
+}
+.link-line {
+  flex: 0 0 56px;
+  display: grid;
+  place-items: center;
+  color: var(--mantine-color-dimmed);
+  background: linear-gradient(var(--mantine-color-default-border), var(--mantine-color-default-border)) center / 100% 1px no-repeat;
+}
+.link-line > svg {
+  padding: 3px;
+  box-sizing: content-box;
+  background: var(--mantine-color-body);
+}
+/* The number both screens show when a laptop joins. */
+.live-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mantine-color-gray-5);
+}
+.live-dot.on {
+  background: var(--mantine-color-teal-6);
+}
+
+.join-number {
+  padding: 14px 24px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--row-head);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  direction: ltr;
+}

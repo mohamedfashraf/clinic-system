@@ -1,5 +1,7 @@
+import { docNo } from '@shared/numbers'
+import { ID } from '../ids'
 import { BrowserWindow } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, dirname, join } from 'path'
 import { randomUUID } from 'crypto'
@@ -97,7 +99,16 @@ async function renderReceipt(db: DB, invoiceId: number, lang: Lang, payment: Pay
 export async function ensureReceiptFile(db: DB, receiptId: number): Promise<string> {
   const r = db.prepare('SELECT * FROM receipts WHERE id = ?').get(receiptId) as Receipt | undefined
   assert(r, 'receipt_not_found')
-  if (existsSync(r.file_path)) return r.file_path
+  if (r.file_path && existsSync(r.file_path)) return r.file_path
+  if (!r.file_path) {
+    // Made on another laptop: this one has no file yet.
+    const d = getInvoiceDetail(db, r.invoice_id)
+    const idx = d.payments.findIndex((p) => p.id === r.payment_id)
+    r.file_path = join(getSettings(db).receiptsDir, d.invoice.date.slice(0, 4), d.invoice.date.slice(5, 7),
+      `receipt-${docNo(d.invoice.number)}${idx > 0 ? `-p${idx + 1}` : ''}-${safeFileName(d.patient.full_name)}-${r.lang}.pdf`)
+    db.prepare('UPDATE receipts SET file_path = ? WHERE id = ?').run(r.file_path, receiptId)
+    if (existsSync(r.file_path)) return r.file_path
+  }
   const payment = getInvoiceDetail(db, r.invoice_id).payments.find((p) => p.id === r.payment_id) ?? null
   const pdf = await renderReceipt(db, r.invoice_id, r.lang, payment, '')
   try {
@@ -112,6 +123,46 @@ export async function ensureReceiptFile(db: DB, receiptId: number): Promise<stri
     db.prepare('UPDATE receipts SET file_path = ? WHERE id = ?').run(file, receiptId)
     return file
   }
+}
+
+/** A receipt file from before the letters: "receipt-3-...", "receipt-3-p2-...". */
+const OLD_NAME = /^receipt-(\d+)((?:-p\d+)?-.*\.pdf)$/
+
+/**
+ * Once, after the numbers got their letter: every old PDF is made again as A-0003, and the old file is kept in
+ * "before-renumbering" (patients hold paper with that number). Safe to stop half-way: the next start continues.
+ */
+export async function renumberOldReceipts(db: DB, stillOpen: () => boolean): Promise<number> {
+  const rows = (db.prepare('SELECT r.id, r.file_path, i.letter, i.number FROM receipts r JOIN invoices i ON i.id = r.invoice_id ORDER BY r.id').all() as
+    { id: number; file_path: string; letter: string; number: number }[]).filter((r) => OLD_NAME.test(basename(r.file_path)))
+  let done = 0
+  for (const r of rows) {
+    if (!stillOpen()) return done
+    const old = r.file_path
+    const name = basename(old).replace(OLD_NAME, (_, n: string, rest: string) => `receipt-${r.letter}-${n.padStart(4, '0')}${rest}`)
+    const next = join(dirname(old), name)
+    try {
+      // Two receipts of one invoice can share a file: the first one moved it, so it is made again only once.
+      if (!existsSync(next) && existsSync(old)) {
+        const row = db.prepare('SELECT * FROM receipts WHERE id = ?').get(r.id) as Receipt
+        const payment = getInvoiceDetail(db, row.invoice_id).payments.find((p) => p.id === row.payment_id) ?? null
+        const pdf = await renderReceipt(db, row.invoice_id, row.lang, payment, '')
+        if (!stillOpen()) return done
+        writeFileSync(next, pdf)
+      }
+      if (existsSync(old)) {
+        const keep = join(dirname(old), 'before-renumbering')
+        mkdirSync(keep, { recursive: true })
+        renameSync(old, join(keep, basename(old)))
+      }
+      // A file that is missing is made again, with its new name, the first time it is opened (ensureReceiptFile).
+      db.prepare('UPDATE receipts SET file_path = ? WHERE id = ?').run(next, r.id)
+      done++
+    } catch (e) {
+      console.error('renumber receipt', r.id, e) // open in a viewer, drive missing...: tried again at the next start
+    }
+  }
+  return done
 }
 
 const copiesDir = (): string => join(tmpdir(), 'clinic-manager-copies')
@@ -161,12 +212,12 @@ export async function generateReceipt(
   mkdirSync(dir, { recursive: true })
   const payIdx = payment ? detail.payments.findIndex((p) => p.id === payment.id) : -1
   const suffix = payIdx > 0 ? `-p${payIdx + 1}` : ''
-  const file = join(dir, `receipt-${detail.invoice.number}${suffix}-${safeFileName(detail.patient.full_name)}-${lang}.pdf`)
+  const file = join(dir, `receipt-${docNo(detail.invoice.number)}${suffix}-${safeFileName(detail.patient.full_name)}-${lang}.pdf`)
   writeFileSync(file, pdf)
 
   const id = Number(
     db
-      .prepare('INSERT INTO receipts(invoice_id, payment_id, lang, file_path, created_at) VALUES (?,?,?,?,?)')
+      .prepare(`INSERT INTO receipts(id, invoice_id, payment_id, lang, file_path, created_at) VALUES (${ID('receipts')},?,?,?,?,?)`)
       .run(invoiceId, payment?.id ?? null, lang, file, nowLocal()).lastInsertRowid
   )
   return db.prepare('SELECT * FROM receipts WHERE id = ?').get(id) as Receipt

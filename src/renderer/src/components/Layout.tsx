@@ -27,6 +27,8 @@ import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
 import { NoticeBell } from './NoticeBell'
+import { JoinRequests } from './JoinRequests'
+import { SyncBadge, useSync } from './SyncBadge'
 
 function useAutoLock(minutes: number, onLock: () => void): void {
   const last = useRef(Date.now())
@@ -104,6 +106,8 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
   const [pwOpen, setPwOpen] = useState(false)
   const loc = useLocation()
+  const sync = useSync()
+  const syncOn = !!sync?.on
   // The page area is its own scroll box, so in Arabic (RTL) its scrollbar sits on the left.
   const scroller = useRef<HTMLDivElement>(null)
   // Responsive: icon-only sidebar and smaller header on narrow windows.
@@ -160,6 +164,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             styles={{ input: { cursor: 'pointer' } }}
           />}
           <Group gap="xs" wrap="nowrap">
+            <SyncBadge tiny={tiny} s={sync} />
             {(can('inventory') || can('sale')) && <NoticeBell />}
             <LangSwitch />
             <Tooltip label={t('common.darkMode')}>
@@ -226,6 +231,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
         </div>
       </AppShell.Main>
       {can('patients') && <GlobalSearch />}
+      {isAdmin && syncOn && <JoinRequests />}
       <ChangePasswordModal opened={pwOpen} onClose={() => setPwOpen(false)} />
     </AppShell>
   )

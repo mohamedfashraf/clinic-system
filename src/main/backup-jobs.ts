@@ -6,6 +6,7 @@ import { dataDir, keystorePath, photosDir } from './paths'
 import { getDb, getMasterKey, hasOpenDb } from './session'
 import * as backup from './services/backup'
 import { getSettings, saveSettings } from './services/settings'
+import { syncOn } from './sync/log'
 import { nowLocal } from './util'
 
 const HOUR = 60 * 60 * 1000
@@ -24,10 +25,12 @@ export function backupStatus(): BackupStatus {
   const s = getSettings(getDb())
   const oneDrive = process.env.OneDrive
   const offDisk = isOffDisk(s.backupDir) || (!!s.backupCopyDir && !!s.lastBackupCopy && isOffDisk(s.backupCopyDir))
+  // With several laptops a missing photo is usually still on its way; the header shows those.
+  const missing = syncOn(getDb()) ? 0 : s.backupMissingPhotos
   const bad = !!s.backupError || (s.lastAutoBackup !== null && hoursSince(s.lastAutoBackup) > 48)
   const copyLate = !!s.backupCopyDir && (s.lastBackupCopy === null ? !!s.backupCopyError : hoursSince(s.lastBackupCopy) > 7 * 24 || (!!s.backupCopyError && hoursSince(s.lastBackupCopy) > 48))
   return {
-    level: bad ? 'bad' : s.backupMissingPhotos > 0 || copyLate || !offDisk ? 'warn' : 'ok',
+    level: bad ? 'bad' : missing > 0 || copyLate || !offDisk ? 'warn' : 'ok',
     last: s.lastAutoBackup,
     error: s.backupError,
     copyDir: s.backupCopyDir,
@@ -35,7 +38,7 @@ export function backupStatus(): BackupStatus {
     copyError: s.backupCopyError,
     copyLate,
     offDisk,
-    missingPhotos: s.backupMissingPhotos,
+    missingPhotos: missing,
     oneDrive: oneDrive && existsSync(oneDrive) ? join(oneDrive, 'Clinic Manager Backups') : null
   }
 }

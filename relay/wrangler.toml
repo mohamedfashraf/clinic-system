@@ -1,0 +1,20 @@
+name = "clinic-sync"
+main = "src/worker.ts"
+compatibility_date = "2026-06-01"
+
+[[durable_objects.bindings]]
+name = "CLINIC"
+class_name = "Clinic"
+
+[[durable_objects.bindings]]
+name = "FILES"
+class_name = "Files"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Clinic", "Codes", "Files"]
+
+# The one-time codes of the first test version.
+[[migrations]]
+tag = "v2"
+deleted_classes = ["Codes"]

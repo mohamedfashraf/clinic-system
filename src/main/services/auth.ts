@@ -1,17 +1,20 @@
+import { ID } from '../ids'
+import { attachSync } from '../sync/log'
 import { existsSync } from 'fs'
 import type { Lang, Role, SessionUser, User } from '@shared/types'
 import { generateRecoveryCode, normalizeRecoveryCode, passwordIsStrong, randomKey, unwrapKey, wrapKey } from '../crypto'
-import { migrate, openEncrypted, type DB } from '../db'
+import { migrate, MIGRATIONS, openEncrypted, type DB } from '../db'
+import { snapshot } from './backup'
 import type { Page } from '@shared/access'
 import { accessToStore, parseAccess } from '../access'
 import { AppError, assert } from '../errors'
 import { findKeystoreUser, loadKeystore, nameBelongsToOther, saveKeystore, type Keystore } from '../keystore'
 import { createDevEscrow, REQUEST_PREFIX } from '../devkey'
-import { dbPath, keystorePath } from '../paths'
+import { dbPath, defaultBackupDir, keystorePath } from '../paths'
 import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb, setSession } from '../session'
 import { audit } from '../audit'
 import { nowLocal } from '../util'
-import { saveSettings } from './settings'
+import { getSettings, saveSettings } from './settings'
 
 const MAX_ATTEMPTS = 5
 
@@ -51,10 +54,11 @@ export async function setup(input: SetupInput): Promise<{ recoveryCode: string; 
   const mk = randomKey()
   const db = openEncrypted(dbPath(), mk)
   migrate(db)
+  attachSync(db)
   const now = nowLocal()
   const id = Number(
     db
-      .prepare('INSERT INTO users(username, display_name, role, active, created_at, last_login) VALUES (?,?,?,?,?,?)')
+      .prepare(`INSERT INTO users(id, username, display_name, role, active, created_at, last_login) VALUES (${ID('users')},?,?,?,?,?,?)`)
       .run(username, input.displayName.trim() || username, 'admin', 1, now, now).lastInsertRowid
   )
   saveSettings(db, { clinicName: input.clinicName.trim() || 'Clinic', receiptDefaultLang: input.language })
@@ -99,8 +103,31 @@ function recordFailure(ks: Keystore, username: string): void {
 function openWith(mk: Buffer): DB {
   if (hasOpenDb()) return getDb()
   const db = openEncrypted(dbPath(), mk)
-  migrate(db)
+  try {
+    backupBeforeMigration(db, mk)
+    migrate(db)
+    attachSync(db)
+  } catch (e) {
+    db.close()
+    throw e
+  }
   return db
+}
+
+/** Before the data changes shape: a copy that was opened and checked. Without one the update does not touch the data. */
+function backupBeforeMigration(db: DB, mk: Buffer): void {
+  const v = db.pragma('user_version', { simple: true }) as number
+  if (v === 0 || v >= MIGRATIONS.length) return
+  let last: unknown
+  for (const dir of new Set([getSettings(db).backupDir, defaultBackupDir()])) {
+    try {
+      snapshot(db, mk, dir, 'premigrate', keystorePath())
+      return
+    } catch (e) {
+      last = e
+    }
+  }
+  throw new AppError('premigrate_failed', { message: String((last as Error)?.message ?? last).slice(0, 200) })
 }
 
 export async function login(username: string, password: string): Promise<SessionUser> {
@@ -254,7 +281,7 @@ export async function createUser(input: UserInput): Promise<number> {
   assert(!exists && !nameBelongsToOther(requireKeystore(), username), 'username_taken')
   const id = Number(
     db
-      .prepare('INSERT INTO users(username, display_name, role, access, active, created_at) VALUES (?,?,?,?,1,?)')
+      .prepare(`INSERT INTO users(id, username, display_name, role, access, active, created_at) VALUES (${ID('users')},?,?,?,?,1,?)`)
       .run(username, input.displayName.trim() || username, input.role, access, nowLocal()).lastInsertRowid
   )
   await setUserPassword(id, username, input.password)

@@ -1,3 +1,5 @@
+import { NO } from '../numbers'
+import { ID, RETURN_IDS } from '../ids'
 import type {
   Batch,
   Product,
@@ -16,9 +18,9 @@ import { nowLocal, num, round2, todayLocal, trimOrNull } from '../util'
 
 const STOCK_SQL = `
   SELECT p.*,
-    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened')), 0) AS stock,
-    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened')
-      AND (b.expiry_date IS NULL OR b.expiry_date >= date('now','localtime'))), 0) AS usable,
+    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND (b.status IN ('sealed','opened') OR b.qty_remaining < 0)), 0) AS stock,
+    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND (b.qty_remaining < 0 OR (b.status IN ('sealed','opened')
+      AND (b.expiry_date IS NULL OR b.expiry_date >= date('now','localtime'))))), 0) AS usable,
     (SELECT count(*) FROM batches b WHERE b.product_id = p.id AND b.status = 'sealed') AS sealed_boxes,
     (SELECT count(*) FROM batches b WHERE b.product_id = p.id AND b.status = 'opened') AS opened_boxes,
     (SELECT MIN(expiry_date) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened') AND b.expiry_date IS NOT NULL) AS next_expiry
@@ -68,9 +70,9 @@ export function createProduct(db: DB, user: SessionUser, input: ProductInput): n
   const id = Number(
     db
       .prepare(
-        `INSERT INTO products(name, brand, category, unit, units_per_box, bottles_per_box, container, usual_qty, sell_price, cost_price, min_stock_alert,
+        `INSERT INTO products(id, name, brand, category, unit, units_per_box, bottles_per_box, container, usual_qty, sell_price, cost_price, min_stock_alert,
           expires_after_opening_days, barcode, active, created_at)
-         VALUES (@name,@brand,@category,@unit,@units_per_box,@bottles_per_box,@container,@usual_qty,@sell_price,@cost_price,@min_stock_alert,
+         VALUES (${ID('products')}, @name,@brand,@category,@unit,@units_per_box,@bottles_per_box,@container,@usual_qty,@sell_price,@cost_price,@min_stock_alert,
           @expires_after_opening_days,@barcode,@active,@created_at)`
       )
       .run({ ...p, created_at: nowLocal() }).lastInsertRowid
@@ -132,8 +134,8 @@ function move(
   m: { batchId: number | null; productId: number; type: string; qty: number; invoiceId?: number | null; patientId?: number | null; userId: number | null; note?: string | null }
 ): void {
   db.prepare(
-    `INSERT INTO stock_movements(batch_id, product_id, type, qty, invoice_id, patient_id, user_id, note, at)
-     VALUES (?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO stock_movements(id, batch_id, product_id, type, qty, invoice_id, patient_id, user_id, note, at)
+     VALUES (${ID('stock_movements')}, ?,?,?,?,?,?,?,?,?)`
   ).run(m.batchId, m.productId, m.type, round2(m.qty), m.invoiceId ?? null, m.patientId ?? null, m.userId, m.note ?? null, nowLocal())
 }
 
@@ -148,8 +150,8 @@ export function receiveStock(db: DB, user: SessionUser, input: ReceiveStockInput
   const ids: number[] = []
   db.transaction(() => {
     const stmt = db.prepare(
-      `INSERT INTO batches(product_id, lot_number, expiry_date, supplier, received_at, cost, qty_total, qty_remaining, status, note)
-       VALUES (?,?,?,?,?,?,?,?,'sealed',?)`
+      `INSERT INTO batches(id, product_id, lot_number, expiry_date, supplier, received_at, cost, qty_total, qty_remaining, status, note)
+       VALUES (${ID('batches')}, ?,?,?,?,?,?,?,?,'sealed',?)`
     )
     for (let i = 0; i < boxes; i++) {
       const id = Number(
@@ -229,13 +231,13 @@ export function adjustBatch(db: DB, user: SessionUser, batchId: number, newQty: 
 export function listMovements(db: DB, productId: number, limit = 300): StockMovement[] {
   return db
     .prepare(
-      `SELECT m.*, b.lot_number, u.display_name AS user_name, p.full_name AS patient_name, i.number AS invoice_number
+      `SELECT m.*, b.lot_number, u.display_name AS user_name, p.full_name AS patient_name, ${NO} AS invoice_number
        FROM stock_movements m
        LEFT JOIN batches b ON b.id = m.batch_id
        LEFT JOIN users u ON u.id = m.user_id
        LEFT JOIN patients p ON p.id = m.patient_id
        LEFT JOIN invoices i ON i.id = m.invoice_id
-       WHERE m.product_id = ? ORDER BY m.id DESC LIMIT ?`
+       WHERE m.product_id = ? AND m.type <> 'baseline' ORDER BY m.at DESC, m.id DESC LIMIT ?`
     )
     .all(productId, limit) as StockMovement[]
 }
@@ -308,7 +310,7 @@ export function consumeStock(
 }
 
 /** Put stock back into its box (used when an invoice is voided). */
-export function returnStock(db: DB, user: SessionUser, batchId: number, qty: number, invoiceId: number): void {
+export function returnStock(db: DB, user: SessionUser, batchId: number, qty: number, invoiceId: number, itemId: number): void {
   const b = db.prepare('SELECT * FROM batches WHERE id = ?').get(batchId) as Batch | undefined
   if (!b) return
   const status = b.status === 'finished' ? 'opened' : b.status
@@ -317,7 +319,10 @@ export function returnStock(db: DB, user: SessionUser, batchId: number, qty: num
     status === 'discarded' ? 'discarded' : status,
     batchId
   )
-  move(db, { batchId, productId: b.product_id, type: 'void_return', qty, invoiceId, userId: user.id })
+  // Its id comes from the invoice line: voiding the same invoice on two laptops returns the stock once.
+  db.prepare(
+    `INSERT INTO stock_movements(id, batch_id, product_id, type, qty, invoice_id, patient_id, user_id, note, at) VALUES (?,?,?,'void_return',?,?,NULL,?,NULL,?)`
+  ).run(RETURN_IDS + itemId, batchId, b.product_id, round2(qty), invoiceId, user.id, nowLocal())
 }
 
 export function expiringBatches(db: DB, days = 60): (Batch & { product_name: string; unit: string })[] {
@@ -375,7 +380,7 @@ export function saveService(db: DB, user: SessionUser, s: Partial<Service> & { n
     audit(db, user, 'service_updated', 'service', s.id)
     return s.id
   }
-  const id = Number(db.prepare('INSERT INTO services(name, price, active) VALUES (?,?,?)').run(name, price, active).lastInsertRowid)
+  const id = Number(db.prepare(`INSERT INTO services(id, name, price, active) VALUES (${ID('services')},?,?,?)`).run(name, price, active).lastInsertRowid)
   audit(db, user, 'service_created', 'service', id)
   return id
 }

@@ -63,6 +63,7 @@ export function cutInvoice(u: SessionUser, d: InvoiceDetail): InvoiceDetail {
 export function cutDashboard(u: SessionUser, d: DashboardData): DashboardData {
   return {
     ...d,
+    attention: { minus: can(u, 'inventory') ? d.attention.minus : [], overpaid: can(u, 'invoices') ? d.attention.overpaid : [] },
     todayAppointments: can(u, 'appointments') ? d.todayAppointments : [],
     lowStock: can(u, 'inventory') ? d.lowStock : [],
     expiring: can(u, 'inventory') ? d.expiring : [],

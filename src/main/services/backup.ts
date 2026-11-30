@@ -1,3 +1,4 @@
+import { ID } from '../ids'
 import crypto from 'crypto'
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'fs'
 import { tmpdir } from 'os'
@@ -312,7 +313,7 @@ export function reconcileUsers(db: DB, ks: Keystore, admin: { username: string; 
   if (!row) {
     const id = Number(
       db
-        .prepare("INSERT INTO users(username, display_name, role, active, created_at) VALUES (?,?,'admin',1,?)")
+        .prepare(`INSERT INTO users(id, username, display_name, role, active, created_at) VALUES (${ID('users')},?,?,'admin',1,?)`)
         .run(admin.username, admin.displayName, nowLocal()).lastInsertRowid
     )
     row = { id, username: admin.username }
@@ -360,7 +361,7 @@ export function clearSidecars(dbFile: string): void {
 }
 
 /** On a new PC the old folders may not exist (another Windows user, no drive D:): use the defaults. */
-export function fixFolders(db: DB): void {
+export function fixFolders(db: DB, defaults = false): void {
   // What another PC recorded says nothing about this one: the next login makes a fresh backup.
   saveSettings(db, { lastAutoBackup: null, backupError: null, backupMissingPhotos: 0, lastBackupCopy: null, backupCopyError: null })
   const s = getSettings(db)
@@ -372,8 +373,8 @@ export function fixFolders(db: DB): void {
       return false
     }
   }
-  if (!usable(s.receiptsDir)) saveSettings(db, { receiptsDir: defaultReceiptsDir() })
-  if (!usable(s.backupDir)) saveSettings(db, { backupDir: defaultBackupDir() })
+  if (defaults || !usable(s.receiptsDir)) saveSettings(db, { receiptsDir: defaultReceiptsDir() })
+  if (defaults || !usable(s.backupDir)) saveSettings(db, { backupDir: defaultBackupDir() })
 }
 
 /**

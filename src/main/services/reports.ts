@@ -1,3 +1,5 @@
+import { attention } from '../sync/merge'
+import { NO } from '../numbers'
 import type { Amounts, Appointment, DashboardData, ProfitData, ReportData } from '@shared/types'
 import type { DB } from '../db'
 import { addDays, round2, todayLocal } from '../util'
@@ -49,6 +51,7 @@ export function dashboard(db: DB, currency?: string | null): DashboardData {
     sums(db, base, `SELECT ${CUR} AS c, SUM(pm.amount) AS s FROM payments pm JOIN invoices i ON i.id = pm.invoice_id WHERE i.status = 'active' AND ${where} GROUP BY c`, p)
 
   return {
+    attention: attention(db),
     todayRevenue: paid('substr(pm.at,1,10) = @today', { today }),
     todayInvoices: (db.prepare(`SELECT count(*) AS c FROM invoices i WHERE i.status = 'active' AND i.date = ?`).get(today) as { c: number }).c,
     monthRevenue: paid('substr(pm.at,1,7) = @month', { month }),
@@ -102,11 +105,11 @@ export function dashboard(db: DB, currency?: string | null): DashboardData {
     })(),
     recentSales: db
       .prepare(
-        `SELECT i.id AS invoice_id, i.number, i.date, p.id AS patient_id, p.full_name AS patient_name, i.total, i.currency,
+        `SELECT i.id AS invoice_id, ${NO} AS number, i.date, p.id AS patient_id, p.full_name AS patient_name, i.total, i.currency,
            COALESCE((SELECT SUM(amount) FROM payments WHERE invoice_id = i.id), 0) AS paid,
-           (SELECT MAX(r.id) FROM receipts r WHERE r.invoice_id = i.id) AS receipt_id
+           (SELECT r.id FROM receipts r WHERE r.invoice_id = i.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS receipt_id
          FROM invoices i JOIN patients p ON p.id = i.patient_id
-         WHERE i.status = 'active' ORDER BY i.id DESC LIMIT 6`
+         WHERE i.status = 'active' ORDER BY i.created_at DESC, i.id DESC LIMIT 6`
       )
       .all() as DashboardData['recentSales'],
     currencies: usedCurrencies(db, base),
