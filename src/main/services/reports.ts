@@ -1,3 +1,4 @@
+import { attention } from '../sync/merge'
 import { NO } from '../numbers'
 import type { Amounts, Appointment, DashboardData, ProfitData, ReportData } from '@shared/types'
 import type { DB } from '../db'
@@ -50,6 +51,7 @@ export function dashboard(db: DB, currency?: string | null): DashboardData {
     sums(db, base, `SELECT ${CUR} AS c, SUM(pm.amount) AS s FROM payments pm JOIN invoices i ON i.id = pm.invoice_id WHERE i.status = 'active' AND ${where} GROUP BY c`, p)
 
   return {
+    attention: attention(db),
     todayRevenue: paid('substr(pm.at,1,10) = @today', { today }),
     todayInvoices: (db.prepare(`SELECT count(*) AS c FROM invoices i WHERE i.status = 'active' AND i.date = ?`).get(today) as { c: number }).c,
     monthRevenue: paid('substr(pm.at,1,7) = @month', { month }),

@@ -1,3 +1,5 @@
+import { useSync } from '../components/SyncBadge'
+import LaptopsTab from './Laptops'
 import { useKept } from '../kept'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { AUTHOR, UpdateCheck } from '../components/AppFooter'
@@ -36,7 +38,7 @@ import {
   Anchor,
   ThemeIcon
 } from '@mantine/core'
-import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
+import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Laptop as IconLaptop, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, BackupStatus, Role, Settings, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -405,6 +407,7 @@ function ImportModal({ file: openFile, onClose }: { file: { file: string; header
   const { t } = useTranslation()
   const { refresh } = useSession()
   const file = useKept(openFile)
+  const sync = useSync()
   const [pw, setPw] = useState('')
   const [ex, setEx] = useState('')
   const [busy, setBusy] = useState(false)
@@ -435,6 +438,7 @@ function ImportModal({ file: openFile, onClose }: { file: { file: string; header
               {t('settings.importConfirm', { date: file.header.createdAt, ...file.header.counts })}
             </Alert>
             <Text size="sm" c="dimmed">{t('settings.importHint')}</Text>
+            {sync?.on && <Alert color="red" icon={<IconDatabaseImport />}>{t('sync.restoreAll')}</Alert>}
             <PasswordInput label={<L k="settings.yourPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required data-autofocus />
             <PasswordInput label={<L k="settings.exportPassword" />} value={ex} onChange={(e) => setEx(e.currentTarget.value)} required />
             <Button type="submit" color="red" loading={busy} disabled={!pw || !ex}>{t('settings.importTitle')}</Button>
@@ -451,6 +455,7 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
   const [importFile, setImportFile] = useState<{ file: string; header: BackupHeader } | null>(null)
   const [autos, setAutos] = useState<AutoBackup[]>([])
   const status = useBackupStatus(true)
+  const sync = useSync()
   const loadAutos = (): void => void call<AutoBackup[]>('backup:listAuto').then(setAutos).catch(showError)
   useEffect(loadAutos, [s.backupDir, status?.last])
 
@@ -532,7 +537,7 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
                     variant="subtle"
                     color="orange"
                     onClick={async () => {
-                      if (!(await confirmAction({ title: t('settings.restore'), message: t('settings.restoreConfirm'), danger: true }))) return
+                      if (!(await confirmAction({ title: t('settings.restore'), message: t('settings.restoreConfirm') + (sync?.on ? ' ' + t('sync.restoreAll') : ''), danger: true }))) return
                       const pw = await askPassword({ title: t('settings.restore'), label: t('settings.yourPassword') })
                       if (!pw) return
                       call('backup:restoreAuto', { path: b.path, password: pw }).catch(showError)
@@ -671,7 +676,8 @@ const AUDIT_GROUPS: Record<string, string[]> = {
   stock: ['stock_received', 'box_opened', 'stock_adjusted', 'box_discarded', 'product_created', 'product_updated', 'service_created', 'service_updated', 'service_deleted'],
   appointments: ['appointment_created', 'appointment_updated', 'appointment_deleted'],
   users: ['login', 'logout', 'user_created', 'user_updated', 'user_password_reset', 'password_changed', 'password_recovered', 'password_recovered_by_developer', 'recovery_code_regenerated'],
-  backup: ['backup_exported', 'backup_import_started', 'backup_imported', 'auto_backup_restored', 'backup_restored_fresh', 'csv_exported', 'setup']
+  backup: ['backup_exported', 'backup_import_started', 'backup_imported', 'auto_backup_restored', 'backup_restored_fresh', 'csv_exported', 'setup'],
+  sync: ['sync_enabled', 'sync_laptop_added', 'sync_laptop_blocked', 'sync_left']
 }
 const AUDIT_PAGE = 50
 
@@ -780,7 +786,7 @@ function AuditTab(): JSX.Element {
           {d?.rows.map((r) => (
             <Table.Tr key={r.id}>
               <Table.Td className="num">{r.at}</Table.Td>
-              <Table.Td>{r.username}</Table.Td>
+              <Table.Td>{r.username}{r.laptop && <> <span className="doc-no">{r.laptop}</span></>}</Table.Td>
               <Table.Td><Text size="sm" fw={500}>{label(r.action)}</Text></Table.Td>
               <Table.Td c="dimmed">
                 {r.subject && <Text span size="sm" c="var(--mantine-color-text)">{r.subject}</Text>}
@@ -844,6 +850,7 @@ export default function SettingsPage(): JSX.Element {
             <Tabs.Tab value="receipts" leftSection={<IconReceipt size={16} />}>{t('settings.receipts')}</Tabs.Tab>
             <Tabs.Tab value="users" leftSection={<IconUsers size={16} />}>{t('settings.users')}</Tabs.Tab>
             <Tabs.Tab value="backup" leftSection={<IconDatabaseExport size={16} />}>{t('settings.backup')}</Tabs.Tab>
+            <Tabs.Tab value="laptops" leftSection={<IconLaptop size={16} />}>{t('sync.tab')}</Tabs.Tab>
             <Tabs.Tab value="security" leftSection={<IconShieldLock size={16} />}>{t('settings.security')}</Tabs.Tab>
             <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.aboutUpdates')}</Tabs.Tab>
             <Tabs.Tab value="audit" leftSection={<IconHistory size={16} />}>{t('settings.audit')}</Tabs.Tab>
@@ -852,6 +859,7 @@ export default function SettingsPage(): JSX.Element {
           <Tabs.Panel value="receipts"><ReceiptsTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
           <Tabs.Panel value="users"><UsersTab /></Tabs.Panel>
           <Tabs.Panel value="backup"><BackupTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
+          <Tabs.Panel value="laptops"><LaptopsTab /></Tabs.Panel>
           <Tabs.Panel value="security"><SecurityTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
           <Tabs.Panel value="updates"><UpdatesTab /></Tabs.Panel>
           <Tabs.Panel value="audit"><AuditTab /></Tabs.Panel>

@@ -255,7 +255,7 @@ describe('custom access', () => {
     const patients = only('patients')
     expect(user.filter((c) => canCall(patients, c)).sort()).toEqual(
       ['app:whatsapp', 'auth:changePassword', 'auth:printRecovery', 'email:pending', 'patients:create', 'patients:get', 'patients:nextFileNo',
-       'patients:profile', 'patients:search', 'patients:update', 'photos:add', 'photos:get', 'settings:get'].sort()
+       'patients:profile', 'patients:search', 'patients:update', 'photos:add', 'photos:get', 'settings:get', 'sync:now', 'sync:status'].sort()
     )
     for (const c of ['toString', 'constructor', 'made:up']) expect(canCall(patients, c)).toBe(false)
     expect(user.every((c) => canCall({ role: 'staff', access: null }, c))).toBe(true)

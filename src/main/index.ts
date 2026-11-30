@@ -5,7 +5,8 @@ import type { AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, L
 import { handle, setAllowedOrigin } from './ipc'
 import { listNotices, markNoticesRead } from './services/notices'
 import { AppError, assert } from './errors'
-import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb } from './session'
+import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb, onSessionClosing } from './session'
+import * as sync from './sync/service'
 import { dbPath, keystorePath, photosDir } from './paths'
 import { loadKeystore, saveKeystore } from './keystore'
 import { openEncrypted } from './db'
@@ -213,6 +214,7 @@ function receiptRow(id: number): { file_path: string; invoice_id: number; lang: 
 // ---------- IPC ----------
 
 function registerIpc(): void {
+  onSessionClosing(sync.stopSync)
   clearReceiptCopies()
   app.on('will-quit', clearReceiptCopies)
   // App / session
@@ -221,6 +223,7 @@ function registerIpc(): void {
   handle<auth.SetupInput>('auth:setup', 'public', async (p) => {
     const r = await auth.setup(p)
     void backupIfDue()
+    sync.startSync()
     return r
   })
   handle<{ username: string; password: string }>('auth:login', 'public', async (p) => {
@@ -229,13 +232,16 @@ function registerIpc(): void {
     void processEmailQueue(getDb())
     const db = getDb()
     void renumberOldReceipts(db, () => hasOpenDb() && getDb() === db)
+    sync.startSync()
     return u
   })
   handle('auth:logout', 'public', () => auth.logout())
   handle('auth:developerRequest', 'public', () => auth.developerRequestCode())
-  handle<{ code: string; username: string; password: string }>('auth:recover', 'public', (p) =>
-    auth.recover(p.code, p.username, p.password)
-  )
+  handle<{ code: string; username: string; password: string }>('auth:recover', 'public', async (p) => {
+    const u = await auth.recover(p.code, p.username, p.password)
+    sync.startSync()
+    return u
+  })
   handle<{ oldPassword: string; newPassword: string }>('auth:changePassword', 'user', (p) =>
     auth.changeOwnPassword(p.oldPassword, p.newPassword)
   )
@@ -520,6 +526,7 @@ function registerIpc(): void {
     const safety = backup.snapshot(db, mk, backupDir(), 'preimport', keystorePath())
     await backup.copyPhotos(files, photosDir(), backupDir())
     backup.auditBackup(db, u, 'backup_import_started', { file: p.file, safety })
+    const shared = sync.beforeRestore()
     clearSession()
     backup.clearSidecars(dbPath())
     copyFileSync(tmp, dbPath())
@@ -531,6 +538,7 @@ function registerIpc(): void {
     backup.fixFolders(fresh)
     fresh.close()
     saveKeystore(ks)
+    sync.afterRestore(dbPath(), mk, shared)
     mk.fill(0)
     return { safety }
   })
@@ -574,16 +582,52 @@ function registerIpc(): void {
     } catch (e) {
       console.error('photos of the backup', e)
     }
-    mk.fill(0)
     backup.auditBackup(getDb(), u, 'auto_backup_restored', { file: b.name })
+    const shared = sync.beforeRestore()
     clearSession()
     backup.clearSidecars(dbPath())
     copyFileSync(b.path, dbPath())
     copyFileSync(b.path.replace(/\.db$/, '.keystore.json'), keystorePath())
+    sync.afterRestore(dbPath(), mk, shared)
+    mk.fill(0)
     setTimeout(() => {
       app.relaunch()
       app.exit(0)
     }, 300)
+  })
+
+  // Several laptops (docs/SYNC_PLAN.md)
+  handle('sync:status', 'user', () => sync.syncStatus())
+  handle('sync:now', 'user', () => sync.kick(0))
+  handle<{ url: string; setupKey: string; name: string; password: string }>('sync:enable', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    await sync.enable(p)
+    backup.auditBackup(getDb(), u, 'sync_enabled', { name: p.name })
+  })
+  handle('sync:devices', 'admin', () => sync.devices())
+  handle('sync:offer', 'admin', () => sync.offer())
+  handle('sync:offerState', 'admin', async (_p, u) => {
+    const r = await sync.offerState()
+    if (r.done) backup.auditBackup(getDb(), u, 'sync_laptop_added', { name: r.done })
+    return r
+  })
+  handle('sync:cancelOffer', 'admin', () => sync.cancelOffer())
+  handle<{ id: string; name: string }>('sync:rename', 'admin', (p) => sync.rename(p.id, p.name))
+  handle<{ id: string; password: string }>('sync:block', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    await sync.block(p.id)
+    backup.auditBackup(getDb(), u, 'sync_laptop_blocked', {})
+    sync.kick(0)
+  })
+  handle<{ password: string }>('sync:leave', 'admin', async (p, u) => {
+    await auth.verifyPassword(p.password)
+    sync.leave()
+    backup.auditBackup(getDb(), u, 'sync_left', {})
+    sync.startSync()
+  })
+  handle<{ url: string; code: string; name: string }>('sync:join', 'public', async (p) => {
+    assert(!auth.isSetup(), 'already_setup')
+    return sync.joinHere(p)
   })
 
   // Updates

@@ -9,7 +9,14 @@ type Access = 'public' | 'user' | Role
 // Channels that change data. After one succeeds, every window is told to reload (live data, no refresh button).
 const MUTATION = /:(create|update|delete|save|receive|openBox|discard|adjust|addPayment|void|import|restoreAuto|restoreFresh|generate|resetPassword|runNow|add)$/
 
+let listener: (channel: string) => void = () => {}
+/** Told about every change made on this laptop (the sync sends it). */
+export function onChange(fn: (channel: string) => void): void {
+  listener = fn
+}
+
 export function broadcastChange(channel: string): void {
+  listener(channel)
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('data:changed', { channel })
 }
 

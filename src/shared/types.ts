@@ -346,6 +346,11 @@ export interface PatientProfile {
 }
 
 export interface DashboardData {
+  /** Things two laptops did at the same time while offline, for a person to decide. */
+  attention: {
+    minus: { product_id: number; product: string; unit: string; qty: number }[]
+    overpaid: { invoice_id: number; number: string; patient: string; over: number; currency: string | null }[]
+  }
   todayRevenue: Amounts
   todayInvoices: number
   monthRevenue: Amounts
@@ -404,6 +409,8 @@ export interface AuditEntry {
   entity_id: number | null
   details: string | null
   at: string
+  /** Letter of the laptop it was done on. */
+  laptop: string | null
   /** Name of the patient, product, service or user it is about. */
   subject: string | null
 }
@@ -477,6 +484,33 @@ export interface BackupHeader {
   appVersion: string
   clinicName: string
   counts: { patients: number; invoices: number; products: number; photos?: number }
+}
+
+export interface SyncStatus {
+  on: boolean
+  state: 'off' | 'connecting' | 'online' | 'offline' | 'problem'
+  /** What is wrong (state "problem"), or why sync is off. */
+  reason: string | null
+  last: string | null
+  /** Changes not sent yet. */
+  waiting: number
+  letter: string
+  name: string | null
+  url: string | null
+  laptops: number
+  missingPhotos: number
+  hostname: string
+}
+
+export interface SyncDevice {
+  id: string
+  letter: string
+  name: string
+  blocked: boolean
+  me: boolean
+  seen: string | null
+  /** Messages it has not received yet. */
+  behind: number
 }
 
 export interface BackupStatus {

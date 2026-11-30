@@ -1,0 +1,264 @@
+// Several laptops, for real: two (then three) copies of the built app and the real service code on Cloudflare's local
+// runtime. Run `npm run build` and `npm install` in relay/ first, then: node scripts/smoke-sync.mjs <empty-dir> [en|ar]
+import { _electron as electron } from 'playwright-core'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const APP = resolve(import.meta.dirname, '..')
+const T = resolve(process.argv[2] ?? join(APP, '.smoke-data', 'sync'))
+const lang = process.argv[3] ?? 'en'
+const PORT = 8801
+const URL_ = `http://127.0.0.1:${PORT}`
+rmSync(T, { recursive: true, force: true })
+mkdirSync(join(T, 'shots'), { recursive: true })
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const must = (c, m) => { if (!c) throw new Error(m) }
+const until = async (fn, what, ms = 15000) => {
+  const t = Date.now()
+  for (;;) {
+    const r = await fn()
+    if (r) return Date.now() - t
+    if (Date.now() - t > ms) throw new Error('timeout: ' + what)
+    await sleep(100)
+  }
+}
+
+let relay = null
+const startRelay = async () => {
+  const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }
+  delete env.ELECTRON_RUN_AS_NODE
+  relay = spawn(process.execPath, [join(APP, 'relay/node_modules/wrangler/bin/wrangler.js'), 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--var', 'SETUP_KEY:test-setup', '--persist-to', join(T, 'relay')], { cwd: join(APP, 'relay'), env, stdio: 'ignore' })
+  await until(() => fetch(URL_).then(() => true, () => false), 'service start', 60000)
+}
+const stopRelay = async () => {
+  if (relay) spawnSync('taskkill', ['/pid', String(relay.pid), '/T', '/F'])
+  relay = null
+  await sleep(800)
+}
+
+const exe = process.env.SMOKE_EXE ?? join(APP, 'node_modules/electron/dist/electron.exe')
+const apps = new Set()
+const start = async (name) => {
+  const env = { ...process.env, CLINIC_DATA_DIR: join(T, name), OneDrive: '', OneDriveConsumer: '' }
+  delete env.ELECTRON_RUN_AS_NODE
+  const app = await electron.launch({ executablePath: exe, args: process.env.SMOKE_EXE ? [] : [APP], env })
+  const page = await app.firstWindow()
+  page.on('pageerror', (e) => console.log('PAGE ERROR', name, e.message))
+  await app.evaluate(({ BrowserWindow }) => { const b = BrowserWindow.getAllWindows()[0]; b.webContents.setBackgroundThrottling(false); b.unmaximize(); b.setContentSize(1280, 760) })
+  await page.waitForTimeout(1200)
+  if (lang === 'en') await page.getByText('EN', { exact: true }).click().catch(() => {})
+  const raw = (c, p) => page.evaluate(([c, p]) => window.api.invoke(c, p), [c, p])
+  const call = async (c, p) => { const r = await raw(c, p); if (!r.ok) throw new Error(`${name} ${c}: ${r.error} ${JSON.stringify(r.params ?? r.message ?? '')}`); return r.data }
+  const shot = async (n) => { await page.waitForTimeout(600); const b = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64')); writeFileSync(join(T, 'shots', `${n}.png`), Buffer.from(b, 'base64')) }
+  const o = { name, app, page, raw, call, shot, end: async () => { apps.delete(o); await app.evaluate(({ app }) => app.exit(0)).catch(() => {}); await sleep(800) }, kill: async () => { apps.delete(o); spawnSync('taskkill', ['/pid', String(app.process().pid), '/T', '/F']); await sleep(1500) } }
+  apps.add(o)
+  return o
+}
+const login = async (a, u = 'doctor', p = 'secret123') => { await a.call('auth:login', { username: u, password: p }); await a.page.reload(); await a.page.waitForTimeout(800) }
+const names = async (a) => (await a.call('patients:search', { q: '', limit: 500 })).rows.map((r) => r.full_name).sort().join()
+const state = async (a) => (await a.call('sync:status')).state
+const online = (a) => until(async () => { const s = await a.call('sync:status'); return s.state === 'online' && s.waiting === 0 }, a.name + ' online', 30000)
+const patient = (a, n) => a.call('patients:create', { full_name: n, phone: '01011112222' })
+const facts = async (a) => {
+  const pr = await a.call('products:list', { includeInactive: true })
+  const pts = (await a.call('patients:search', { q: '', limit: 500 })).rows.sort((x, y) => x.id - y.id)
+  const inv = (await a.call('invoices:list', { limit: 500 })).rows.sort((x, y) => x.id - y.id)
+  return JSON.stringify([pr, pts, inv, await Promise.all(pr.map((p) => a.call('products:batches', p.id)))], (k, v) => (k === 'file_path' ? undefined : v))
+}
+const joinIt = async (a, name, laptop) => {
+  const b = await start(name)
+  const o = await a.call('sync:offer')
+  const j = b.call('sync:join', { url: URL_, code: o.code, name: laptop })
+  await until(async () => (await a.call('sync:offerState')).done, 'join', 30000)
+  await j
+  await login(b)
+  return b
+}
+const step = (s) => console.log('▶', s)
+
+try {
+  await startRelay()
+  step('turn on, with the screen')
+  let a = await start('A')
+  await a.call('auth:setup', { clinicName: 'Dr Ashraf Clinics', clinicNameAr: '', language: lang, displayName: 'Dr Ashraf', username: 'doctor', password: 'secret123' })
+  await a.page.reload()
+  await a.page.waitForTimeout(800)
+  const pid = await patient(a, 'Mona')
+  const f = await a.call('products:create', { name: 'Filler', category: 'filler', unit: 'ml', units_per_box: 2, sell_price: 1000, cost_price: 900, min_stock_alert: 0 })
+  await a.call('products:receive', { productId: f, boxes: 2 })
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  writeFileSync(join(T, 'a.png'), png)
+  const picks = (x) => x.app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, join(T, 'a.png'))
+  await picks(a)
+  const [photo] = await a.call('photos:add', { patientId: pid, kind: 'before' })
+  must((await a.raw('sync:enable', { url: URL_, setupKey: 'wrong', name: 'x', password: 'secret123' })).error === 'sync_setup_key', 'a wrong setup key was accepted')
+  must((await a.raw('sync:enable', { url: URL_, setupKey: 'test-setup', name: 'x', password: 'nope' })).error === 'wrong_password', 'a wrong password was accepted')
+  must((await a.raw('sync:enable', { url: 'http://example.com', setupKey: 'x', name: 'x', password: 'secret123' })).error === 'sync_https_only', 'http was accepted')
+  await a.page.evaluate(() => (location.hash = '#/settings?tab=laptops'))
+  await a.page.waitForTimeout(900)
+  await a.shot('01-turn-on')
+  const inp = a.page.locator('.laptops-on input')
+  for (const [i, v] of [URL_, 'test-setup', 'Reception', 'secret123'].entries()) await inp.nth(i).fill(v)
+  await a.page.locator('.laptops-on button[type=submit]').click()
+  await online(a)
+  await a.page.waitForTimeout(800)
+  await a.shot('02-on')
+
+  step('join, with the screens')
+  let b = await start('B')
+  await b.shot('03-first-screen')
+  await a.page.locator('.mantine-Tabs-panel:visible button:has(svg)').first().click()
+  await until(async () => /[A-Z0-9]{5}-[A-Z0-9]{5}/.test(await a.page.locator('.join-code').last().innerText().catch(() => '')), 'code on screen')
+  const code = await a.page.locator('.join-code').last().innerText()
+  await a.shot('04-code')
+  await b.page.locator('.mantine-Card-root .mantine-Anchor-root').first().click()
+  await b.page.waitForTimeout(400)
+  const bi = b.page.locator('.mantine-Card-root input:visible')
+  for (const [i, v] of [URL_, code.toLowerCase(), 'Doctor home'].entries()) await bi.nth(i).fill(v)
+  await b.shot('05-join')
+  await b.page.locator('.mantine-Card-root button[type=submit]').click()
+  await until(async () => (await b.call('app:status')).isSetup, 'joined', 40000)
+  await b.page.waitForTimeout(1200)
+  await b.shot('06-joined-login')
+  await a.shot('07-added')
+  await a.page.keyboard.press('Escape')
+  await login(b)
+  await online(b)
+  must((await names(b)) === 'Mona', 'the data did not arrive')
+  await until(async () => (await b.raw('photos:get', photo)).data === 'data:image/png;base64,' + png.toString('base64'), 'photo on B', 40000)
+  must((await b.raw('sync:join', { url: URL_, code, name: 'x' })).error === 'already_setup', 'a set-up laptop can join')
+
+  step('live, both directions')
+  await patient(a, 'From A')
+  const t1 = await until(async () => (await names(b)).includes('From A'), 'A to B')
+  const inv = await b.call('invoices:create', { patientId: pid, items: [{ kind: 'product', productId: f, qty: 1, unitPrice: 1000 }], discount: 0, payment: { amount: 600, method: 'cash' }, receiptLang: 'en', emailDoctor: false })
+  must(inv.number === 'B-1', 'number ' + inv.number)
+  const t2 = await until(async () => (await a.call('invoices:list', {})).rows.some((r) => r.number === 'B-1'), 'B to A')
+  console.log('   A to B', t1 + ' ms, B to A', t2 + ' ms')
+  must(t1 < 3000 && t2 < 3000, 'too slow')
+  // The receipt made on B opens on A (its PDF is made there).
+  const rec = (await a.call('receipts:list', {})).rows[0]
+  must((await a.call('receipts:html', rec.id)).includes('B-0001'), 'receipt of B on A')
+  await a.app.evaluate(({ shell }) => { shell.openPath = async () => '' })
+  await a.call('receipts:open', rec.id)
+  const pdfs = (d) => existsSync(d) ? readdirSync(d, { recursive: true }).filter((x) => String(x).endsWith('.pdf')).map(String) : []
+  must(pdfs(join(T, 'A', 'documents')).some((x) => x.includes('receipt-B-0001')), 'PDF of B on A')
+
+  step('offline: both keep working; back online: everything merges, problems are shown')
+  await stopRelay()
+  for (const x of [a, b]) {
+    await x.call('sync:now')
+    await until(async () => (await state(x)) === 'offline', x.name + ' offline', 70000)
+    await x.page.evaluate(() => (location.hash = '#/'))
+  }
+  await b.shot('08-offline')
+  for (const x of [a, b]) {
+    await patient(x, 'Offline ' + x.name)
+    await x.call('invoices:create', { patientId: pid, items: [{ kind: 'product', productId: f, qty: 3, unitPrice: 1000 }], discount: 0, payment: { amount: 0, method: 'cash' }, receiptLang: 'en', emailDoctor: false })
+    await x.call('invoices:addPayment', { invoiceId: inv.invoiceId, amount: 400, method: 'cash', lang: 'en', emailDoctor: false })
+  }
+  must((await b.call('sync:status')).waiting > 0, 'nothing is waiting')
+  // A power cut while offline: nothing is lost.
+  await b.kill()
+  b = await start('B')
+  await login(b)
+  must((await names(b)).includes('Offline B'), 'lost after a power cut')
+  await startRelay()
+  for (const x of [a, b]) await x.call('sync:now')
+  await until(async () => (await names(a)).includes('Offline B') && (await names(b)).includes('Offline A'), 'merge', 60000)
+  for (const x of [a, b]) await online(x)
+  await sleep(1000)
+  must((await facts(a)) === (await facts(b)), 'A and B differ')
+  const at = (await a.call('reports:dashboard', {})).attention
+  must(at.minus.length === 1 && at.minus[0].qty === -3 && at.overpaid.length === 1 && at.overpaid[0].over === 400, 'attention ' + JSON.stringify(at))
+  await a.page.reload()
+  await a.page.waitForTimeout(1200)
+  await a.shot('09-attention')
+  await a.page.locator('.sync-badge').click()
+  await a.shot('10-badge-open')
+
+  step('a user changed on one laptop')
+  await a.call('users:create', { username: 'lina', displayName: 'Lina', role: 'staff', access: ['patients'], password: 'secret789' })
+  await until(async () => { const r = await b.raw('users:list'); return r.ok && r.data.some((u) => u.username === 'lina') }, 'user on B')
+  await sleep(1500)
+  await login(b, 'lina', 'secret789')
+  must((await b.raw('invoices:list', {})).error === 'forbidden', 'custom access is not enforced on B')
+  must((await b.raw('sync:offer')).error === 'forbidden' && (await b.raw('sync:block', {})).error === 'forbidden', 'staff can manage laptops')
+  await online(b)
+  const lina = (await a.call('users:list')).find((u) => u.username === 'lina')
+  await a.call('users:update', { id: lina.id, active: false })
+  await until(async () => (await b.call('app:status')).user === null, 'logged out on B')
+  must((await b.raw('auth:login', { username: 'lina', password: 'secret789' })).error === 'account_disabled', 'a disabled user can log in on B')
+  await login(b)
+  await online(b)
+
+  step('third laptop; block it')
+  const c = await joinIt(a, 'C', 'Lost laptop')
+  await online(c)
+  await patient(c, 'Made on C')
+  await until(async () => (await names(b)).includes('Made on C'), 'C to B', 20000)
+  await a.page.evaluate(() => (location.hash = '#/settings?tab=laptops'))
+  await a.page.waitForTimeout(1200)
+  await a.shot('11-laptops')
+  const list = await a.call('sync:devices')
+  must(list.rows.map((d) => d.letter).join('') === 'ABC', 'letters')
+  await a.call('sync:block', { id: list.rows[2].id, password: 'secret123' })
+  await until(async () => (await c.call('sync:status')).reason === 'blocked', 'C is blocked', 45000)
+  await c.page.evaluate(() => (location.hash = '#/'))
+  await c.shot('12-blocked')
+  await patient(a, 'After block')
+  await until(async () => (await names(b)).includes('After block'), 'A to B after the block', 20000)
+  await patient(c, 'From a thief')
+  await sleep(2500)
+  must(!(await names(c)).includes('After block') && !(await names(a)).includes('From a thief'), 'the blocked laptop still exchanges data')
+  await c.end()
+
+  step('restore a backup for everyone')
+  await a.call('backup:runNow')
+  const bk = (await a.call('backup:listAuto'))[0]
+  await patient(a, 'After the backup')
+  await until(async () => (await names(b)).includes('After the backup'), 'before restore', 20000)
+  await a.app.evaluate(({ app }) => { app.relaunch = () => {} })
+  await b.app.evaluate(({ app }) => { app.relaunch = () => {} })
+  await a.call('backup:restoreAuto', { path: bk.path, password: 'secret123' })
+  apps.delete(a)
+  await sleep(2500)
+  a = await start('A')
+  await login(a)
+  await sleep(6000) // B takes it and closes itself
+  apps.delete(b)
+  await b.app.evaluate(({ app }) => app.exit(0)).catch(() => {})
+  await sleep(1000)
+  b = await start('B')
+  await login(b)
+  await online(a)
+  await online(b)
+  must(!(await names(a)).includes('After the backup') && (await names(a)) === (await names(b)), 'restore: ' + (await names(a)) + ' | ' + (await names(b)))
+  await patient(b, 'After restore')
+  await until(async () => (await names(a)).includes('After restore'), 'sync after restore', 20000)
+  must((await facts(a)) === (await facts(b)), 'A and B differ after the restore')
+
+  step('a daily backup on a new PC is not a twin')
+  const d = await start('D')
+  const r = await d.call('backup:restoreDailyFresh', { file: (await b.call('backup:listAuto'))[0].path, username: 'doctor', password: 'secret123' })
+  must(!r.byCode, 'restore on D')
+  await login(d)
+  const ds = await d.call('sync:status')
+  must(!ds.on && ds.reason === 'detached', 'D ' + JSON.stringify(ds))
+  await d.end()
+
+  step('nothing readable on the service')
+  await stopRelay()
+  const blob = readdirSync(join(T, 'relay'), { recursive: true, withFileTypes: true }).filter((x) => x.isFile()).map((x) => readFileSync(join(x.parentPath, x.name)))
+  for (const t of ['Mona', 'Offline A', '01011112222', 'Reception', 'Doctor home', 'secret123', 'Filler']) must(!blob.some((x) => x.includes(Buffer.from(t))), 'readable on the service: ' + t)
+  must(blob.length > 0, 'no service files found')
+  console.log('SYNC SMOKE OK')
+} catch (e) {
+  console.log('SYNC SMOKE FAILED:', e.message)
+  for (const x of apps) await x.shot('zz-' + x.name).catch(() => {})
+  process.exitCode = 1
+} finally {
+  for (const x of [...apps]) await x.end()
+  await stopRelay()
+}

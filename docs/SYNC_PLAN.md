@@ -25,7 +25,7 @@ Decided by the owner:
 **Service: Cloudflare Worker + SQLite Durable Object**, in the owner's account (`relay/`). Free plan today: 100k requests
 and 100k row writes a day, 5 GB total, 1 GB per object. Chosen over Supabase, whose free projects pause after a week
 without use (a clinic holiday). **The service is a mailbox, not storage:** a change or a photo (full quality) is deleted from it once every
-laptop that is not blocked has it, so 5 GB only holds what is waiting. A new laptop gets a snapshot, and an existing laptop sends
+laptop that is not blocked has it, so the space (one object, about 900 MB) only holds what is waiting. A new laptop gets a snapshot, and an existing laptop sends
 it the photos in batches. A laptop that stays away for 60 days is shown to the admin, who can block it so that nothing piles up.
 Limits can change, so the app must keep working (offline mode) when the service refuses.
 
@@ -96,10 +96,10 @@ Dependencies: none in the app (Electron's WebSocket/fetch and Node crypto); `wra
 Each step is committed with all tests and smoke green; fixes on `main` are merged in as they happen.
 1. **DONE (2026-11-30).** IDs, numbers, old receipts, order by time, calculated stock (single PC, no sync). Checked with data made by
    the released 0.5.0: every field equal, only the numbers changed.
-2. Change log + merge engine, tested between in-memory laptops
-3. Worker + encrypted client + photos
-4. Join, block, key change, restore for all
-5. Header badge, Settings > Laptops, Needs attention
+2. **DONE.** Change log + merge engine (120 random runs of 3 laptops, all identical)
+3. **DONE.** Worker + encrypted client + photos (`relay/`, guide in `relay/README.md`)
+4. **DONE.** Join, block, key change, restore for all
+5. **DONE.** Header badge, Settings > Laptops, Needs attention. `scripts/smoke-sync.mjs` runs it with real apps on Cloudflare's local runtime.
 6. Real test on two laptops, then merge to `main` and release **v0.6.0** (dist + GitHub together), only on the owner's yes
 
 Pushing the branch does not release anything (only `v*` tags do). Test builds go outside `dist/`, without a tag, and use a copy

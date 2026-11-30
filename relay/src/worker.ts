@@ -37,7 +37,8 @@ export class Clinic extends DurableObject<Env> {
       body: new Uint8Array(await request.arrayBuffer())
     }
     if (path === '/live' && request.headers.get('upgrade') === 'websocket') {
-      const me = await this.relay.who(req)
+      const h: Record<string, string | null> = { 'x-device': url.searchParams.get('d'), 'x-time': url.searchParams.get('t'), 'x-sig': url.searchParams.get('s') }
+      const me = await this.relay.who({ ...req, query: new URLSearchParams(), headers: (n) => h[n] ?? null })
       if (!me || me.blocked) return new Response('no', { status: 401 })
       const [client, server] = Object.values(new WebSocketPair())
       this.ctx.acceptWebSocket(server, [me.id])

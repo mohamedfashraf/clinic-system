@@ -362,6 +362,7 @@ describe('the service', () => {
     applyKeep(db, a.me, keep)
     attachSync(db)
     const a2 = laptop(s.http, db, a.mk, a.me, a.ks.v, old)
+    setState(db, 'publish', '1') // as after a real restore: the copy must not make the others publish it back
     await a2.client.publishRestore()
     add1(b, 'Made on B, not sent')
     await expect(b.client.run()).rejects.toThrow('restarting')
@@ -371,6 +372,7 @@ describe('the service', () => {
     writeFileSync(f, b.replaced[0])
     const db2 = openEncrypted(f, b.mk)
     applyKeep(db2, b.me, keepB)
+    expect(getState(db2, 'publish')).toBe(null)
     attachSync(db2)
     const b2 = laptop(s.http, db2, b.mk, b.me, b.ks.v, f)
     await sync(b2, a2)

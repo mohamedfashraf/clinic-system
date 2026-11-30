@@ -1,5 +1,5 @@
 import { parseNo } from '@shared/numbers'
-import { ID } from './ids'
+import { BLOCK, ID } from './ids'
 import type { DB } from './db'
 import type { AuditEntry, AuditFilter, AuditPage, SessionUser } from '@shared/types'
 import { nowLocal } from './util'
@@ -75,10 +75,14 @@ export function listAudit(db: DB, f: AuditFilter): AuditPage {
     where.push(`(${any.join(' OR ')})`)
   }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : ''
+  // The id of an entry says which laptop made it.
+  const state = db.prepare("SELECT v FROM sync_state WHERE k = 'roster'").get() as { v: string } | undefined
+  const known = state ? (JSON.parse(state.v) as { no: number; letter: string }[]) : []
+  const laptops: Record<number, string> = known.length > 1 ? Object.fromEntries(known.map((d) => [d.no, d.letter])) : {}
   return {
     rows: db
       .prepare(`SELECT a.*, ${SUBJECT} AS subject FROM audit_log a ${w} ORDER BY a.at DESC, a.id DESC LIMIT @limit OFFSET @offset`)
-      .all({ ...p, limit: f.limit ?? 50, offset: f.offset ?? 0 }) as AuditEntry[],
+      .all({ ...p, limit: f.limit ?? 50, offset: f.offset ?? 0 }).map((r) => ({ ...(r as AuditEntry), laptop: laptops[Math.floor((r as AuditEntry).id / BLOCK)] ?? null })),
     total: (db.prepare(`SELECT count(*) AS c FROM audit_log a ${w}`).get(p) as { c: number }).c,
     users: (db.prepare('SELECT DISTINCT username AS u FROM audit_log WHERE username IS NOT NULL ORDER BY u').all() as { u: string }[]).map((r) => r.u),
     actions: (db.prepare('SELECT DISTINCT action AS a FROM audit_log').all() as { a: string }[]).map((r) => r.a)

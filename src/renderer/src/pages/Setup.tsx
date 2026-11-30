@@ -18,7 +18,7 @@ export default function Setup(): JSX.Element {
   const { t, i18n } = useTranslation()
   const { refresh } = useSession()
   const [step, setStep] = useState(0)
-  const [mode, setMode] = useState<'new' | 'restore'>('new')
+  const [mode, setMode] = useState<'new' | 'restore' | 'join'>('new')
   const [clinicName, setClinicName] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [username, setUsername] = useState('')
@@ -29,6 +29,22 @@ export default function Setup(): JSX.Element {
   const [saved, setSaved] = useState(false)
   const [backup, setBackup] = useState<Picked | null>(null)
   const [exportPw, setExportPw] = useState('')
+
+  const [url, setUrl] = useState('')
+  const [joinCode, setJoinCode] = useState('')
+  const [laptop, setLaptop] = useState('')
+  const join = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      const r = await call<{ clinicName: string }>('sync:join', { url, code: joinCode, name: laptop })
+      showOk(t('sync.joined', { name: r.clinicName }))
+      await refresh()
+    } catch (e) {
+      showError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const pwOk = pw.length >= 8 && pw === pw2
 
@@ -121,16 +137,31 @@ export default function Setup(): JSX.Element {
                 </Button>
               </Group>
               <Group justify="space-between">
-                <Anchor size="sm" onClick={() => { setMode('restore'); setStep(1) }}>
-                  {t('setup.restoreInstead')}
-                </Anchor>
+                <Stack gap={6}>
+                  <Anchor size="sm" component="button" type="button" ta="start" onClick={() => { setMode('join'); setStep(1) }}>{t('sync.joinInstead')}</Anchor>
+                  <Anchor size="sm" component="button" type="button" ta="start" onClick={() => { setMode('restore'); setStep(1) }}>{t('setup.restoreInstead')}</Anchor>
+                </Stack>
                 <Button onClick={() => { setMode('new'); setStep(1) }}>{t('common.next')}</Button>
               </Group>
             </Stack>
           </Stepper.Step>
 
-          <Stepper.Step label={mode === 'new' ? t('setup.stepAdmin') : t('setup.restoreTitle')}>
-            {mode === 'new' ? (
+          <Stepper.Step label={mode === 'new' ? t('setup.stepAdmin') : mode === 'join' ? t('sync.joinTitle') : t('setup.restoreTitle')}>
+            {mode === 'join' ? (
+              <form onSubmit={(e) => { e.preventDefault(); void join() }}>
+                <Stack mt="sm" gap="sm">
+                  <Text size="sm">{t('sync.joinHint')}</Text>
+                  <TextInput label={<L k="sync.url" />} value={url} onChange={(e) => setUrl(e.currentTarget.value)} classNames={{ input: 'ltr' }} required disabled={busy} />
+                  <TextInput label={<L k="sync.code" />} placeholder="XXXXX-XXXXX-XXXXX-XXXXX" value={joinCode} onChange={(e) => setJoinCode(e.currentTarget.value)} classNames={{ input: 'ltr' }} required disabled={busy} />
+                  <TextInput label={<L k="sync.laptopName" />} value={laptop} onChange={(e) => setLaptop(e.currentTarget.value)} maxLength={40} required disabled={busy} />
+                  {busy && <Text size="sm" c="dimmed">{t('sync.joining')}</Text>}
+                  <Group justify="space-between" mt={4}>
+                    <Button variant="default" onClick={() => setStep(0)} disabled={busy}>{t('common.back')}</Button>
+                    <Button type="submit" loading={busy} disabled={!url || joinCode.replace(/[^A-Za-z0-9]/g, '').length !== 20 || !laptop.trim()}>{t('sync.join')}</Button>
+                  </Group>
+                </Stack>
+              </form>
+            ) : mode === 'new' ? (
               <form onSubmit={(e) => { e.preventDefault(); void create() }}>
                 <Stack mt="sm" gap="sm">
                   <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">

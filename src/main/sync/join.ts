@@ -135,7 +135,7 @@ export function becomeDevice(db: DB, me: Pick<Identity, 'no' | 'letter'>): void 
       db.prepare('UPDATE id_seq SET next = ? WHERE tbl = ?').run(Math.max((top ?? 0) + 1, me.no * BLOCK + 1), r.tbl)
     }
     db.prepare('DELETE FROM sync_out').run()
-    db.prepare("DELETE FROM sync_state WHERE k LIKE 'up:%'").run()
+    db.prepare("DELETE FROM sync_state WHERE k LIKE 'up:%' OR k = 'publish'").run()
     db.prepare("DELETE FROM email_queue").run()
     db.prepare("UPDATE receipts SET file_path = ''").run()
   })()

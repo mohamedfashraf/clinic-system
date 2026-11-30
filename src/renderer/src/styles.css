@@ -618,3 +618,29 @@ form.fill,
   margin-inline-end: 6px;
   line-height: 1;
 }
+
+/* Online / Offline in the header, and Settings > Laptops. */
+.sync-badge {
+  display: flex;
+}
+.sync-badge .mantine-Badge-root {
+  cursor: pointer;
+  text-transform: none;
+}
+.laptops-on {
+  display: grid;
+  gap: var(--mantine-spacing-xl);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.join-code {
+  flex: 1;
+  padding: 7px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--row-head);
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 16px;
+  direction: ltr;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

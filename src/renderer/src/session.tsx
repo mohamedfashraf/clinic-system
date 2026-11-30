@@ -54,7 +54,12 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
     void refresh()
     const onExpired = (): void => void refresh()
     window.addEventListener('cm:session-expired', onExpired)
-    return () => window.removeEventListener('cm:session-expired', onExpired)
+    // This user was changed or disabled on another laptop, or a backup was restored for everyone.
+    const off = window.api.on('data:changed', (d) => (d as { channel?: string })?.channel === 'session:changed' && onExpired())
+    return () => {
+      off()
+      window.removeEventListener('cm:session-expired', onExpired)
+    }
   }, [refresh])
 
   const user = status?.user ?? null

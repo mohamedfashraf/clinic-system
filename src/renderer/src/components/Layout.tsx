@@ -27,6 +27,7 @@ import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
 import { NoticeBell } from './NoticeBell'
+import { SyncBadge } from './SyncBadge'
 
 function useAutoLock(minutes: number, onLock: () => void): void {
   const last = useRef(Date.now())
@@ -160,6 +161,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             styles={{ input: { cursor: 'pointer' } }}
           />}
           <Group gap="xs" wrap="nowrap">
+            <SyncBadge tiny={tiny} />
             {(can('inventory') || can('sale')) && <NoticeBell />}
             <LangSwitch />
             <Tooltip label={t('common.darkMode')}>

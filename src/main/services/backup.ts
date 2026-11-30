@@ -361,7 +361,7 @@ export function clearSidecars(dbFile: string): void {
 }
 
 /** On a new PC the old folders may not exist (another Windows user, no drive D:): use the defaults. */
-export function fixFolders(db: DB): void {
+export function fixFolders(db: DB, defaults = false): void {
   // What another PC recorded says nothing about this one: the next login makes a fresh backup.
   saveSettings(db, { lastAutoBackup: null, backupError: null, backupMissingPhotos: 0, lastBackupCopy: null, backupCopyError: null })
   const s = getSettings(db)
@@ -373,8 +373,8 @@ export function fixFolders(db: DB): void {
       return false
     }
   }
-  if (!usable(s.receiptsDir)) saveSettings(db, { receiptsDir: defaultReceiptsDir() })
-  if (!usable(s.backupDir)) saveSettings(db, { backupDir: defaultBackupDir() })
+  if (defaults || !usable(s.receiptsDir)) saveSettings(db, { receiptsDir: defaultReceiptsDir() })
+  if (defaults || !usable(s.backupDir)) saveSettings(db, { backupDir: defaultBackupDir() })
 }
 
 /**

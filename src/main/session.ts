@@ -39,8 +39,15 @@ export function hasOpenDb(): boolean {
   return state.db !== null
 }
 
+let closing: () => void = () => {}
+/** Runs before the database is closed (stops the sync). */
+export function onSessionClosing(fn: () => void): void {
+  closing = fn
+}
+
 /** Close the database and wipe the key from memory. */
 export function clearSession(): void {
+  closing()
   try {
     state.db?.close()
   } catch {
