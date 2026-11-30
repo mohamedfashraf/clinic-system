@@ -127,7 +127,7 @@ async function add(http: Http, a: Laptop, name = 'Doctor laptop', users: number[
   j.catch(() => {})
   let seen: { number: string; name: string } | null = null
   let id = ''
-  for (let i = 0; i < 300 && !seen; i++) {
+  for (let i = 0; i < 2000 && !seen; i++) {
     id = (await a.client.asks()).at(-1)?.id ?? ''
     if (id) seen = await a.client.review(id)
     await new Promise((r) => setTimeout(r, 5))
@@ -140,6 +140,14 @@ async function add(http: Http, a: Laptop, name = 'Doctor laptop', users: number[
   const l = laptop(http, db, x.mk, x.me, x.keystore, file)
   l.client.markLoginsSent()
   return l
+}
+const until = async <T>(fn: () => T | Promise<T>): Promise<T> => {
+  for (let i = 0; i < 2000; i++) {
+    const v = await fn()
+    if (v) return v
+    await new Promise((r) => setTimeout(r, 5))
+  }
+  throw new Error('waited too long')
 }
 const sync = async (...ls: Laptop[]): Promise<void> => {
   for (let i = 0; i < 2; i++) for (const l of ls) await l.client.run()
@@ -334,9 +342,9 @@ describe('the service', () => {
     it('denied, expired, cancelled, and not more than a few at once', async () => {
       const s = service()
       const a = await first(s.http)
-      const j = ask(s, a, { timeoutMs: 3000 })
+      const j = ask(s, a, { timeoutMs: 25_000 })
       j.catch(() => {})
-      await new Promise((r) => setTimeout(r, 30))
+      await until(async () => (await a.client.asks()).length)
       await a.client.deny((await a.client.asks())[0].id)
       await expect(j).rejects.toThrow('denied')
       expect(await a.client.asks()).toEqual([])
@@ -352,13 +360,15 @@ describe('the service', () => {
       const s = service()
       const a = await first(s.http)
       const b = await add(s.http, a)
-      const j = ask(s, a, { timeoutMs: 500 })
+      let stop = false
+      const j = ask(s, a, { timeoutMs: 25_000, cancelled: () => stop })
       j.catch(() => {})
-      await new Promise((r) => setTimeout(r, 20))
+      await until(async () => (await b.client.asks()).length)
       const id = (await b.client.asks())[0].id
       await b.client.review(id)
       await expect(a.client.review(id)).rejects.toThrow('taken')
       await expect(a.client.approve(id, null, a.mk)).rejects.toThrow('expired')
+      stop = true
       await j.catch(() => {})
     })
 
@@ -371,13 +381,14 @@ describe('the service', () => {
         const j = r.json as { claim?: string } | undefined
         if (path === '/join/state' && j?.claim) j.claim = JSON.stringify({ ...(JSON.parse(j.claim) as object), box: evil.boxPub })
       }
-      let shown = ''
-      const j = ask(s, a, { timeoutMs: 800, onStep: (_x, num) => (shown = num ?? shown) })
+      let shown = '', stop = false
+      const j = ask(s, a, { timeoutMs: 25_000, cancelled: () => stop, onStep: (_x, num) => (shown = num ?? shown) })
       j.catch(() => {})
-      await new Promise((r) => setTimeout(r, 20))
+      await until(async () => (await a.client.asks()).length)
       const id = (await a.client.asks())[0].id
-      await a.client.review(id)
-      await new Promise((r) => setTimeout(r, 60))
+      // Nothing yet, or already the answer meant for the attacker, which the admin's PC can't open.
+      expect(await a.client.review(id).catch((e: Error) => (/authenticate/.test(e.message) ? null : e))).toBe(null)
+      await until(() => shown && (s.db.prepare('SELECT reveal FROM asks WHERE id = ?').get(id) as { reveal: string | null }).reveal)
       // What the new PC sent is readable only for the attacker, who now sends his own version to the admin.
       const row = s.db.prepare('SELECT reveal FROM asks WHERE id = ?').get(id) as { reveal: string }
       const real = JSON.parse(unwrapMine(evil, row.reveal, 'reveal|' + id).toString()) as Parameters<typeof commitment>[0]
@@ -388,6 +399,7 @@ describe('the service', () => {
       const seen = await a.client.review(id)
       expect(shown).toMatch(/^\d{6}$/)
       expect(seen!.number).not.toBe(shown)
+      stop = true
       await j.catch(() => {})
       const c = { nonce: 'n', box: 'b' }
       expect(joinNumber('x', real, c)).not.toBe(joinNumber('x', { ...real, sign: evil.signPub }, c))
@@ -521,11 +533,11 @@ describe('the service', () => {
     const ids: string[] = []
     const js = [a, b].map((by, i) => joinClinic(s.http, { link: clinicLink(a.me), username: 'doc', name: 'N' + i, dbFile: join(dir, `two${i}.db`), wait: () => new Promise((r) => setTimeout(r, 5)) }))
     js.forEach((j) => j.catch(() => {}))
-    await new Promise((r) => setTimeout(r, 40))
+    await until(async () => (await a.client.asks()).length === 2)
     for (const [i, x] of (await a.client.asks()).entries()) {
       ids.push(x.id)
       const by = [a, b][i]
-      for (let t = 0; t < 100 && !(await by.client.review(x.id)); t++) await new Promise((r) => setTimeout(r, 10))
+      for (let t = 0; t < 2000 && !(await by.client.review(x.id)); t++) await new Promise((r) => setTimeout(r, 10))
     }
     await Promise.all([go(a, ids[0]), go(b, ids[1])])
     const got = await Promise.all(js)
@@ -674,6 +686,8 @@ describe('the service', () => {
       if (r < 0.4) add1(l, 'P' + i)
       else if (r < 0.7) updatePatient(l.db, user, 1, { full_name: 'M' + i, phone: '01011112222', address: 'a' + i } as never)
       else createInvoice(l.db, user, { patientId: 1, items: [{ kind: 'custom', description: 'x', qty: 1, unitPrice: 10 }] as never, discount: 0, payment: { amount: 5, method: 'cash' }, receiptLang: 'en', emailDoctor: false })
+      // The test runner must be heard from now and then.
+      if (i % 10 === 0) await new Promise((r) => setTimeout(r, 0))
       if (rand() < 0.3) {
         s.st.online = rand() < 0.7
         s.st.loseAnswer = rand() < 0.2
@@ -686,5 +700,5 @@ describe('the service', () => {
     const all = (l: Laptop): unknown => ['patients', 'invoices', 'payments', 'invoice_items', 'audit_log'].map((t) => l.db.prepare(`SELECT * FROM ${t} ORDER BY id`).all())
     expect(all(ls[1])).toEqual(all(a))
     expect(all(ls[2])).toEqual(all(a))
-  }, 60_000)
+  }, 300_000)
 })

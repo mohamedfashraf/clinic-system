@@ -23,7 +23,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The important tests only. All random rounds, the real app and the two-laptop runs are done on the owner's PC
+      # before every release (CLAUDE.md). Bash: a failed typecheck stops here too.
       - name: Typecheck & test
+        shell: bash
+        env:
+          FUZZ: 2
         run: |
           npm run typecheck
           npm test

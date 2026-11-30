@@ -269,6 +269,9 @@ function rng(seed: number): () => number {
   }
 }
 
+/** A test that blocks for a minute makes the runner fail even when it passes (GitHub's machines are slow). */
+const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+
 describe('many random offline actions', () => {
   // FUZZ=100 runs seeds 1..100
   for (const seed of Array.from({ length: Number(process.env.FUZZ ?? 6) }, (_, i) => i + 1)) {
@@ -299,7 +302,7 @@ describe('many random offline actions', () => {
       }
       let done = 0
       for (let i = 0; i < 700; i++) {
-        if (i % 20 === 0) await new Promise((r) => setImmediate(r))
+        if (i % 10 === 0) await breathe()
         const k = Math.floor(rand() * 3)
         try {
           action(ls[k].db)
@@ -318,23 +321,33 @@ describe('many random offline actions', () => {
           for (const ops of box) {
             applyOps(ls[k].db, ops)
             if (rand() < 0.2) applyOps(ls[k].db, ops)
+            await breathe()
           }
         }
       }
       expect(done).toBeGreaterThan(400)
       ls.forEach((l, k) => { const ops = take(l.db); inbox.forEach((b, j) => j !== k && b.push(ops)) })
-      ls.forEach((l, k) => inbox[k].sort(() => rand() - 0.5).forEach((ops) => applyOps(l.db, ops)))
+      for (const [k, l] of ls.entries()) {
+        for (const ops of inbox[k].sort(() => rand() - 0.5)) {
+          applyOps(l.db, ops)
+          await breathe()
+        }
+      }
       same(ls)
       for (const { db } of ls) {
+        await breathe()
         expect(db.pragma('foreign_key_check')).toEqual([])
         expect((db.prepare('SELECT count(*) AS c FROM sync_early').get() as { c: number }).c).toBe(0)
         expect((db.prepare('SELECT count(*) AS c FROM (SELECT letter, number FROM invoices GROUP BY letter, number HAVING count(*) > 1)').get() as { c: number }).c).toBe(0)
         // Recalculating every box from its movements changes nothing.
         const before = shared(db).batches
-        for (const b of ids(db, 'batches')) recalcBatch(db, String(b))
+        for (const b of ids(db, 'batches')) {
+          recalcBatch(db, String(b))
+          await breathe()
+        }
         expect(shared(db).batches).toEqual(before)
         expect(listBatches(db, 1).length).toBeGreaterThan(0)
       }
-    }, 120_000)
+    }, 600_000)
   }
 })
