@@ -12,6 +12,8 @@ export interface Keys {
   signPriv: string
   boxPub: string
   boxPriv: string
+  /** The key of the invitation this laptop came with: what was sent to it before everyone knew its own key. */
+  old?: { boxPub: string; boxPriv: string }
 }
 
 const rawPub = (k: crypto.KeyObject): string => k.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex')
@@ -90,35 +92,31 @@ export function wrapFor(boxPub: string, secret: Buffer, label: string): string {
 }
 
 export function unwrapMine(keys: Keys, wrapped: string, label: string): Buffer {
-  const shared = crypto.diffieHellman({ privateKey: privKey('x', keys.boxPriv), publicKey: pubKey('x', wrapped.slice(0, 64)) })
-  const k = Buffer.from(crypto.hkdfSync('sha256', shared, Buffer.from(keys.boxPub, 'hex'), 'wrap|' + label, 32))
-  return unseal(k, Buffer.from(wrapped.slice(64), 'hex'), label)
+  const open = (k: { boxPub: string; boxPriv: string }): Buffer => {
+    const shared = crypto.diffieHellman({ privateKey: privKey('x', k.boxPriv), publicKey: pubKey('x', wrapped.slice(0, 64)) })
+    const key = Buffer.from(crypto.hkdfSync('sha256', shared, Buffer.from(k.boxPub, 'hex'), 'wrap|' + label, 32))
+    return unseal(key, Buffer.from(wrapped.slice(64), 'hex'), label)
+  }
+  try {
+    return open(keys)
+  } catch (e) {
+    if (!keys.old) throw e
+    return open(keys.old)
+  }
 }
-
-// ---------- joining: both screens show the same number ----------
 
 export const sha = (b: Buffer): string => crypto.createHash('sha256').update(b).digest('hex')
 
-export interface Reveal {
-  id: string
-  sign: string
-  box: string
-  nonce: string
-  name: string
-  username: string
-}
-/** What the new PC promises before it knows anything about the other side. */
-export const commitment = (r: Reveal): string => sha(Buffer.from(JSON.stringify(['join', r.id, r.sign, r.box, r.nonce, r.name, r.username])))
+// ---------- invitations ----------
 
-export interface Claim {
-  nonce: string
-  box: string
-}
 /**
- * Six digits from everything both sides sent. It includes the new PC's own random part, which nobody else knows until the
- * other side's answer is fixed: with the promise alone, someone in between could try answers until the numbers are equal.
+ * Everything an invitation needs, from its 128 random bits. The service only ever gets the id and the public key, so it
+ * can't open the package or use the invitation.
  */
-export function joinNumber(clinic: string, r: Reveal, c: Claim): string {
-  const h = crypto.createHash('sha256').update(JSON.stringify(['number', clinic, r.id, r.sign, r.box, r.nonce, r.name, r.username, c.nonce, c.box])).digest()
-  return String(Number(h.readBigUInt64BE(0) % 1_000_000n)).padStart(6, '0')
+export function inviteKeys(secret: string, clinic: string): { id: string; keys: Keys; pack: Buffer } {
+  if (!/^[0-9a-f]{32}$/.test(secret)) throw new Error('bad_invite')
+  const part = (what: string, n: number): Buffer => Buffer.from(crypto.hkdfSync('sha256', Buffer.from(secret, 'hex'), Buffer.from(clinic, 'hex'), 'invite|' + what, n))
+  const signPriv = part('sign', 32).toString('hex'), boxPriv = part('box', 32).toString('hex')
+  const pub = (kind: 'ed' | 'x', priv: string): string => rawPub(crypto.createPublicKey(privKey(kind, priv)))
+  return { id: part('id', 16).toString('hex'), keys: { signPriv, boxPriv, signPub: pub('ed', signPriv), boxPub: pub('x', boxPriv) }, pack: part('pack', 32) }
 }

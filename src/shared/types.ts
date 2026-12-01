@@ -501,9 +501,13 @@ export interface SyncStatus {
   laptops: number
   missingPhotos: number
   hostname: string
+  /** The setup code is on this PC: sync can be turned on with the password alone. */
+  ready: boolean
 }
 
 export interface SyncDevice {
+  /** An invitation nobody used yet: until when it works. */
+  pending: string | null
   id: string
   letter: string
   name: string
@@ -519,17 +523,6 @@ export interface SyncDevice {
   version: string | null
   /** Messages it has not received yet. */
   behind: number
-}
-
-/** A PC that asks to join. */
-export interface SyncAsk {
-  id: string
-  at: string
-}
-
-export interface SyncJoining {
-  step: 'asked' | 'number' | 'downloading'
-  number: string | null
 }
 
 export interface SyncOverview {

@@ -19,8 +19,8 @@ import { randomKey, unwrapKey, wrapKey } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import type { Keystore } from '../src/main/keystore'
 import { getState, letterOf, roster, setState, SyncClient, type Http, type Identity } from '../src/main/sync/client'
-import { commitment, joinNumber, packMessage, randomId, unwrapMine, wrapFor, makeKeys, openMessage } from '../src/main/sync/crypto'
-import { applyKeep, becomeDevice, clinicLink, createClinic, joinClinic, keepOf, loadIdentity, readLink, saveIdentity } from '../src/main/sync/join'
+import { inviteKeys, packMessage, randomId, unwrapMine, wrapFor, makeKeys, openMessage } from '../src/main/sync/crypto'
+import { applyKeep, becomeDevice, createClinic, inviteLink, joinClinic, keepOf, loadIdentity, readInvite, readSetup, saveIdentity } from '../src/main/sync/join'
 import { attachSync, waiting } from '../src/main/sync/log'
 import { createPatient, searchPatients, updatePatient } from '../src/main/services/patients'
 import { createInvoice, getInvoice } from '../src/main/services/invoices'
@@ -119,36 +119,19 @@ async function first(http: Http): Promise<Laptop> {
   return l
 }
 
-/** A new PC asks, the admin on `a` compares the numbers and approves. */
-async function add(http: Http, a: Laptop, name = 'Doctor laptop', users: number[] | null = null): Promise<Laptop> {
+/** The invitation of a person, and the PC that uses it. */
+const invite = async (a: Laptop, user = 1, shared = true): Promise<string> => inviteLink(a.me, (await a.client.invite(user, shared, 'Guest')).secret)
+async function use(http: Http, link: string, password: string, name: string): Promise<Laptop> {
   const file = join(dir, `r${n++}.db`)
-  let shown = ''
-  const j = joinClinic(http, { link: 'Join us: ' + clinicLink(a.me), username: 'doc', name, dbFile: file, wait: () => new Promise((r) => setTimeout(r, 5)), onStep: (_s, x) => (shown = x ?? shown) })
-  j.catch(() => {})
-  let seen: { number: string; name: string } | null = null
-  let id = ''
-  for (let i = 0; i < 20_000 && !seen; i++) {
-    id = (await a.client.asks()).at(-1)?.id ?? ''
-    if (id) seen = await a.client.review(id)
-    await new Promise((r) => setTimeout(r, 5))
-  }
-  expect([seen!.number, seen!.name]).toEqual([shown, name])
-  await a.client.approve(id, users, a.mk)
-  const x = await j
+  const x = await joinClinic(http, { invite: 'Join us: ' + link + ' bye', password, name, dbFile: file })
   const db = openEncrypted(file, x.mk)
   attachSync(db)
   const l = laptop(http, db, x.mk, x.me, x.keystore, file)
   l.client.markLoginsSent()
   return l
 }
-const until = async <T>(fn: () => T | Promise<T>): Promise<T> => {
-  for (let i = 0; i < 20_000; i++) {
-    const v = await fn()
-    if (v) return v
-    await new Promise((r) => setTimeout(r, 5))
-  }
-  throw new Error('waited too long')
-}
+const add = async (http: Http, a: Laptop, name = 'Doctor laptop', users: number[] | null = null): Promise<Laptop> =>
+  use(http, await invite(a, users?.[0] ?? 1, !users), users ? 'nourpass1' : 'secret123', name)
 const sync = async (...ls: Laptop[]): Promise<void> => {
   for (let i = 0; i < 2; i++) for (const l of ls) await l.client.run()
 }
@@ -325,84 +308,183 @@ describe('the service', () => {
   })
 
   describe('joining', () => {
-    const ask = (s: ReturnType<typeof service>, a: Laptop, o: Partial<Parameters<typeof joinClinic>[1]> = {}) =>
-      joinClinic(s.http, { link: clinicLink(a.me), username: 'nour', name: 'New PC', dbFile: join(dir, 'no.db'), wait: () => new Promise((r) => setTimeout(r, 5)), timeoutMs: 300, ...o })
+    const nour = async (a: Laptop): Promise<void> => {
+      a.ks.v.users.push({ id: 50, username: 'nour', wrapped: await wrapKey(a.mk, 'nourpass1') })
+      a.db.prepare("INSERT INTO users(id, username, display_name, role, created_at) VALUES (50,'nour','Nour','staff','now')").run()
+    }
+    const went = async (s: ReturnType<typeof service>, link: string, pw: string): Promise<string> => {
+      const f = join(dir, `no${n++}.db`)
+      const r = await joinClinic(s.http, { invite: link, password: pw, name: 'X', dbFile: f }).then(() => 'joined', (e: Error) => e.message)
+      if (r !== 'joined') expect(existsSync(f)).toBe(false)
+      return r
+    }
 
-    it('the link alone gives nothing: without an approval the new PC gets no data', async () => {
+    it('needs the password too; a wrong one uses nothing up; works once', async () => {
       const s = service()
       const a = await first(s.http)
-      await expect(ask(s, a)).rejects.toThrow('join_timeout')
-      expect(existsSync(join(dir, 'no.db'))).toBe(false)
-      await expect(ask(s, a, { link: 'http://localhost/j/' + randomId() })).rejects.toThrow('no_clinic')
-      await expect(ask(s, a, { link: 'hello' })).rejects.toThrow('bad_link')
-      expect(readLink(' Please join: localhost/j/' + a.me.clinic + ' thanks').clinic).toBe(a.me.clinic)
-      expect(() => readLink('http://evil.example/j/' + a.me.clinic)).toThrow('https_only')
+      await nour(a)
+      const link = await invite(a, 50, false)
+      expect(s.db.prepare('SELECT limited, pending FROM devices WHERE pending = 1').get()).toEqual({ limited: 1, pending: 1 })
+      expect(await went(s, link, 'wrong')).toBe('wrong_password')
+      expect(await went(s, link, 'secret123')).toBe('wrong_password') // somebody else's password
+      const b = await use(s.http, link, 'nourpass1', 'Nour laptop')
+      expect([b.me.letter, names(b), b.ks.v.users.map((u) => u.id)]).toEqual(['B', ['Mona Secretname'], [50]])
+      expect(await went(s, link, 'nourpass1')).toBe('invite_over')
+      await sync(a, b, a)
+      const d = roster(a.db).find((x) => x.id === b.me.id)!
+      expect([d.name, d.pending, d.sign, d.box]).toEqual(['Nour laptop', false, b.me.keys.signPub, b.me.keys.boxPub])
+      expect(s.files.reduce((t, f) => t + f.size, 0)).toBe(0) // the package is gone
+      add1(b, 'From Nour')
+      await sync(b, a)
+      expect(names(a)).toContain('From Nour')
     })
 
-    it('denied, expired, cancelled, and not more than a few at once', async () => {
+    it('what is not an invitation, a changed one, another clinic', async () => {
       const s = service()
       const a = await first(s.http)
-      const j = ask(s, a, { timeoutMs: 200_000 })
-      j.catch(() => {})
-      await until(async () => (await a.client.asks()).length)
-      await a.client.deny((await a.client.asks())[0].id)
-      await expect(j).rejects.toThrow('denied')
-      expect(await a.client.asks()).toEqual([])
-      await expect(ask(s, a, { cancelled: () => true })).rejects.toThrow('cancelled')
-      const many = await Promise.allSettled(Array.from({ length: 8 }, () => ask(s, a, { timeoutMs: 60 })))
-      expect(many.filter((x) => x.status === 'rejected' && (x.reason as Error).message === 'too_many_asks').length).toBeGreaterThan(2)
-      s.st.now = 11 * 60_000
-      await a.client.checkTime()
-      expect(await a.client.asks()).toEqual([])
+      const link = await invite(a)
+      for (const x of ['', 'hello', 'http://localhost/j/' + a.me.clinic, link + 'ab']) expect(await went(s, x, 'secret123')).toBe('bad_invite')
+      expect(await went(s, inviteLink(a.me, randomId()), 'secret123')).toBe('invite_over')
+      expect(await went(s, link.replace(a.me.clinic, randomId()), 'secret123')).toBe('invite_over')
+      // The whole message pasted into one line, as WhatsApp gives it.
+      const msg = 'You are invited to X.1. Install: https://github.com/a/b/releases/latest2. Choose "Join"3. Paste (username: doc):' + link + 'It works once, until 2026.'
+      expect(readInvite(msg)).toEqual(readInvite(link))
+      expect(readInvite('(اسم المستخدم: doc):' + link + 'تعمل مرة واحدة')).toEqual(readInvite(link))
+      expect(() => readInvite(link.replace('http://localhost', 'http://evil.example'))).toThrow('https_only')
+      expect(await went(s, link, 'secret123')).toBe('joined')
     })
 
-    it('two admin PCs: one answers, the other cannot take it over', async () => {
+    it('expired, cancelled, the person disabled, or too many: refused, and nothing is kept', async () => {
+      const s = service()
+      const a = await first(s.http)
+      await nour(a)
+      const b = await add(s.http, a)
+      const kept = (): number => s.files.reduce((t, f) => t + f.size, 0)
+      const cancelled = await invite(a)
+      await a.client.block(roster(a.db).find((d) => d.pending)!.id)
+      expect([await went(s, cancelled, 'secret123'), kept()]).toEqual(['invite_over', 0])
+      const disabled = await invite(a, 50, false)
+      a.db.prepare('UPDATE users SET active = 0 WHERE id = 50').run()
+      await a.client.run()
+      expect([await went(s, disabled, 'nourpass1'), kept()]).toEqual(['invite_over', 0])
+      a.db.prepare('UPDATE users SET active = 1 WHERE id = 50').run()
+      const reset = await invite(a, 50, false)
+      await a.client.cancelInvites(50)
+      expect(await went(s, reset, 'nourpass1')).toBe('invite_over')
+      const late = await invite(a)
+      s.st.now = 24 * 3_600_000 + 1000
+      expect([await went(s, late, 'secret123'), kept()]).toEqual(['invite_over', 0])
+      await sync(a, b, a)
+      expect(s.rows('msgs')).toBe(0) // an invitation nobody uses holds nothing back
+      for (let i = 0; i < 10; i++) await invite(a)
+      await expect(invite(a)).rejects.toThrow('too_many_invites')
+    })
+
+    it('with the invitation but no password: no data, and whatever is sent is ignored', async () => {
       const s = service()
       const a = await first(s.http)
       const b = await add(s.http, a)
-      let stop = false
-      const j = ask(s, a, { timeoutMs: 200_000, cancelled: () => stop })
-      j.catch(() => {})
-      await until(async () => (await b.client.asks()).length)
-      const id = (await b.client.asks())[0].id
-      await b.client.review(id)
-      await expect(a.client.review(id)).rejects.toThrow('taken')
-      await expect(a.client.approve(id, null, a.mk)).rejects.toThrow('expired')
-      stop = true
-      await j.catch(() => {})
+      const link = await invite(a)
+      const { id, keys } = inviteKeys(readInvite(link).secret, a.me.clinic)
+      const thief = new SyncClient({ db: a.db, me: { ...a.me, id, keys }, http: s.http, photosDir: dir, loadKeystore: () => null, saveKeystore: () => {}, changed: () => {}, replace: () => {}, tmpFile: () => '' })
+      for (const [m, p] of [['GET', '/pull'], ['GET', '/status'], ['POST', '/push'], ['POST', '/block'], ['POST', '/device'], ['POST', '/gotblob'], ['POST', '/reset']]) await expect(thief.req(m, p)).rejects.toThrow('pending')
+      await expect(thief.req('GET', '/blob', { name: 'snap-12345678', part: '0' })).rejects.toThrow('pending')
+      // It takes the place, but can't make a message the others accept: it has no sync key.
+      const evil = makeKeys(), mid = randomId()
+      const msg = packMessage({ v: 9, k: 'accept', sign: evil.signPub, box: evil.boxPub, name: 'E' }, { clinic: a.me.clinic, dev: id, id: mid, epoch: 0, key: Buffer.alloc(32, 1), keys })
+      await thief.req('POST', '/accept', {}, Buffer.from(JSON.stringify({ pub: evil.signPub, id: mid, msg: msg.toString('base64') })))
+      await sync(b, a)
+      expect(roster(b.db).find((d) => d.id === id)).toMatchObject({ sign: keys.signPub, pending: true })
+      add1(a, 'Later')
+      await a.client.run()
+      expect(names(b)).not.toContain('E')
+      // The place it took is closed after a day, and nothing is kept for it any more.
+      s.st.now = 24 * 3_600_000 + 1000
+      await sync(a, b, a)
+      await expect(thief.req('POST', '/accept', {}, Buffer.from('{}'))).rejects.toThrow()
+      expect(roster(a.db).find((d) => d.id === id)!.blocked).toBe(true)
+      await sync(b, a)
+      expect(s.rows('msgs')).toBe(0)
     })
 
-    it('a service that puts in its own keys makes the numbers different, or is refused', async () => {
+    it('the service can not put in its own laptop, not even with the invitation it stored', async () => {
       const s = service()
       const a = await first(s.http)
+      const b = await add(s.http, a)
+      const link = await invite(a)
+      const { secret } = readInvite(link)
+      const { id } = inviteKeys(secret, a.me.clinic)
+      const dump = Buffer.concat([...s.st.seen, s.db.serialize(), ...s.files.flatMap((f) => [...f.values()].map((x) => Buffer.from(x)))])
+      for (const t of [secret, a.mk.toString('hex'), 'Mona', 'doc"', 'secret123']) expect([t, dump.includes(Buffer.from(t))]).toEqual([t, false])
       const evil = makeKeys()
-      // Towards the new PC it plays the admin with its own key.
-      s.st.mitm = (path, r) => {
-        const j = r.json as { claim?: string } | undefined
-        if (path === '/join/state' && j?.claim) j.claim = JSON.stringify({ ...(JSON.parse(j.claim) as object), box: evil.boxPub })
+      s.db.prepare('UPDATE devices SET pub = ?, invite = ?, pending = 0 WHERE id = ?').run(evil.signPub, evil.signPub, id)
+      const key = Buffer.from((JSON.parse(getState(a.db, 'epochs')!) as Record<string, string>)['0'], 'hex') // even if it had this
+      for (const m of [{ v: 9, k: 'accept', sign: evil.signPub, box: evil.boxPub, name: 'E' }, { v: 9, k: 'ops', ops: [{ t: 'patients', r: '1', o: 'u', h: '999999999999999-00000-0009', d: { full_name: 'Hacked' } }] }]) {
+        const raw = packMessage(m, { clinic: a.me.clinic, dev: id, id: randomId(), epoch: 0, key, keys: evil })
+        s.db.prepare('INSERT INTO msgs(id, dev, at, size, body) VALUES (?,?,?,?,?)').run(randomId(), id, 1, raw.length, raw)
       }
-      let shown = '', stop = false
-      const j = ask(s, a, { timeoutMs: 200_000, cancelled: () => stop, onStep: (_x, num) => (shown = num ?? shown) })
-      j.catch(() => {})
-      await until(async () => (await a.client.asks()).length)
-      const id = (await a.client.asks())[0].id
-      // Nothing yet, or already the answer meant for the attacker, which the admin's PC can't open.
-      expect(await a.client.review(id).catch((e: Error) => (/authenticate/.test(e.message) ? null : e))).toBe(null)
-      await until(() => shown && (s.db.prepare('SELECT reveal FROM asks WHERE id = ?').get(id) as { reveal: string | null }).reveal)
-      // What the new PC sent is readable only for the attacker, who now sends his own version to the admin.
-      const row = s.db.prepare('SELECT reveal FROM asks WHERE id = ?').get(id) as { reveal: string }
-      const real = JSON.parse(unwrapMine(evil, row.reveal, 'reveal|' + id).toString()) as Parameters<typeof commitment>[0]
-      s.db.prepare('UPDATE asks SET reveal = ? WHERE id = ?').run(wrapFor(a.me.keys.boxPub, Buffer.from(JSON.stringify({ ...real, box: evil.boxPub })), 'reveal|' + id), id)
-      await expect(a.client.review(id)).rejects.toThrow('bad_ask') // not what was promised
-      // Passing on the real keys: accepted, but the admin's number is another one than the new PC shows.
-      s.db.prepare('UPDATE asks SET reveal = ? WHERE id = ?').run(wrapFor(a.me.keys.boxPub, Buffer.from(JSON.stringify(real)), 'reveal|' + id), id)
-      const seen = await a.client.review(id)
-      expect(shown).toMatch(/^\d{6}$/)
-      expect(seen!.number).not.toBe(shown)
-      stop = true
-      await j.catch(() => {})
-      const c = { nonce: 'n', box: 'b' }
-      expect(joinNumber('x', real, c)).not.toBe(joinNumber('x', { ...real, sign: evil.signPub }, c))
+      s.db.prepare("UPDATE meta SET v = (SELECT MAX(seq) FROM msgs) WHERE k = 'top'").run()
+      await b.client.pull()
+      expect([names(b)[0], roster(b.db).find((d) => d.id === id)!.pending]).toEqual(['Mona Secretname', true])
+    })
+
+    it('nobody can take the place of a laptop that already joined, or send for an unused invitation', async () => {
+      const s = service()
+      const a = await first(s.http)
+      const b = await add(s.http, a)
+      const link = await invite(a)
+      const inv = inviteKeys(readInvite(link).secret, a.me.clinic)
+      const key = Buffer.from((JSON.parse(getState(a.db, 'epochs')!) as Record<string, string>)['0'], 'hex')
+      const put = (dev: string, m: unknown, keys: ReturnType<typeof makeKeys>): void => {
+        const raw = packMessage(m, { clinic: a.me.clinic, dev, id: randomId(), epoch: 0, key, keys })
+        s.db.prepare('INSERT INTO msgs(id, dev, at, size, body) VALUES (?,?,?,?,?)').run(randomId(), dev, 1, raw.length, raw)
+        s.db.prepare("UPDATE meta SET v = (SELECT MAX(seq) FROM msgs) WHERE k = 'top'").run()
+      }
+      const evil = makeKeys()
+      put(inv.id, { v: 9, k: 'ops', ops: [{ t: 'patients', r: '1', o: 'u', h: '999999999999999-00000-0009', d: { full_name: 'Hacked' } }] }, inv.keys)
+      put(b.me.id, { v: 9, k: 'accept', sign: evil.signPub, box: evil.boxPub, name: 'E' }, b.me.keys)
+      await a.client.pull()
+      expect([names(a)[0], roster(a.db).find((d) => d.id === b.me.id)!.sign]).toEqual(['Mona Secretname', b.me.keys.signPub])
+    })
+
+    it('a lost answer while joining: asked again, joined once', async () => {
+      const s = service()
+      const a = await first(s.http)
+      const link = await invite(a)
+      let lost = 0
+      const http: Http = async (m, u, h, b) => {
+        const r = await s.http(m, u, h, b)
+        if (u.endsWith('/accept') && lost++ < 2) throw new Error('answer lost')
+        return r
+      }
+      const b = await use(http, link, 'secret123', 'B')
+      await sync(a, b, a)
+      expect([lost, roster(a.db).map((d) => d.letter).join('')]).toEqual([3, 'AB'])
+      add1(b, 'After')
+      await sync(b, a)
+      expect(names(a)).toContain('After')
+    })
+
+    it('everything that happens between the invitation and the joining arrives: work, a block, passwords', async () => {
+      const s = service()
+      const a = await first(s.http)
+      const b = await add(s.http, a)
+      const link = await invite(a)
+      add1(a, 'Meanwhile A')
+      add1(b, 'Meanwhile B')
+      await sync(a, b, a)
+      await a.client.block(b.me.id) // new sync key, also for the one who has not joined yet
+      a.ks.v.users[0].wrapped = await wrapKey(a.mk, 'changed123')
+      add1(a, 'After the block')
+      await a.client.run()
+      const c = await use(s.http, link, 'secret123', 'C')
+      await sync(c, a, c)
+      expect(names(c).sort()).toEqual(names(a).sort())
+      expect(names(c)).toContain('After the block')
+      expect(await unwrapKey(c.ks.v.users[0].wrapped, 'changed123')).toBeTruthy()
+      add1(c, 'From C')
+      await sync(c, a)
+      expect(names(a)).toContain('From C')
     })
 
     it('only the chosen people can log in on a PC, also later, and others\' passwords never reach it', async () => {
@@ -429,17 +511,6 @@ describe('the service', () => {
       expect(b.ks.v.users.map((u) => u.id).sort()).toEqual([1, 50])
       expect(await unwrapKey(b.ks.v.recovery, 'NEWCODE')).toBeTruthy()
     })
-  })
-
-  it('the number cannot be found by trying answers: it depends on what only the new PC knows', () => {
-    const k = makeKeys()
-    const r = { id: randomId(), sign: k.signPub, box: k.boxPub, nonce: randomId(), name: 'n', username: 'u' }
-    const c = { nonce: 'n', box: 'b' }
-    // The promise of two PCs could be the same text to an attacker; their numbers must still differ with the nonce.
-    const all = new Set(Array.from({ length: 20 }, () => joinNumber('x', { ...r, nonce: randomId() }, c)))
-    expect(all.size).toBeGreaterThan(17)
-    const src = readFileSync('src/main/sync/crypto.ts', 'utf8')
-    expect(src.slice(src.indexOf('export function joinNumber'))).not.toContain('commitment(')
   })
 
   describe('a laptop only staff use, with a changed app', () => {
@@ -484,7 +555,7 @@ describe('the service', () => {
     })
     it('cannot rename, block, add or restore: the service refuses, and the others ignore it', async () => {
       const { a, b } = await setup()
-      for (const x of [() => b.client.block(a.me.id), () => b.client.asks(), () => b.client.review(randomId()), () => b.client.deny(randomId()), () => b.client.publishRestore(), () => b.client.req('POST', '/limit', {}, Buffer.from('{}')), () => b.client.req('POST', '/device', {}, Buffer.from('{}'))])
+      for (const x of [() => b.client.block(a.me.id), () => b.client.invite(50, false, 'x'), () => b.client.publishRestore(), () => b.client.req('POST', '/limit', {}, Buffer.from('{}')), () => b.client.req('POST', '/device', {}, Buffer.from('{}'))])
         await expect(x()).rejects.toThrow('limited')
       const before = roster(a.db)
       await b.client.rename(a.me.id, 'Hacked')
@@ -498,10 +569,10 @@ describe('the service', () => {
       const { a, b } = await setup()
       a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 50").run()
       await sync(a, b)
-      expect(await b.client.asks()).toEqual([])
+      await expect(b.client.invite(50, false, 'x')).resolves.toBeTruthy()
       a.db.prepare("UPDATE users SET role = 'staff' WHERE id = 50").run()
       await sync(a, b)
-      await expect(b.client.asks()).rejects.toThrow('limited')
+      await expect(b.client.invite(50, false, 'x')).rejects.toThrow('limited')
     })
   })
 
@@ -525,24 +596,14 @@ describe('the service', () => {
     expect(roster(b.db).find((d) => d.id === c.me.id)!.users).toEqual([1])
   })
 
-  it('two admins approve at the same moment: never the same letter', async () => {
+  it('two admins invite at the same moment: never the same letter', async () => {
     const s = service()
     const a = await first(s.http)
     const b = await add(s.http, a)
-    const go = (by: Laptop, id: string) => by.client.approve(id, null, by.mk)
-    const ids: string[] = []
-    const js = [a, b].map((by, i) => joinClinic(s.http, { link: clinicLink(a.me), username: 'doc', name: 'N' + i, dbFile: join(dir, `two${i}.db`), wait: () => new Promise((r) => setTimeout(r, 5)) }))
-    js.forEach((j) => j.catch(() => {}))
-    await until(async () => (await a.client.asks()).length === 2)
-    for (const [i, x] of (await a.client.asks()).entries()) {
-      ids.push(x.id)
-      const by = [a, b][i]
-      for (let t = 0; t < 10_000 && !(await by.client.review(x.id)); t++) await new Promise((r) => setTimeout(r, 10))
-    }
-    await Promise.all([go(a, ids[0]), go(b, ids[1])])
-    const got = await Promise.all(js)
+    const links = await Promise.all([invite(a), invite(b)])
+    const got = await Promise.all(links.map((l, i) => use(s.http, l, 'secret123', 'N' + i)))
     expect(got.map((x) => x.me.letter).sort()).toEqual(['C', 'D'])
-    await sync(a, b)
+    await sync(a, b, a)
     expect(roster(a.db).map((d) => d.letter).join('')).toBe('ABCD')
     expect(roster(b.db).map((d) => d.letter).join('')).toBe('ABCD')
   })
@@ -551,6 +612,7 @@ describe('the service', () => {
     const s = service()
     const a = await first(s.http)
     const b = await add(s.http, a)
+    await sync(a)
     const note = b.client.hereNote(50, '0.6.0')
     s.relay().note(b.me.id, note)
     s.st.on.add(b.me.id)
@@ -665,6 +727,10 @@ describe('the service', () => {
   })
 
   it('small pieces', () => {
+    expect(readSetup(' https://sync.example.dev/#abc/+=1 ')).toEqual({ url: 'https://sync.example.dev', setupKey: 'abc/+=1' })
+    expect(readSetup('sync.example.dev#k')).toEqual({ url: 'https://sync.example.dev', setupKey: 'k' })
+    for (const x of ['', 'abc', 'https://sync.example.dev', 'https://sync.example.dev/#']) expect(() => readSetup(x)).toThrow('bad_setup')
+    expect(() => readSetup('http://example.com/#k')).toThrow('https_only')
     expect([0, 25, 26, 27].map(letterOf)).toEqual(['A', 'Z', 'AA', 'AB'])
     const k = makeKeys(), other = makeKeys()
     const w = wrapFor(k.boxPub, Buffer.from('key'), 'l')
