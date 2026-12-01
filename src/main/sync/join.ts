@@ -15,6 +15,13 @@ export function cleanUrl(u: string): string {
   return p.origin
 }
 
+/** The setup code of the first laptop: "https://address/#setup-key". Unlike the clinic link it IS a secret. */
+export function readSetup(text: string): { url: string; setupKey: string } {
+  const m = /^((?:https?:\/\/)?[a-z0-9.-]+(?::\d+)?)\/?#(\S+)$/i.exec(text.trim())
+  if (!m) throw new SyncError('bad_setup')
+  return { url: cleanUrl(m[1]), setupKey: m[2] }
+}
+
 /** The clinic link: where the service is and which clinic. It is not a secret: joining needs an admin's approval. */
 export const clinicLink = (me: Pick<Identity, 'url' | 'clinic'>): string => `${me.url}/j/${me.clinic}`
 

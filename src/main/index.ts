@@ -602,7 +602,7 @@ function registerIpc(): void {
   // Several laptops (docs/SYNC_PLAN.md)
   handle('sync:status', 'user', () => sync.syncStatus())
   handle('sync:now', 'user', () => sync.kick(0))
-  handle<{ url: string; setupKey: string; name: string; password: string }>('sync:enable', 'admin', async (p, u) => {
+  handle<{ code?: string; name: string; password: string }>('sync:enable', 'admin', async (p, u) => {
     await auth.verifyPassword(p.password)
     await sync.enable(p)
     backup.auditBackup(getDb(), u, 'sync_enabled', { name: p.name })

@@ -1,6 +1,6 @@
 import { app } from 'electron'
-import { copyFileSync, rmSync, writeFileSync } from 'fs'
-import { hostname, tmpdir } from 'os'
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { homedir, hostname, tmpdir } from 'os'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
 import type { SyncAsk, SyncDevice, SyncJoining, SyncOverview, SyncStatus } from '@shared/types'
@@ -14,7 +14,7 @@ import { parseAccess } from '../access'
 import * as backup from '../services/backup'
 import { getSettings, saveSettings } from '../services/settings'
 import { roster, getState, setState, signed, SyncClient, SyncError, type Http, type Identity } from './client'
-import { applyKeep, clinicLink, createClinic, joinClinic, keepOf, loadIdentity, saveIdentity, type Keep } from './join'
+import { applyKeep, clinicLink, createClinic, joinClinic, keepOf, loadIdentity, readSetup, saveIdentity, type Keep } from './join'
 import { syncOn, waiting } from './log'
 import { quietly } from './clock'
 
@@ -41,6 +41,18 @@ let again = false
 let fails = 0
 let ws: WebSocket | null = null
 let hooked = false
+
+/** The owner's setup code, if it is on this PC. It never leaves the main process; the screen only learns that it is there. */
+function savedSetup(): string | null {
+  const test = process.env['CLINIC_DATA_DIR']
+  try {
+    const s = readFileSync(test ? join(test, 'sync-setup.txt') : join(homedir(), 'ClinicManager-Sync', 'sync-setup.txt'), 'utf8').trim()
+    readSetup(s)
+    return s
+  } catch {
+    return null
+  }
+}
 
 const tmp = (): string => join(tmpdir(), `cm-sync-${randomUUID()}.db`)
 const alive = (): boolean => !!client && hasOpenDb() && getDb() === db
@@ -235,7 +247,8 @@ export function syncStatus(): SyncStatus {
     url: me?.url ?? null,
     laptops: alive() ? roster(db!).filter((x) => !x.blocked).length : 0,
     missingPhotos: alive() ? client!.missingPhotos() : 0,
-    hostname: hostname()
+    hostname: hostname(),
+    ready: !client && currentUser()?.role === 'admin' && !!savedSetup()
   }
 }
 
@@ -270,13 +283,16 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function enable(o: { url: string; setupKey: string; name: string }): Promise<void> {
+export async function enable(o: { code?: string; name: string }): Promise<void> {
   assert(!client, 'sync_already_on')
+  const code = String(o.code ?? '').trim() || savedSetup()
+  assert(code, 'sync_bad_setup')
+  const setup = await guard(async () => readSetup(code!))
   const d = getDb()
   const mk = getMasterKey()
   // Everything is recorded from now on, so the starting point must be safe first.
   backup.snapshot(d, mk, getSettings(d).backupDir, 'presync', keystorePath())
-  const id = await guard(() => createClinic(d, http, o))
+  const id = await guard(() => createClinic(d, http, { ...setup, name: o.name }))
   saveIdentity(identityFile(), id, mk)
   startSync()
   client!.markLoginsSent()

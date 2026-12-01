@@ -20,7 +20,7 @@ import { migrate, openEncrypted, type DB } from '../src/main/db'
 import type { Keystore } from '../src/main/keystore'
 import { getState, letterOf, roster, setState, SyncClient, type Http, type Identity } from '../src/main/sync/client'
 import { commitment, joinNumber, packMessage, randomId, unwrapMine, wrapFor, makeKeys, openMessage } from '../src/main/sync/crypto'
-import { applyKeep, becomeDevice, clinicLink, createClinic, joinClinic, keepOf, loadIdentity, readLink, saveIdentity } from '../src/main/sync/join'
+import { applyKeep, becomeDevice, clinicLink, createClinic, joinClinic, keepOf, loadIdentity, readLink, readSetup, saveIdentity } from '../src/main/sync/join'
 import { attachSync, waiting } from '../src/main/sync/log'
 import { createPatient, searchPatients, updatePatient } from '../src/main/services/patients'
 import { createInvoice, getInvoice } from '../src/main/services/invoices'
@@ -665,6 +665,10 @@ describe('the service', () => {
   })
 
   it('small pieces', () => {
+    expect(readSetup(' https://sync.example.dev/#abc/+=1 ')).toEqual({ url: 'https://sync.example.dev', setupKey: 'abc/+=1' })
+    expect(readSetup('sync.example.dev#k')).toEqual({ url: 'https://sync.example.dev', setupKey: 'k' })
+    for (const x of ['', 'abc', 'https://sync.example.dev', 'https://sync.example.dev/#']) expect(() => readSetup(x)).toThrow('bad_setup')
+    expect(() => readSetup('http://example.com/#k')).toThrow('https_only')
     expect([0, 25, 26, 27].map(letterOf)).toEqual(['A', 'Z', 'AA', 'AB'])
     const k = makeKeys(), other = makeKeys()
     const w = wrapFor(k.boxPub, Buffer.from('key'), 'l')

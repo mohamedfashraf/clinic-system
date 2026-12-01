@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Stack, Table, Text, TextInput } from '@mantine/core'
-import { Ban, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck } from 'lucide-react'
+import { Ban, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncOverview, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -17,16 +17,15 @@ export default function LaptopsTab(): JSX.Element {
   if (!s) return <Stack />
   return s.on ? <Connected /> : (
     <Stack gap="lg">
-      <TurnOn name={s.hostname} detached={s.reason === 'detached'} />
+      <TurnOn name={s.hostname} ready={s.ready} detached={s.reason === 'detached'} />
       <HowLinked />
     </Stack>
   )
 }
 
-function TurnOn({ name: host, detached }: { name: string; detached: boolean }): JSX.Element {
+function TurnOn({ name: host, ready, detached }: { name: string; ready: boolean; detached: boolean }): JSX.Element {
   const { t } = useTranslation()
-  const [url, setUrl] = useState('')
-  const [key, setKey] = useState('')
+  const [code, setCode] = useState('')
   const [name, setName] = useState(host)
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,7 +36,7 @@ function TurnOn({ name: host, detached }: { name: string; detached: boolean }): 
         e.preventDefault()
         setBusy(true)
         try {
-          await call('sync:enable', { url, setupKey: key, name, password: pw })
+          await call('sync:enable', { code: ready ? undefined : code, name, password: pw })
           showOk(t('sync.turnedOn'))
         } catch (err) {
           showError(err)
@@ -55,12 +54,13 @@ function TurnOn({ name: host, detached }: { name: string; detached: boolean }): 
         {detached && <Alert mt="md" color="orange" variant="light" icon={<TriangleAlert size={18} />}>{t('sync.detached')}</Alert>}
       </div>
       <Stack gap="sm">
-        <TextInput label={<L k="sync.url" />} placeholder="clinic-sync.example.workers.dev" value={url} onChange={(e) => setUrl(e.currentTarget.value)} classNames={{ input: 'ltr' }} required />
-        <PasswordInput label={<L k="sync.setupKey" />} value={key} onChange={(e) => setKey(e.currentTarget.value)} required />
+        {ready
+          ? <Alert color="teal" variant="light" icon={<CircleCheck size={18} />}>{t('sync.ready')}</Alert>
+          : <PasswordInput label={<L k="sync.setupCode" />} value={code} onChange={(e) => setCode(e.currentTarget.value)} classNames={{ innerInput: 'ltr' }} required />}
         <TextInput label={<L k="sync.laptopName" />} value={name} onChange={(e) => setName(e.currentTarget.value)} maxLength={40} required />
         <PasswordInput label={<L k="settings.yourPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required />
-        <Button type="submit" loading={busy} disabled={!url || !key || !name || !pw}>{t('sync.turnOn')}</Button>
-        <Text size="xs" c="dimmed">{t('sync.needService')}</Text>
+        <Button type="submit" loading={busy} disabled={(!ready && !code) || !name || !pw}>{t('sync.turnOn')}</Button>
+        <Alert color="gray" variant="light" p="xs" icon={<Info size={16} />}><Text size="xs">{t('sync.onlyFirst')}</Text></Alert>
       </Stack>
     </form>
   )

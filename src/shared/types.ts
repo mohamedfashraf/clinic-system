@@ -501,6 +501,8 @@ export interface SyncStatus {
   laptops: number
   missingPhotos: number
   hostname: string
+  /** The setup code is on this PC: sync can be turned on with the password alone. */
+  ready: boolean
 }
 
 export interface SyncDevice {
