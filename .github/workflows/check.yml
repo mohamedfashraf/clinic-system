@@ -1,0 +1,30 @@
+name: Check
+
+# Tests only: it can't publish anything. Wait for this to be green before tagging a release.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        shell: bash
+        run: bash .github/ci-test.sh npm run typecheck
+      - name: Test
+        shell: bash
+        env:
+          FUZZ: 2
+        run: bash .github/ci-test.sh npm test
