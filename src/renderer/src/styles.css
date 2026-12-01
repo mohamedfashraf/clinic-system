@@ -690,17 +690,3 @@ form.fill,
 .live-dot.on {
   background: var(--mantine-color-teal-6);
 }
-
-.join-number {
-  padding: 14px 24px;
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-sm);
-  background: var(--row-head);
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 2px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  direction: ltr;
-}

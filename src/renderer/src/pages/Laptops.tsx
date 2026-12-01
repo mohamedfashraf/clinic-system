@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Stack, Table, Text, TextInput } from '@mantine/core'
-import { Ban, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck } from 'lucide-react'
+import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Select, Stack, Switch, Table, Text, TextInput } from '@mantine/core'
+import { Ban, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncOverview, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { askPassword, confirmAction } from '../components/common'
 import { L } from '../components/FieldLabel'
-import { WhoPicker } from '../components/JoinRequests'
+import { WhoPicker } from '../components/WhoPicker'
 import { useSession } from '../session'
 import { localTime, useSync } from '../components/SyncBadge'
 
@@ -144,6 +144,11 @@ function Connected(): JSX.Element {
   }, [load])
   const person = (id: number | null): string => people.find((u) => u.id === id)?.display_name ?? '—'
   const live = d?.rows.filter((x) => x.connected).length ?? 0
+  const cancel = async (x: SyncDevice): Promise<void> => {
+    if (!(await confirmAction({ title: t('sync.cancelInvite'), message: t('sync.cancelInviteText', { name: x.name }), danger: true }))) return
+    const password = await askPassword({ title: t('sync.cancelInvite'), label: t('settings.yourPassword') })
+    if (password) call('sync:block', { id: x.id, password }).then(() => { showOk(t('sync.inviteCancelled')); load() }).catch(showError)
+  }
 
   const block = async (x: SyncDevice): Promise<void> => {
     if (!(await confirmAction({ title: t('sync.block'), message: t('sync.blockConfirm', { name: x.name }), danger: true }))) return
@@ -164,7 +169,7 @@ function Connected(): JSX.Element {
       <Group justify="space-between">
         <div>
           {d?.online
-            ? <Group gap={8} wrap="nowrap"><span className="live-dot on" /><Text size="sm" fw={600}>{t('sync.connectedCount', { n: live, of: d.rows.filter((x) => !x.blocked).length })}</Text></Group>
+            ? <Group gap={8} wrap="nowrap"><span className="live-dot on" /><Text size="sm" fw={600}>{t('sync.connectedCount', { n: live, of: d.rows.filter((x) => !x.blocked && !x.pending).length })}</Text></Group>
             : <Text size="sm" fw={600}>{t('sync.cantSee')}</Text>}
           <Text size="sm" c="dimmed">{t('sync.about')}</Text>
         </div>
@@ -195,20 +200,23 @@ function Connected(): JSX.Element {
                   : <Text size="sm" c="dimmed">—</Text>}
               </Table.Td>
               <Table.Td>
-                {x.connected ? <Group gap={8} wrap="nowrap"><span className="live-dot on" /><Text size="sm">{t('sync.connectedNow')}</Text></Group>
+                {x.pending ? <Text size="sm" c="dimmed">{t('sync.inviteUntil')} <span className="num">{localTime(x.pending)}</span></Text>
+                  : x.connected ? <Group gap={8} wrap="nowrap"><span className="live-dot on" /><Text size="sm">{t('sync.connectedNow')}</Text></Group>
                   : !d.online ? <Text size="sm" c="dimmed">{t('sync.unknown')}</Text>
                   : <div><Group gap={8} wrap="nowrap"><span className="live-dot" /><Text size="sm" c="dimmed">{t('sync.notConnected')}</Text></Group><Text size="xs" c="dimmed" className="num">{x.seen ? localTime(x.seen) : t('sync.never')}</Text></div>}
               </Table.Td>
               <Table.Td className="num" c="dimmed">{x.version ?? '—'}</Table.Td>
               <Table.Td>
-                {x.blocked ? <Badge color="red" variant="light">{t('sync.isBlocked')}</Badge>
+                {x.pending ? <Badge color="gray" variant="light">{t('sync.invited')}</Badge>
+                  : x.blocked ? <Badge color="red" variant="light">{t('sync.isBlocked')}</Badge>
                   : !d.online ? <Badge color="gray" variant="light">{t('sync.unknown')}</Badge>
                   : x.behind > 0 && !x.me ? <Badge color="orange" variant="light">{t('sync.behind', { n: x.behind })}</Badge>
                   : x.connected ? <Badge color="teal" variant="light">{t('sync.upToDate')}</Badge>
                   : <Badge color="gray" variant="light">{t('sync.nothingWaiting')}</Badge>}
               </Table.Td>
               <Table.Td>
-                {!x.blocked && (
+                {x.pending && <ActionIcon variant="subtle" color="red" aria-label={t('sync.cancelInvite')} title={t('sync.cancelInvite')} onClick={() => void cancel(x)}><X size={16} /></ActionIcon>}
+                {!x.blocked && !x.pending && (
                   <Menu>
                     <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={t('common.edit')}><Ellipsis size={16} /></ActionIcon></Menu.Target>
                     <Menu.Dropdown>
@@ -237,7 +245,7 @@ function Connected(): JSX.Element {
         </Card>
       )}
       <HowLinked />
-      <AddLaptop opened={adding} onClose={() => { setAdding(false); load() }} />
+      <Invite opened={adding} people={people} onClose={() => { setAdding(false); load() }} />
       <Modal opened={!!picking} onClose={() => setPicking(null)} title={picking ? `${t('sync.who')}: ${picking.name}` : ''}>
         <form onSubmit={(e) => { e.preventDefault(); if (picking) call('sync:users', { id: picking.id, users: who, password: pw }).then(() => { showOk(t('common.saved')); setPicking(null); load() }).catch(showError) }}>
           <Stack>
@@ -259,37 +267,55 @@ function Connected(): JSX.Element {
   )
 }
 
-/** The clinic link and what the new person does with it. The request then pops up on every admin's PC. */
-function AddLaptop({ opened, onClose }: { opened: boolean; onClose: () => void }): JSX.Element {
+/** Choose the person, get their invitation, send it. They paste it and type their password. */
+function Invite({ opened, onClose, people }: { opened: boolean; onClose: () => void; people: User[] }): JSX.Element {
   const { t } = useTranslation()
   const { settings } = useSession()
-  const [link, setLink] = useState('')
+  const [user, setUser] = useState<string | null>(null)
+  const [shared, setShared] = useState(false)
+  const [pw, setPw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [made, setMade] = useState<{ link: string; until: string } | null>(null)
   useEffect(() => {
-    if (opened) call<string>('sync:link').then(setLink).catch(showError)
+    if (!opened) return
+    setUser(null)
+    setShared(false)
+    setPw('')
+    setMade(null)
   }, [opened])
-  const text = t('sync.inviteText', { clinic: settings?.clinicName ?? '', link })
-  const copy = (s: string): void => void navigator.clipboard.writeText(s).then(() => showOk(t('sync.copied')))
+  const person = people.find((u) => String(u.id) === user)
+  const text = t('sync.inviteText', { clinic: settings?.clinicName ?? '', link: made?.link ?? '', username: person?.username ?? '', until: made ? localTime(made.until) : '' })
   return (
-    <Modal opened={opened} onClose={onClose} title={t('sync.add')}>
-      <Stack>
-        <div>
-          <Text size="sm" mb={4}><L k="sync.link" /></Text>
-          <Group gap={6} wrap="nowrap">
-            <div className="join-code" style={{ fontSize: 13 }}>{link}</div>
-            <ActionIcon variant="default" size={36} aria-label={t('sync.copy')} onClick={() => copy(link)}><Copy size={16} /></ActionIcon>
+    <Modal opened={opened} onClose={onClose} title={t('sync.add')} closeOnClickOutside={!made}>
+      {!made ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            setBusy(true)
+            call<{ link: string; until: string }>('sync:invite', { user: Number(user), shared, password: pw }).then(setMade).catch(showError).finally(() => setBusy(false))
+          }}
+        >
+          <Stack>
+            <Select label={<L k="sync.person" />} data={people.filter((u) => u.active).map((u) => ({ value: String(u.id), label: `${u.display_name} (${u.username})` }))} value={user} onChange={setUser} searchable required data-autofocus />
+            <Switch label={<L k="sync.shared" />} checked={shared} onChange={(e) => setShared(e.currentTarget.checked)} />
+            <PasswordInput label={<L k="settings.yourPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required />
+            <Alert color="gray" variant="light" p="xs"><Text size="xs">{t('sync.holdsAll')}</Text></Alert>
+            <Group justify="flex-end">
+              <Button type="submit" loading={busy} disabled={!user || !pw}>{t('sync.makeInvite')}</Button>
+            </Group>
+          </Stack>
+        </form>
+      ) : (
+        <Stack>
+          <div className="join-code" style={{ fontSize: 13 }}>{made.link}</div>
+          <Text size="sm">{t('sync.sendIt', { name: person?.display_name ?? '' })}</Text>
+          <Text size="xs" c="dimmed">{t('sync.inviteHint', { date: localTime(made.until) })}</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>{t('common.close')}</Button>
+            <Button leftSection={<Copy size={16} />} onClick={() => void navigator.clipboard.writeText(text).then(() => showOk(t('sync.copied')))}>{t('sync.copyInvite')}</Button>
           </Group>
-        </div>
-        <Stack gap={8}>
-          {['add1', 'add2', 'add3', 'add4'].map((k, i) => (
-            <Group key={k} gap={10} wrap="nowrap" align="flex-start"><span className="doc-no">{i + 1}</span><Text size="sm">{t(`sync.${k}`)}</Text></Group>
-          ))}
         </Stack>
-        <Text size="xs" c="dimmed">{t('sync.linkHint')}</Text>
-        <Group justify="flex-end">
-          <Button variant="default" leftSection={<Copy size={16} />} onClick={() => copy(text)}>{t('sync.copyInvite')}</Button>
-          <Button onClick={onClose}>{t('common.close')}</Button>
-        </Group>
-      </Stack>
+      )}
     </Modal>
   )
 }

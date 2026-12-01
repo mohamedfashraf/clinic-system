@@ -4,7 +4,7 @@ import { join } from 'path'
 import { MIGRATIONS, type DB } from '../db'
 import type { Keystore } from '../keystore'
 import { HLC, observe, tick, quietly } from './clock'
-import { commitment, joinNumber, openMessage, packMessage, randomId, readHead, seal, sha, sign, unseal, unwrapMine, wrapFor, type Claim, type Keys, type Reveal } from './crypto'
+import { inviteKeys, openMessage, packMessage, randomId, readHead, seal, sha, sign, unseal, unwrapMine, wrapFor, type Keys } from './crypto'
 import { randomKey, wrapKey } from '../crypto'
 import { pending, sent, waiting, type Op } from './log'
 import { applyOps, checkOps } from './merge'
@@ -25,6 +25,9 @@ export interface Device {
   blocked: boolean
   /** Who may log in on it (user ids). Null = everyone. */
   users?: number[] | null
+  /** An invitation nobody used yet, and until when it works. Its keys come from the invitation itself. */
+  pending?: boolean
+  exp?: number
   /** When this was written: an older copy, sent again by the service, changes nothing. */
   h?: string
 }
@@ -73,7 +76,8 @@ export interface SyncUse {
   rows: number
 }
 
-const SCHEMA = MIGRATIONS.length
+/** Messages of this version of the app. Raised by one for the invitations: an older app waits until it is updated. */
+export const SCHEMA = MIGRATIONS.length + 1
 const PART = 1_000_000
 const PHOTO = /^[0-9a-f-]{36}\.bin$/
 const PUSH_BYTES = 900_000
@@ -84,6 +88,8 @@ type Msg =
   | { v: number; k: 'epoch'; n: number; keys: Record<string, string> }
   /** Passwords, encrypted for each laptop separately: one gets only the people who may log in on it. */
   | { v: number; k: 'login'; to: Record<string, string> }
+  /** The invited PC shows its own keys; signed with the invitation's key. */
+  | { v: number; k: 'accept'; sign: string; box: string; name: string }
   /** Not a message: the note on the open line (who is logged in here). */
   | { v: number; k: 'here'; user: number; version: string; at: number }
   | { v: number; k: 'want'; files: string[] }
@@ -164,7 +170,24 @@ export class SyncClient {
     await this.pull()
     await this.photos()
     await this.tellLimits()
+    await this.closeInvites()
   }
+
+  /**
+   * Somebody who may no longer log in must not use an invitation made before. And one that was never really used is
+   * closed after its day, or the service would keep messages for it.
+   */
+  private async closeInvites(): Promise<void> {
+    if (this.closing || this.staffOnly(roster(this.db).find((d) => d.id === this.o.me.id)!)) return
+    const off = roster(this.db).filter((d) => d.pending && !d.blocked && ((d.exp ?? 0) < Date.now() + this.offset || (!!d.users?.length && d.users.every((u) => !this.db.prepare('SELECT 1 FROM users WHERE id = ? AND active = 1').get(u)))))
+    this.closing = true
+    try {
+      for (const d of off) await this.block(d.id)
+    } finally {
+      this.closing = false
+    }
+  }
+  private closing = false
 
   /** The service must know which laptops only staff use: it refuses them what only admins may do. */
   private async tellLimits(): Promise<void> {
@@ -238,6 +261,15 @@ export class SyncClient {
     // Made by a newer version of the app: wait until this laptop is updated, nothing is lost.
     if (msg.v > SCHEMA) throw new SyncError('update_needed')
     const done = (): void => setState(this.db, 'cursor', String(seq))
+    // An invitation can do one thing, once: say which PC used it.
+    if (from.pending || msg.k === 'accept') {
+      if (!from.pending || msg.k !== 'accept' || !/^[0-9a-f]{64}$/.test(msg.sign) || !/^[0-9a-f]{64}$/.test(msg.box)) return skip()
+      this.db.transaction(() => {
+        acceptDevice(this.db, dev, msg as { sign: string; box: string; name: string })
+        done()
+      })()
+      return none
+    }
     const staff = this.staffOnly(from)
     if (staff && ['device', 'epoch', 'restore'].includes(msg.k)) return skip()
     switch (msg.k) {
@@ -375,7 +407,7 @@ export class SyncClient {
   private async sendRows(rows: LoginRow[], only?: string): Promise<void> {
     const to: Record<string, string> = {}
     for (const d of roster(this.db)) {
-      if (d.blocked || d.id === this.o.me.id || (only && d.id !== only)) continue
+      if (d.blocked || stale(d) || d.id === this.o.me.id || (only && d.id !== only)) continue
       const mine = rows.filter((r) => (r.id === 'recovery' ? !d.users : !d.users || d.users.includes(Number(r.id))))
       if (mine.length) to[d.id] = wrapFor(d.box, Buffer.from(JSON.stringify(mine)), `login|${this.o.me.clinic}|${this.o.me.id}`)
     }
@@ -524,7 +556,7 @@ export class SyncClient {
     const old = newest(this.db)
     const n = old + 1
     const key = Buffer.from(randomId() + randomId(), 'hex')
-    const left = roster(this.db).filter((x) => x.id !== id && !x.blocked)
+    const left = roster(this.db).filter((x) => x.id !== id && !x.blocked && !stale(x))
     const keys = Object.fromEntries(left.map((x) => [x.id, wrapFor(x.box, key, `epoch|${this.o.me.clinic}|${n}`)]))
     await this.send({ v: SCHEMA, k: 'epoch', n, keys }, old)
     setState(this.db, 'epochs', JSON.stringify({ ...epochs(this.db), [n]: key.toString('hex') }))
@@ -546,75 +578,53 @@ export class SyncClient {
     else await this.sendRows(this.loginRows(ks).map((r) => ({ ...r, h: tick(this.db) })), id)
   }
 
-  // ---------- a new PC asks to join ----------
+  // ---------- invitations ----------
 
-  async asks(): Promise<{ id: string; at: number; dev: string | null }[]> {
-    return (jsonOf(await this.req('GET', '/asks')).rows ?? []) as { id: string; at: number; dev: string | null }[]
-  }
-
-  private claims = new Map<string, { claim: Claim; commitment: string; who: Reveal | null }>()
-
-  /** Look at a request: from now on this PC answers it. Null while the new PC has not shown its keys yet. */
-  async review(id: string): Promise<{ name: string; username: string; number: string } | null> {
-    let c = this.claims.get(id)
-    if (!c) {
-      const claim: Claim = { nonce: randomId() + randomId(), box: this.o.me.keys.boxPub }
-      const r = jsonOf(await this.req('POST', '/claim', {}, Buffer.from(JSON.stringify({ id, claim: JSON.stringify(claim) }))))
-      c = { claim, commitment: String(r.commitment), who: null }
-      this.claims.set(id, c)
-    }
-    if (!c.who) {
-      const r = jsonOf(await this.req('GET', '/reveal', { id }))
-      if (!r.reveal) return null
-      const who = JSON.parse(unwrapMine(this.o.me.keys, String(r.reveal), 'reveal|' + id).toString('utf8')) as Reveal
-      // It must be exactly what was promised before it knew our part.
-      if (who.id !== id || commitment(who) !== c.commitment || !/^[0-9a-f]{64}$/.test(who.sign) || !/^[0-9a-f]{64}$/.test(who.box)) throw new SyncError('bad_ask')
-      c.who = who
-    }
-    return { name: c.who.name.slice(0, 40), username: c.who.username.slice(0, 40), number: joinNumber(this.o.me.clinic, c.who, c.claim) }
-  }
-
-  async deny(id: string): Promise<void> {
-    this.claims.delete(id)
-    await this.req('POST', '/deny', {}, Buffer.from(JSON.stringify({ id })))
-  }
-
-  /** The admin compared the numbers and said yes: the keys and a copy of the data, encrypted for that PC only. */
-  async approve(id: string, users: number[] | null, mk: Buffer): Promise<string> {
-    const c = this.claims.get(id)
+  /**
+   * Everything one person needs to join with their own password: a place for their PC, and a package only the
+   * invitation opens. The master key in it is still locked with the password. Returns the invitation's secret.
+   */
+  async invite(user: number, shared: boolean, name: string): Promise<{ secret: string; exp: number }> {
     const ks = this.o.loadKeystore()
-    if (!c?.who || !ks) throw new SyncError('expired')
-    const who = c.who
+    if (!ks?.users.some((u) => u.id === user)) throw new SyncError('no_login')
+    // A laptop without the others' passwords has nothing to give to a shared one.
+    if (shared && this.allowed()) throw new SyncError('limited')
     await this.run()
-    const all = roster(this.db)
-    let device = all.find((x) => x.id === id)
-    if (!device) {
-      let no = Math.max(...all.map((x) => x.no)) + 1
-      // First the service (it must know it before anything is kept for it), then the other laptops.
-      const limited = this.staffOnly({ users } as Device)
-      for (let i = 0; ; i++) {
-        try {
-          await this.req('POST', '/device', {}, Buffer.from(JSON.stringify({ id, pub: who.sign, from: Number(getState(this.db, 'cursor') ?? 0), no, limited })))
-          break
-        } catch (e) {
-          // Another admin approved a laptop at this moment.
-          if (!(e instanceof SyncError) || e.code !== 'no_taken' || i > 20) throw e
-          no++
-        }
+    const secret = randomId()
+    const { id, keys, pack } = inviteKeys(secret, this.o.me.clinic)
+    const users = shared ? null : [user]
+    let no = Math.max(...roster(this.db).map((x) => x.no)) + 1
+    let exp = 0
+    for (let i = 0; ; i++) {
+      try {
+        const r = await this.req('POST', '/device', {}, Buffer.from(JSON.stringify({ id, pub: keys.signPub, from: Number(getState(this.db, 'cursor') ?? 0), no, limited: this.staffOnly({ users } as Device) })))
+        exp = Number(jsonOf(r).exp) || 0
+        break
+      } catch (e) {
+        // Another admin invited someone at this moment.
+        if (!(e instanceof SyncError) || e.code !== 'no_taken' || i > 20) throw e
+        no++
       }
-      device = { id, no, letter: letterOf(no), name: who.name.slice(0, 40), sign: who.sign, box: who.box, blocked: false, users, h: tick(this.db) }
-      await this.send({ v: SCHEMA, k: 'device', device })
-      this.putDevice(device)
     }
-    const key = Buffer.from(randomId() + randomId(), 'hex')
-    const blob = `snap-${randomId()}`
-    await this.putBlob(blob, this.copyDb(), key, id)
-    // A limited laptop gets only those people's passwords, and no recovery code.
-    const keystore = users ? { ...ks, users: ks.users.filter((u) => users.includes(u.id)), recovery: await wrapKey(randomKey(), randomId()), devWrapped: undefined, devEscrow: undefined } : ks
-    const reply = { mk: mk.toString('hex'), no: device.no, letter: device.letter, keystore, blob, key: key.toString('hex') }
-    await this.req('POST', '/reply', {}, Buffer.from(JSON.stringify({ id, reply: wrapFor(who.box, Buffer.from(JSON.stringify(reply)), `reply|${this.o.me.clinic}|${id}`) })))
-    this.claims.delete(id)
-    return device.name
+    const device: Device = { id, no, letter: letterOf(no), name, sign: keys.signPub, box: keys.boxPub, blocked: false, users, pending: true, exp, h: tick(this.db) }
+    await this.send({ v: SCHEMA, k: 'device', device })
+    this.putDevice(device)
+    const keystore = shared ? ks : { ...ks, users: ks.users.filter((u) => u.id === user), recovery: await wrapKey(randomKey(), randomId()), devWrapped: undefined, devEscrow: undefined }
+    const head = Buffer.from(JSON.stringify({ user, no, letter: device.letter, keystore: { ...keystore, failed: {} } }))
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(head.length)
+    try {
+      await this.putBlob('inv-' + id, Buffer.concat([len, head, this.copyDb()]), pack, id)
+    } catch (e) {
+      await this.block(id).catch(() => {})
+      throw e
+    }
+    return { secret, exp }
+  }
+
+  /** Unused invitations for this person stop working. */
+  async cancelInvites(user: number): Promise<void> {
+    for (const d of roster(this.db).filter((x) => waits(x) && (x.users ?? []).includes(user))) await this.block(d.id)
   }
 
   /** The whole database as it is now, still encrypted with the master key. */
@@ -640,6 +650,16 @@ export class SyncClient {
     await this.putBlob(blob, this.copyDb(), key)
     await this.send({ v: SCHEMA, k: 'restore', gen, blob, key: key.toString('hex') })
   }
+}
+
+/** An invitation that still works / one that nobody used in time. */
+export const waits = (d: Device): boolean => !!d.pending && !d.blocked && (d.exp ?? 0) > Date.now()
+const stale = (d: Device): boolean => !!d.pending && (d.exp ?? 0) <= Date.now()
+
+/** The invited PC takes the place of its invitation, with its own keys. */
+export function acceptDevice(db: DB, id: string, k: { sign: string; box: string; name: string }): void {
+  const all = roster(db)
+  setState(db, 'roster', JSON.stringify(all.map((d) => (d.id === id ? { ...d, sign: k.sign, box: k.box, name: String(k.name).slice(0, 40) || d.name, pending: false, exp: undefined } : d))))
 }
 
 /** 0 -> A ... 25 -> Z, 26 -> AA... */

@@ -266,7 +266,10 @@ function registerIpc(): void {
   handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; access?: Page[] | null; active?: boolean }>('users:update', 'admin', (p) =>
     auth.updateUser(p.id, p)
   )
-  handle<{ id: number; password: string }>('users:resetPassword', 'admin', (p) => auth.resetUserPassword(p.id, p.password))
+  handle<{ id: number; password: string }>('users:resetPassword', 'admin', async (p) => {
+    await auth.resetUserPassword(p.id, p.password)
+    sync.cancelInvites(p.id)
+  })
 
   // Settings
   handle('settings:get', 'user', () => getPublicSettings(getDb()))
@@ -608,18 +611,11 @@ function registerIpc(): void {
     backup.auditBackup(getDb(), u, 'sync_enabled', { name: p.name })
   })
   handle('sync:devices', 'admin', () => sync.devices())
-  handle('sync:link', 'admin', () => sync.link())
-  handle('sync:asks', 'admin', () => sync.asks())
-  handle<string>('sync:review', 'admin', (id) => sync.review(id))
-  handle<string>('sync:deny', 'admin', async (id, u) => {
-    await sync.deny(id)
-    backup.auditBackup(getDb(), u, 'sync_join_denied', {})
-  })
-  handle<{ id: string; users: number[] | null; password: string }>('sync:approve', 'admin', async (p, u) => {
+  handle<{ user: number; shared: boolean; password: string }>('sync:invite', 'admin', async (p, u) => {
     await auth.verifyPassword(p.password)
-    const name = await sync.approve(p.id, p.users)
-    backup.auditBackup(getDb(), u, 'sync_laptop_added', { name })
-    return name
+    const r = await sync.invite(Number(p.user), !!p.shared)
+    backup.auditBackup(getDb(), u, 'sync_invited', { name: (getDb().prepare('SELECT username FROM users WHERE id = ?').get(p.user) as { username: string }).username })
+    return r
   })
   handle<{ id: string; users: number[] | null; password: string }>('sync:users', 'admin', async (p, u) => {
     await auth.verifyPassword(p.password)
@@ -639,11 +635,13 @@ function registerIpc(): void {
     backup.auditBackup(getDb(), u, 'sync_left', {})
     sync.startSync()
   })
-  handle('sync:joining', 'public', () => sync.joinProgress())
-  handle('sync:cancelJoin', 'public', () => sync.cancelJoin())
-  handle<{ link: string; username: string; name: string }>('sync:join', 'public', async (p) => {
+  handle<{ invite: string; password: string }>('sync:join', 'public', async (p) => {
     assert(!auth.isSetup(), 'already_setup')
-    return sync.joinHere(p)
+    const r = await sync.joinHere({ invite: String(p.invite ?? ''), password: String(p.password ?? '') })
+    // The clinic opens at once. If that fails, the login screen is there.
+    await auth.login(r.username, p.password)
+    sync.startSync()
+    return { clinicName: r.clinicName }
   })
 
   // Updates

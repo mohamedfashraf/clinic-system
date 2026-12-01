@@ -29,11 +29,10 @@ export interface Res {
 
 const MAX_BODY = 1_500_000
 const MAX_SKEW = 5 * 60_000
-/** A request to join waits this long for an admin; only a few can wait at once, so nobody can flood the screen. */
-const JOIN_MS = 10 * 60_000
-const MAX_JOINS = 5
-const MAX_JOINS_HOUR = 30
-const ADMIN = ['/device', '/limit', '/block', '/asks', '/claim', '/reveal', '/reply', '/deny', '/reset']
+/** An invitation works for a day, and only a few can wait at once. */
+const INVITE_MS = 24 * 3_600_000
+const MAX_INVITES = 10
+const ADMIN = ['/device', '/limit', '/block', '/reset']
 /** Cloudflare's free plan: 5 GB in all, 1 GB per object. Files are spread over SHARDS objects; a little is kept free. */
 export const SHARDS = 5
 const SHARD_LIMIT = 880_000_000
@@ -67,7 +66,7 @@ export class Relay {
   constructor(
     private sql: Sql,
     /** Told after every change that other laptops should fetch. */
-    private notify: (exceptDevice: string, what?: 'new' | 'join' | 'who') => void,
+    private notify: (exceptDevice: string, what?: 'new' | 'who') => void,
     private store: Store,
     /** Rows written since the last call (Cloudflare counts them). */
     private rowsWritten: () => number,
@@ -93,8 +92,9 @@ export class Relay {
     const sql = this.sql
     this.made = true
     sql.all(`CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, pub TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0, ack INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL)`)
-    // Added later: the laptop's number (never given twice), whether only staff use it, and its own encrypted note (who is logged in).
-    for (const c of ['no INTEGER', 'limited INTEGER NOT NULL DEFAULT 0', 'note TEXT']) {
+    // Added later: the laptop's number (never given twice), whether only staff use it, its own encrypted note (who is logged in),
+    // and for an invitation: its key, whether nobody used it yet, and until when it works.
+    for (const c of ['no INTEGER', 'limited INTEGER NOT NULL DEFAULT 0', 'note TEXT', 'invite TEXT', 'pending INTEGER NOT NULL DEFAULT 0', 'exp INTEGER NOT NULL DEFAULT 0']) {
       try {
         sql.all(`ALTER TABLE devices ADD COLUMN ${c}`)
       } catch {
@@ -105,7 +105,7 @@ export class Relay {
     sql.all(`CREATE TABLE IF NOT EXISTS blobs(name TEXT NOT NULL, part INTEGER NOT NULL, shard INTEGER NOT NULL, key TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(name, part))`)
     sql.all(`CREATE TABLE IF NOT EXISTS blob_info(name TEXT PRIMARY KEY, parts INTEGER NOT NULL, dev TEXT NOT NULL, at INTEGER NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS blob_for(name TEXT NOT NULL, dev TEXT NOT NULL, PRIMARY KEY(name, dev))`)
-    sql.all(`CREATE TABLE IF NOT EXISTS asks(id TEXT PRIMARY KEY, commitment TEXT NOT NULL, at INTEGER NOT NULL, dev TEXT, claim TEXT, reveal TEXT, reply TEXT, denied INTEGER NOT NULL DEFAULT 0)`)
+    sql.all('DROP TABLE IF EXISTS asks')
     sql.all(`CREATE TABLE IF NOT EXISTS trash(shard INTEGER NOT NULL, key TEXT NOT NULL)`)
     sql.all(`CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)`)
   }
@@ -126,15 +126,17 @@ export class Relay {
   }
 
   /** Which laptop signed this request? Null when unsigned, unknown or wrong. */
-  async who(r: Req, path = r.path): Promise<{ id: string; blocked: boolean; limited: boolean } | null> {
+  async who(r: Req, path = r.path): Promise<{ id: string; blocked: boolean; limited: boolean; pending: boolean } | null> {
     const id = r.headers('x-device') ?? ''
     const time = Number(r.headers('x-time'))
     if (!Number.isFinite(time) || Math.abs(this.now() - time) > MAX_SKEW) return null
-    const d = this.one('SELECT pub, blocked, limited FROM devices WHERE id = ?', id)
+    const d = this.one('SELECT pub, blocked, limited, pending, invite FROM devices WHERE id = ?', id)
     if (!d) return null
     const text = [r.method, path, r.query.toString(), String(time), await sha256(r.body)].join('\n')
-    if (!(await verify(d.pub as string, r.headers('x-sig') ?? '', text))) return null
-    return { id, blocked: d.blocked === 1, limited: d.limited === 1 }
+    // Accepting an invitation is the one thing its key may still do afterwards (the answer may have been lost).
+    const pub = path === '/accept' ? d.invite : d.pub
+    if (!pub || !(await verify(pub as string, r.headers('x-sig') ?? '', text))) return null
+    return { id, blocked: d.blocked === 1, limited: d.limited === 1, pending: d.pending === 1 }
   }
 
   private counted = { day: '', requests: 0, rows: 0 }
@@ -156,6 +158,7 @@ export class Relay {
     if (r.method === 'GET' && r.path === '/time') return { status: 200, json: { now: this.now() } }
     if (!this.exists()) return r.method === 'POST' && r.path === '/create' ? this.create(r) : fail(404, 'no_clinic')
     this.count()
+    this.expire()
     const res = await this.answerTo(r)
     await this.emptyTrash()
     return res
@@ -178,12 +181,14 @@ export class Relay {
   private async answerTo(r: Req): Promise<Res> {
     if (r.body.length > MAX_BODY) return fail(413, 'too_big')
     if (r.method === 'POST' && r.path === '/create') return fail(409, 'exists')
-    if (r.path.startsWith('/join/')) return this.join(r)
     const me = await this.who(r)
     if (!me) return fail(401, 'unsigned')
     if (me.blocked) return fail(403, 'blocked')
     // A laptop only staff use can't manage laptops, whatever its app was changed into.
     if (me.limited && ADMIN.includes(r.path)) return fail(403, 'limited')
+    if (r.method === 'POST' && r.path === '/accept') return this.accept(r, me.id)
+    // An unused invitation can fetch its own package, nothing else.
+    if (me.pending) return r.method === 'GET' && r.path === '/blob' && r.query.get('name') === 'inv-' + me.id ? this.getBlob(r) : fail(403, 'pending')
     // Once a minute is enough for "last seen", and saves the daily writes.
     this.sql.all('UPDATE devices SET seen = ? WHERE id = ? AND seen < ?', this.now(), me.id, this.now() - 60_000)
     switch (r.method + ' ' + r.path) {
@@ -193,11 +198,6 @@ export class Relay {
       case 'POST /device': return this.addDevice(r, me.id)
       case 'POST /limit': return this.limit(r)
       case 'POST /block': return this.block(r, me.id)
-      case 'GET /asks': return this.asks()
-      case 'POST /claim': return this.claim(r, me.id)
-      case 'GET /reveal': return this.reveal(r, me.id)
-      case 'POST /reply': return this.reply(r, me.id)
-      case 'POST /deny': return this.deny(r)
       case 'PUT /blob': return this.putBlob(r, me.id)
       case 'GET /blob': return this.getBlob(r)
       case 'POST /gotblob': return this.gotBlob(r, me.id)
@@ -233,9 +233,7 @@ export class Relay {
     const had = this.one('SELECT seq FROM msgs WHERE id = ?', id)
     if (had) return { status: 200, json: { seq: had.seq } } // sent again after a lost answer
     if ((this.one('SELECT COALESCE(SUM(size), 0) AS s FROM msgs')!.s as number) > MSG_LIMIT) return fail(507, 'full')
-    this.sql.all('INSERT INTO msgs(id, dev, at, size, body) VALUES (?,?,?,?,?)', id, me, this.now(), r.body.length, buf(r.body))
-    const seq = this.one('SELECT seq FROM msgs WHERE id = ?', id)!.seq as number
-    this.sql.all("INSERT INTO meta(k, v) VALUES ('top', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", String(seq))
+    const seq = this.store1(id, me, r.body)
     this.notify(me)
     return { status: 200, json: { seq } }
   }
@@ -278,11 +276,49 @@ export class Relay {
     // Two admins can approve at the same moment: the number (and so the letter and the ids) must not be given twice.
     const no = Number(b.no)
     if (!Number.isInteger(no) || no < 0) return fail(400, 'bad_device')
+    if ((this.one('SELECT count(*) AS c FROM devices WHERE pending = 1 AND blocked = 0')!.c as number) >= MAX_INVITES) return fail(429, 'too_many_invites')
     if (this.one('SELECT 1 AS x FROM devices WHERE no = ?', no)) return fail(409, 'no_taken')
     // It starts from a snapshot, so it only needs what comes after that point.
-    this.sql.all('INSERT INTO devices(id, pub, ack, added, no, limited) VALUES (?,?,?,?,?,?)', id, pub, Number(b.from ?? 0) || 0, this.now(), no, b.limited ? 1 : 0)
+    this.sql.all('INSERT INTO devices(id, pub, invite, pending, exp, ack, added, no, limited) VALUES (?,?,?,1,?,?,?,?,?)', id, pub, pub, this.now() + INVITE_MS, Number(b.from ?? 0) || 0, this.now(), no, b.limited ? 1 : 0)
+    this.notify(me)
+    return { status: 200, json: { exp: this.now() + INVITE_MS } }
+  }
+
+  private shut(id: string): void {
+    this.sql.tx(() => {
+      this.sql.all('UPDATE devices SET blocked = 1 WHERE id = ?', id)
+      this.sql.all('DELETE FROM blob_for WHERE dev = ?', id)
+      this.dropFreeBlobs()
+      this.clean()
+    })
+  }
+
+  /** Invitations nobody used in time are closed, and their package is deleted. */
+  private expire(): void {
+    for (const d of this.sql.all('SELECT id FROM devices WHERE pending = 1 AND blocked = 0 AND exp < ?', this.now())) this.shut(d.id as string)
+  }
+
+  /** The invited PC takes its place: from now on only its own new key counts. Works once; its message goes to the others. */
+  private accept(r: Req, me: string): Res {
+    const b = this.json(r)
+    const pub = String(b.pub ?? ''), id = String(b.id ?? '')
+    if (!/^[0-9a-f]{64}$/.test(pub) || !/^[0-9a-f]{32}$/.test(id) || typeof b.msg !== 'string' || !b.msg) return fail(400, 'bad_device')
+    const d = this.one('SELECT pub, pending FROM devices WHERE id = ?', me)!
+    if (d.pending !== 1) return d.pub === pub ? { status: 200, json: {} } : fail(409, 'invite_over')
+    const body = Uint8Array.from(atob(b.msg), (c) => c.charCodeAt(0))
+    this.sql.tx(() => {
+      this.sql.all('UPDATE devices SET pub = ?, pending = 0, seen = ? WHERE id = ?', pub, this.now(), me)
+      this.store1(id, me, body)
+    })
     this.notify(me)
     return { status: 200, json: {} }
+  }
+
+  private store1(id: string, dev: string, body: Uint8Array): number {
+    this.sql.all('INSERT INTO msgs(id, dev, at, size, body) VALUES (?,?,?,?,?)', id, dev, this.now(), body.length, buf(body))
+    const seq = this.one('SELECT seq FROM msgs WHERE id = ?', id)!.seq as number
+    this.sql.all("INSERT INTO meta(k, v) VALUES ('top', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", String(seq))
+    return seq
   }
 
   private limit(r: Req): Res {
@@ -309,87 +345,8 @@ export class Relay {
     const id = String(this.json(r).id ?? '')
     if (id === me) return fail(400, 'self')
     if (!this.one('SELECT 1 AS x FROM devices WHERE id = ?', id)) return fail(404, 'not_found')
-    this.sql.tx(() => {
-      this.sql.all('UPDATE devices SET blocked = 1 WHERE id = ?', id)
-      this.sql.all('DELETE FROM blob_for WHERE dev = ?', id)
-      this.sql.all('DELETE FROM asks WHERE dev = ?', id)
-      this.dropFreeBlobs()
-      this.clean()
-    })
+    this.shut(id)
     this.notify(me)
-    return { status: 200, json: {} }
-  }
-
-  // ---------- joining ----------
-  // The new PC sends a commitment to its keys; an admin's PC answers with its random part; only then are the keys shown.
-  // Both screens calculate the same number from all of it, so nobody in between (also not this service) can put in
-  // other keys without the numbers being different.
-
-  private open(id: string): Record<string, unknown> | undefined {
-    return this.one('SELECT * FROM asks WHERE id = ? AND at >= ?', id, this.now() - JOIN_MS)
-  }
-
-  /** The new PC: no key here yet, so it is only known by the random id it chose. */
-  private join(r: Req): Res {
-    const b = this.json(r)
-    const id = r.query.get('id') ?? ''
-    if (!/^[0-9a-f]{32}$/.test(id)) return fail(400, 'bad_ask')
-    if (r.method === 'POST' && r.path === '/join/ask') {
-      const commitment = String(b.commitment ?? '')
-      if (!/^[0-9a-f]{64}$/.test(commitment) || this.one('SELECT 1 AS x FROM asks WHERE id = ?', id)) return fail(400, 'bad_ask')
-      this.sql.all('DELETE FROM asks WHERE at < ?', this.now() - 3_600_000)
-      if ((this.one('SELECT count(*) AS c FROM asks')!.c as number) >= MAX_JOINS_HOUR) return fail(429, 'too_many_asks')
-      if ((this.one('SELECT count(*) AS c FROM asks WHERE at >= ? AND reply IS NULL AND denied = 0', this.now() - JOIN_MS)!.c as number) >= MAX_JOINS) return fail(429, 'too_many_asks')
-      this.sql.all('INSERT INTO asks(id, commitment, at) VALUES (?,?,?)', id, commitment, this.now())
-      this.notify('', 'join')
-      return { status: 200, json: { minutes: JOIN_MS / 60_000 } }
-    }
-    const a = this.open(id)
-    if (!a) return fail(404, 'expired')
-    if (a.denied) return fail(403, 'denied')
-    if (r.method === 'GET' && r.path === '/join/state') return { status: 200, json: { claim: a.claim, reply: a.reply } }
-    if (r.method === 'POST' && r.path === '/join/reveal') {
-      const text = String(b.reveal ?? '')
-      if (!a.claim || a.reveal || !text || text.length > 20_000) return fail(409, 'bad_ask')
-      this.sql.all('UPDATE asks SET reveal = ? WHERE id = ?', text, id)
-      this.notify('', 'join')
-      return { status: 200, json: {} }
-    }
-    return fail(404, 'not_found')
-  }
-
-  private asks(): Res {
-    return { status: 200, json: { rows: this.sql.all('SELECT id, at, dev FROM asks WHERE at >= ? AND reply IS NULL AND denied = 0 ORDER BY at', this.now() - JOIN_MS) } }
-  }
-
-  /** One admin PC takes the request: the number is calculated with its random part. */
-  private claim(r: Req, me: string): Res {
-    const b = this.json(r)
-    const a = this.open(String(b.id ?? ''))
-    if (!a || a.denied) return fail(404, 'expired')
-    if (a.claim && a.dev !== me) return fail(409, 'taken')
-    const claim = String(b.claim ?? '')
-    if (!a.claim && claim && claim.length < 2000) this.sql.all('UPDATE asks SET dev = ?, claim = ? WHERE id = ?', me, claim, a.id as string)
-    return { status: 200, json: { commitment: a.commitment } }
-  }
-
-  private reveal(r: Req, me: string): Res {
-    const a = this.open(r.query.get('id') ?? '')
-    if (!a || a.denied || a.dev !== me) return fail(404, 'expired')
-    return { status: 200, json: { reveal: a.reveal } }
-  }
-
-  private reply(r: Req, me: string): Res {
-    const b = this.json(r)
-    const a = this.open(String(b.id ?? ''))
-    if (!a || a.denied || a.dev !== me || !a.reveal) return fail(404, 'expired')
-    this.sql.all('UPDATE asks SET reply = ? WHERE id = ?', String(b.reply ?? ''), a.id as string)
-    return { status: 200, json: {} }
-  }
-
-  private deny(r: Req): Res {
-    this.sql.all('UPDATE asks SET denied = 1 WHERE id = ? AND reply IS NULL', String(this.json(r).id ?? ''))
-    this.notify('', 'join')
     return { status: 200, json: {} }
   }
 

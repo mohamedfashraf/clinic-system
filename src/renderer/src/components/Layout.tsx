@@ -27,7 +27,6 @@ import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
 import { NoticeBell } from './NoticeBell'
-import { JoinRequests } from './JoinRequests'
 import { SyncBadge, useSync } from './SyncBadge'
 
 function useAutoLock(minutes: number, onLock: () => void): void {
@@ -231,7 +230,6 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
         </div>
       </AppShell.Main>
       {can('patients') && <GlobalSearch />}
-      {isAdmin && syncOn && <JoinRequests />}
       <ChangePasswordModal opened={pwOpen} onClose={() => setPwOpen(false)} />
     </AppShell>
   )

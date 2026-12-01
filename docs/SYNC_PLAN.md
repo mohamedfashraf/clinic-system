@@ -66,9 +66,11 @@ A laptop with an older app version stops receiving and says "Update this laptop"
 ### 4. Security
 - Every change is encrypted on the laptop (AES-256-GCM, `crypto.ts`) with a random sync key. The service sees sizes, times and laptop ids only.
 - Each laptop has its own signing key (Ed25519); the service refuses unsigned or blocked laptops and can't forge changes.
-- **Add a laptop:** the clinic link (not secret) + an admin's approval. The new laptop commits to its keys, the admin's PC answers with a random part,
-  both screens show the same 6 digits, and the keys and data are sent encrypted for that laptop only. "Who can log in" decides whose passwords it gets.
-  The number contains the new laptop's own secret random part: with the promise alone, a service in between could try answers until the numbers match.
+- **Add a laptop:** a personal invitation (128 random bits, after # in the link). Everything comes from it by HKDF: the id and the signing key the service knows,
+  and the key of the package, which it never gets. The package holds a copy of the (encrypted) database and the person's login: the master key opens only
+  with their password. It works once, for 24 hours, can be cancelled, and is cancelled when the person is disabled or gets a new password. The new PC then
+  replaces the invitation's keys with its own (message "accept"). Limit: who has the invitation AND the password can join, and with the invitation alone
+  a weak password can be guessed offline.
 - **A laptop only staff can log in on** can't manage laptops or users, change settings or rewrite the activity log, even with a changed app: the other
   laptops ignore it and the service refuses it. A laptop for "Everyone", or with an admin, is fully trusted.
 - **Who is connected:** each laptop leaves a note (user, app version) on its open line, encrypted and signed like every message.
@@ -82,11 +84,11 @@ A laptop with an older app version stops receiving and says "Update this laptop"
 ### 5. Restoring a backup with sync on
 Restoring on one laptop would fight with the others. So: "Restore" becomes **Restore for all laptops** (admin, password, clear
 warning). It starts a new generation; every other laptop saves a safety backup, then takes the restored data. On a new PC,
-restoring a daily backup leaves sync off until that PC is added again with a code.
+restoring a daily backup leaves sync off until that PC is invited again.
 
 ### 6. Screens
 - **Header:** Online / Offline / Sending 3... / Problem. Clicking it shows last sync, waiting changes and the laptops with last seen.
-- **First screen:** third choice "Join my clinic" (code).
+- **First screen:** third choice "Join my clinic" (invitation + password).
 - **Settings > Laptops** (admin): turn on, add, rename, letter, block, storage used. Laptop name recorded in the activity log.
 - Sync is **off by default**: a single PC works exactly as today.
 - Arabic + English, help on every input, black style, Lucide icons.

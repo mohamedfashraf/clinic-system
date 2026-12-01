@@ -28,8 +28,8 @@ You need it only if you use the app on several laptops. Do this once, on one PC 
 
 1. First laptop (the one with the data): Settings › Laptops. The setup code is `https://your-address/#your-setup-key`. Save it as
    `ClinicManager-Sync\sync-setup.txt` in your Windows user folder and the app finds it (only the password is left), or paste it. It is a secret.
-2. Every other laptop: send the **clinic link** (Settings › Laptops › Invite). There, install the app, choose **Join my clinic**, paste the link and type the username.
-   Your screen asks for approval: compare the number with the person on the phone, choose who may log in there, and approve.
+2. Every other laptop: Settings › Laptops › **Invite**, choose the person and send them the invitation. There, install the app, choose **Join my clinic**,
+   paste it and type that person's password. It works once and for a day. Send the password separately.
 
 ## Good to know
 

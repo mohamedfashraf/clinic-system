@@ -2,8 +2,9 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { openEncrypted, migrate, MIGRATIONS, type DB } from '../db'
 import { BLOCK } from '../ids'
 import type { Keystore } from '../keystore'
-import { getState, KEEP_STATE, setState, signed, SyncError, type Device, type Http, type Identity } from './client'
-import { commitment, joinNumber, makeKeys, randomId, seal, sign, unseal, unwrapMine, wrapFor, type Claim, type Reveal } from './crypto'
+import { unwrapKey } from '../crypto'
+import { acceptDevice, getState, KEEP_STATE, roster, SCHEMA, setState, signed, SyncError, type Device, type Http, type Identity } from './client'
+import { inviteKeys, makeKeys, packMessage, randomId, seal, sign, unseal } from './crypto'
 import { attachSync } from './log'
 
 /** The address as typed -> "https://host". Plain http only on this PC (tests). */
@@ -22,13 +23,13 @@ export function readSetup(text: string): { url: string; setupKey: string } {
   return { url: cleanUrl(m[1]), setupKey: m[2] }
 }
 
-/** The clinic link: where the service is and which clinic. It is not a secret: joining needs an admin's approval. */
-export const clinicLink = (me: Pick<Identity, 'url' | 'clinic'>): string => `${me.url}/j/${me.clinic}`
+/** An invitation: where the service is, which clinic, and after # the secret (a browser would never send that part). */
+export const inviteLink = (me: Pick<Identity, 'url' | 'clinic'>, secret: string): string => `${me.url}/j/${me.clinic}#${secret}`
 
-export function readLink(text: string): { url: string; clinic: string } {
-  const m = /((?:https?:\/\/)?[a-z0-9.-]+(?::\d+)?)\/j\/([0-9a-f]{32})/i.exec(text.trim())
-  if (!m) throw new SyncError('bad_link')
-  return { url: cleanUrl(m[1]), clinic: m[2].toLowerCase() }
+export function readInvite(text: string): { url: string; clinic: string; secret: string } {
+  const m = /((?:https?:\/\/)?[a-z0-9.-]+(?::\d+)?)\/j\/([0-9a-f]{32})#([0-9a-f]{32})(?![0-9a-f])/i.exec(text.trim())
+  if (!m) throw new SyncError('bad_invite')
+  return { url: cleanUrl(m[1]), clinic: m[2].toLowerCase(), secret: m[3].toLowerCase() }
 }
 
 // ---------- this laptop's identity (sync.json), encrypted with the master key ----------
@@ -82,76 +83,78 @@ export async function createClinic(db: DB, http: Http, o: { url: string; setupKe
 export interface Joined {
   me: Identity
   mk: Buffer
+  username: string
   keystore: Keystore
 }
 
-/** New laptop: promise our keys, get the admin's random part, show our keys and the number, and wait for the approval. */
-export async function joinClinic(http: Http, o: {
-  link: string
-  username: string
-  name: string
-  dbFile: string
-  wait: (ms: number) => Promise<void>
-  timeoutMs?: number
-  onStep?: (step: 'asked' | 'number' | 'downloading', number?: string) => void
-  cancelled?: () => boolean
-}): Promise<Joined> {
-  const { url, clinic } = readLink(o.link)
-  const me: Identity = { url, clinic, id: randomId(), no: 0, letter: '', name: o.name.trim().slice(0, 40) || 'Laptop', keys: makeKeys() }
-  const reveal: Reveal = { id: me.id, sign: me.keys.signPub, box: me.keys.boxPub, nonce: randomId() + randomId(), name: me.name, username: o.username.trim().slice(0, 40) }
-  const base = `${url}/c/${clinic}/join`
-  const id = me.id
-  await ask(http, 'POST', `${base}/ask?id=${id}`, {}, Buffer.from(JSON.stringify({ commitment: commitment(reveal) })))
-  o.onStep?.('asked')
-  type Reply = { mk: string; no: number; letter: string; keystore: Keystore; blob: string; key: string }
-  const until = Date.now() + (o.timeoutMs ?? 10 * 60_000)
-  let claim: Claim | null = null
-  let got: Reply | null = null
-  while (!got) {
-    if (o.cancelled?.()) throw new SyncError('cancelled')
-    if (Date.now() > until) throw new SyncError('join_timeout')
-    const r = await ask(http, 'GET', `${base}/state?id=${id}`)
-    if (!claim && r.claim) {
-      claim = JSON.parse(String(r.claim)) as Claim
-      await ask(http, 'POST', `${base}/reveal?id=${id}`, {}, Buffer.from(JSON.stringify({ reveal: wrapFor(claim.box, Buffer.from(JSON.stringify(reveal)), 'reveal|' + id) })))
-      o.onStep?.('number', joinNumber(clinic, reveal, claim))
-    }
-    if (claim && r.reply) got = JSON.parse(unwrapMine(me.keys, String(r.reply), `reply|${clinic}|${id}`).toString('utf8')) as Reply
-    else await o.wait(1500)
-  }
-  const reply: Reply = got
-  o.onStep?.('downloading')
-  me.no = reply.no
-  me.letter = reply.letter
-  const mk = Buffer.from(reply.mk, 'hex')
-  const t = await ask(http, 'GET', `${url}/c/${clinic}/time`)
-  const offset = Number(t.now) - Date.now()
+/**
+ * New laptop: fetch the package, open it with the invitation, open the master key with the person's password, and only
+ * then use the invitation up. A wrong password changes nothing.
+ */
+export async function joinClinic(http: Http, o: { invite: string; password: string; name: string; dbFile: string }): Promise<Joined> {
+  const { url, clinic, secret } = readInvite(o.invite)
+  const inv = inviteKeys(secret, clinic)
+  const now = Number((await ask(http, 'GET', `${url}/c/${clinic}/time`)).now)
+  if (!Number.isFinite(now)) throw new SyncError('not_a_service')
+  const offset = now - Date.now()
+  const guest = { url, clinic, id: inv.id, keys: inv.keys }
   const chunks: Buffer[] = []
   for (let i = 0, parts = 1; i < parts; i++) {
-    const s = signed(me, 'GET', '/blob', { name: reply.blob, part: String(i) }, Buffer.alloc(0), Date.now() + offset)
+    const s = signed(guest, 'GET', '/blob', { name: 'inv-' + inv.id, part: String(i) }, Buffer.alloc(0), Date.now() + offset)
     const r = await http('GET', s.url, s.headers)
-    if (r.status >= 400) throw new SyncError(String(body(r).error ?? 'http_' + r.status))
+    if (r.status >= 400) {
+      const code = String(body(r).error ?? 'http_' + r.status)
+      throw new SyncError(['blocked', 'unsigned', 'no_clinic', 'no_blob', 'no_part'].includes(code) ? 'invite_over' : code)
+    }
     parts = r.body.readUInt32BE(0)
     chunks.push(r.body.subarray(4))
   }
-  const file = unseal(Buffer.from(reply.key, 'hex'), Buffer.concat(chunks), 'blob|' + reply.blob)
-  for (const x of ['', '-wal', '-shm', '-journal']) rmSync(o.dbFile + x, { force: true })
-  writeFileSync(o.dbFile, file)
+  const all = unseal(inv.pack, Buffer.concat(chunks), 'blob|inv-' + inv.id)
+  const n = all.readUInt32BE(0)
+  const p = JSON.parse(all.subarray(4, 4 + n).toString('utf8')) as { user: number; no: number; letter: string; keystore: Keystore }
+  const login = p.keystore.users.find((u) => u.id === p.user)
+  const mk = login ? await unwrapKey(login.wrapped, o.password) : null
+  if (!login || !mk) throw new SyncError('wrong_password')
+  const me: Identity = { url, clinic, id: inv.id, no: p.no, letter: p.letter, name: o.name.trim().slice(0, 40) || 'Laptop', keys: { ...makeKeys(), old: { boxPub: inv.keys.boxPub, boxPriv: inv.keys.boxPriv } } }
+  const clear = (): void => ['', '-wal', '-shm', '-journal'].forEach((x) => rmSync(o.dbFile + x, { force: true }))
+  clear()
+  writeFileSync(o.dbFile, all.subarray(4 + n))
   const db = openEncrypted(o.dbFile, mk)
   try {
     if ((db.pragma('user_version', { simple: true }) as number) > MIGRATIONS.length) throw new SyncError('update_needed')
     migrate(db)
     if (db.pragma('quick_check', { simple: true }) !== 'ok') throw new SyncError('bad_copy')
+    if (!roster(db).some((d) => d.id === me.id && d.pending)) throw new SyncError('bad_copy')
     becomeDevice(db, me)
+    const mine = { sign: me.keys.signPub, box: me.keys.boxPub, name: me.name }
+    acceptDevice(db, me.id, mine)
+    const keys = JSON.parse(getState(db, 'epochs') ?? '{}') as Record<string, string>
+    const epoch = Math.max(...Object.keys(keys).map(Number))
+    const id = randomId()
+    const msg = packMessage({ v: SCHEMA, k: 'accept', ...mine }, { clinic, dev: me.id, id, epoch, key: Buffer.from(keys[String(epoch)], 'hex'), keys: inv.keys })
+    const data = Buffer.from(JSON.stringify({ pub: me.keys.signPub, id, msg: msg.toString('base64') }))
+    // The answer can get lost: asking again with the same keys is safe.
+    for (let i = 0; ; i++) {
+      try {
+        const s = signed(guest, 'POST', '/accept', {}, data, Date.now() + offset)
+        const r = await http('POST', s.url, s.headers, data)
+        if (r.status >= 400) throw new SyncError(body(r).error === 'blocked' ? 'invite_over' : String(body(r).error ?? 'http_' + r.status))
+        break
+      } catch (e) {
+        if (e instanceof SyncError || i >= 4) throw e
+        await new Promise((r) => setTimeout(r, 300 * (i + 1)))
+      }
+    }
   } catch (e) {
     db.close()
-    rmSync(o.dbFile, { force: true })
+    clear()
     throw e
   }
   db.close()
-  const s = signed(me, 'POST', '/gotblob', {}, Buffer.from(JSON.stringify({ name: reply.blob })), Date.now() + offset)
-  await http('POST', s.url, s.headers, Buffer.from(JSON.stringify({ name: reply.blob }))).catch(() => {})
-  return { me, mk, keystore: { ...reply.keystore, failed: {} } }
+  const done = Buffer.from(JSON.stringify({ name: 'inv-' + me.id }))
+  const s = signed(me, 'POST', '/gotblob', {}, done, Date.now() + offset)
+  await http('POST', s.url, s.headers, done).catch(() => {})
+  return { me, mk, username: login.username, keystore: { ...p.keystore, failed: {} } }
 }
 
 /** A database copied from another laptop becomes this laptop's: its number, its letter, its own block of ids. */
