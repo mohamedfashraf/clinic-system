@@ -442,6 +442,14 @@ describe('several laptops: numbers, ids and stock', () => {
     expect([db.pragma('user_version', { simple: true }), (db.prepare('SELECT count(*) c FROM products').get() as { c: number }).c, db.pragma('foreign_keys', { simple: true })]).toEqual([6, 1, 1])
   })
 
+  it('the app never turns off the safety against power cuts', () => {
+    const files = readdirSync('src', { recursive: true, withFileTypes: true }).filter((x) => x.isFile() && /.tsx?$/.test(x.name)).map((x) => join(x.parentPath, x.name))
+    expect(files.length).toBeGreaterThan(50)
+    for (const f of files) expect([f, /synchronous/i.test(readFileSync(f, 'utf8'))]).toEqual([f, false])
+    const { db } = freshDb()
+    expect(db.pragma('synchronous', { simple: true })).toBe(0) // only here, by tests/setup.ts
+  })
+
   it('every version of the database can be upgraded', async () => {
     for (let v = 1; v < MIGRATIONS.length; v++) {
       await new Promise((r) => setTimeout(r, 0))

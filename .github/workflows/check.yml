@@ -27,4 +27,7 @@ jobs:
         shell: bash
         env:
           FUZZ: 2
+          # The fast disk of GitHub's machine.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: bash .github/ci-test.sh npm test

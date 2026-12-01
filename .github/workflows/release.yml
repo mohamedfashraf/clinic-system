@@ -29,9 +29,12 @@ jobs:
         shell: bash
         env:
           FUZZ: 2
+          # The fast disk of GitHub's machine.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
-          npm run typecheck
-          npm test
+          bash .github/ci-test.sh npm run typecheck
+          bash .github/ci-test.sh npm test
 
       # Build the installer WITHOUT uploading (electron-builder uploads files in parallel and can split
       # one version into several releases). Then create the release with all files in one command.
