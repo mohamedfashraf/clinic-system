@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, Menu, screen, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, Menu, screen, shell } from 'electron'
+import { findInvite } from './sync/join'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { extname, join, resolve } from 'path'
 import type { AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, SessionUser, Settings } from '@shared/types'
@@ -635,6 +636,8 @@ function registerIpc(): void {
     backup.auditBackup(getDb(), u, 'sync_left', {})
     sync.startSync()
   })
+  // A new PC: an invitation copied from the message opens the joining step at once. Only before setup, and only the invitation.
+  handle('sync:clipInvite', 'public', () => (auth.isSetup() ? null : findInvite(clipboard.readText().slice(0, 20000))))
   handle<{ invite: string; password: string }>('sync:join', 'public', async (p) => {
     assert(!auth.isSetup(), 'already_setup')
     const r = await sync.joinHere({ invite: String(p.invite ?? ''), password: String(p.password ?? '') })

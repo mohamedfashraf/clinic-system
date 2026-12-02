@@ -21,7 +21,7 @@ import { migrate, openEncrypted, type DB } from '../src/main/db'
 import type { Keystore } from '../src/main/keystore'
 import { getState, letterOf, roster, setState, SyncClient, type Http, type Identity } from '../src/main/sync/client'
 import { inviteKeys, packMessage, randomId, unwrapMine, wrapFor, makeKeys, openMessage } from '../src/main/sync/crypto'
-import { applyKeep, becomeDevice, createClinic, inviteLink, joinClinic, keepOf, loadIdentity, readInvite, readSetup, saveIdentity } from '../src/main/sync/join'
+import { applyKeep, becomeDevice, createClinic, findInvite, inviteLink, joinClinic, keepOf, loadIdentity, readInvite, readSetup, saveIdentity } from '../src/main/sync/join'
 import { attachSync, waiting } from '../src/main/sync/log'
 import { createPatient, searchPatients, updatePatient } from '../src/main/services/patients'
 import { createInvoice, getInvoice } from '../src/main/services/invoices'
@@ -140,6 +140,20 @@ const names = (l: Laptop): string[] => (l.db.prepare('SELECT full_name AS n FROM
 const add1 = (l: Laptop, name: string): number => createPatient(l.db, user, { full_name: name, phone: '01099998888' } as never)
 
 describe('the service', () => {
+  it('an invitation opened in a browser shows how to join; a new PC finds it in a copied message', async () => {
+    expect(isInvitePath('/j/' + 'a1'.repeat(16))).toBe(true)
+    for (const p of ['/', '/j/', '/j/xyz', '/c/' + 'a1'.repeat(16) + '/sync', '/j/' + 'a1'.repeat(16) + '/x']) expect(isInvitePath(p)).toBe(false)
+    const r = invitePage()
+    expect(r.headers.get('content-type')).toContain('text/html')
+    expect(r.headers.get('referrer-policy')).toBe('no-referrer')
+    const html = await r.text()
+    for (const w of ['Join my clinic', 'الانضمام إلى عيادتي', 'releases/latest', 'location.href']) expect(html).toContain(w)
+    // The app takes only the invitation out of the copied text.
+    const link = 'https://clinic.example.workers.dev/j/' + 'a1'.repeat(16) + '#' + 'b2'.repeat(16)
+    expect(findInvite('مرحبا\nYou are invited.\n' + link.replace('#' + 'b2'.repeat(16), '#' + 'B2'.repeat(16)) + '\nIt works once.')).toBe(link)
+    for (const t of ['', 'hello', link.slice(0, -1), link.replace('#', '/')]) expect(findInvite(t)).toBeNull()
+  })
+
   it('two laptops: join with a code, then everything goes both ways, also after being offline', async () => {
     const s = service()
     const a = await first(s.http)

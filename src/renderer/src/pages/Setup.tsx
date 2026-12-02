@@ -1,6 +1,6 @@
 import { PreAuthFooter } from '../components/AppFooter'
 import { L } from '../components/FieldLabel'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
 import { ArchiveRestore as IconDatabaseImport, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -31,6 +31,24 @@ export default function Setup(): JSX.Element {
   const [exportPw, setExportPw] = useState('')
 
   const [invite, setInvite] = useState('')
+  const [found, setFound] = useState(false)
+  // An invitation copied from the message (WhatsApp, email, the browser page): go straight to joining, only the password left.
+  const atStart = step === 0 || (mode === 'join' && !invite.trim())
+  useEffect(() => {
+    if (!atStart) return
+    const look = (): void => {
+      void call<string | null>('sync:clipInvite').then((link) => {
+        if (!link) return
+        setInvite(link)
+        setFound(true)
+        setMode('join')
+        setStep(1)
+      }).catch(() => undefined)
+    }
+    look()
+    window.addEventListener('focus', look)
+    return () => window.removeEventListener('focus', look)
+  }, [atStart])
   const join = async (): Promise<void> => {
     setBusy(true)
     try {
@@ -148,11 +166,11 @@ export default function Setup(): JSX.Element {
             {mode === 'join' ? (
               <form onSubmit={(e) => { e.preventDefault(); void join() }}>
                 <Stack mt="sm" gap="sm">
-                  <Text size="sm">{t('sync.joinHint')}</Text>
+                  {found ? <Alert color="gray" variant="light" p="xs">{t('sync.inviteFound')}</Alert> : <Text size="sm">{t('sync.joinHint')}</Text>}
                   <TextInput label={<L k="sync.invitation" />} value={invite} onChange={(e) => setInvite(e.currentTarget.value)} classNames={{ input: 'ltr' }} disabled={busy} required data-autofocus />
-                  <PasswordInput label={<L k="sync.joinPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} disabled={busy} required />
+                  <PasswordInput label={<L k="sync.joinPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} disabled={busy} required autoFocus={found} />
                   <Group justify="space-between" mt={4}>
-                    <Button variant="default" onClick={() => { setPw(''); setStep(0) }} disabled={busy}>{t('common.back')}</Button>
+                    <Button variant="default" onClick={() => { setPw(''); setInvite(''); setFound(false); setStep(0) }} disabled={busy}>{t('common.back')}</Button>
                     <Button type="submit" loading={busy} disabled={!invite.trim() || !pw}>{t('sync.join')}</Button>
                   </Group>
                 </Stack>

@@ -511,7 +511,7 @@ const en = {
     how3: 'From then on each laptop sends what changes, encrypted. The others receive it within about a second, or when they are next online.',
     how4: 'Another clinic that installs the same app has its own keys, users and data. Without your invitation it can never see or join yours.',
     restoreAll: 'This replaces the data on ALL laptops. Changes made since this backup, on any laptop, are lost (each one keeps a safety copy first).',
-    joinInstead: 'Invited to a clinic? Join my clinic', joinTitle: 'Join my clinic', join: 'Join', joinHint: 'Paste the invitation you received and type your password. Your clinic then opens.',
+    joinInstead: 'Invited to a clinic? Join my clinic', joinTitle: 'Join my clinic', inviteFound: 'Invitation found. Type your password to open your clinic.', join: 'Join', joinHint: 'Paste the invitation you received and type your password. Your clinic then opens.',
     joined: 'Welcome to {{name}}',
     minus: '{{qty}}: used on two laptops', overpaid: 'Paid {{amount}} too much'
   },

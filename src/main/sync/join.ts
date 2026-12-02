@@ -32,6 +32,16 @@ export function readInvite(text: string): { url: string; clinic: string; secret:
   return { url: cleanUrl(m[1]), clinic: m[2].toLowerCase(), secret: m[3].toLowerCase() }
 }
 
+/** An invitation found in some text (the clipboard), written the way the app makes them, or null. */
+export function findInvite(text: string): string | null {
+  try {
+    const { url, clinic, secret } = readInvite(text)
+    return `${url}/j/${clinic}#${secret}`
+  } catch {
+    return null
+  }
+}
+
 // ---------- this laptop's identity (sync.json), encrypted with the master key ----------
 export function saveIdentity(file: string, me: Identity, mk: Buffer): void {
   const { keys, ...open } = me
