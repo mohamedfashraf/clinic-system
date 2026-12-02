@@ -15,6 +15,7 @@ const { dir } = vi.hoisted(() => {
 vi.mock('electron', () => ({ app: { getPath: () => dir, getAppPath: () => process.cwd(), getVersion: () => '0.0.0-test' } }))
 
 import { Relay, SHARDS, type Store } from '../relay/src/core'
+import { invitePage, isInvitePath } from '../relay/src/page'
 import { randomKey, unwrapKey, wrapKey } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import type { Keystore } from '../src/main/keystore'

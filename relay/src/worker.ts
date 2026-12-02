@@ -1,3 +1,4 @@
+import { invitePage, isInvitePath } from './page'
 import { DurableObject } from 'cloudflare:workers'
 import { Relay, type Bind, type Req } from './core'
 
@@ -138,7 +139,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     const m = /^\/c\/([0-9a-f]{32})\//.exec(url.pathname)
-    if (!m) return new Response('Clinic sync', { status: 404 })
+    if (!m) return request.method === 'GET' && isInvitePath(url.pathname) ? invitePage() : new Response('Clinic sync', { status: 404 })
     if (url.pathname.endsWith('/create') && (!env.SETUP_KEY || request.headers.get('x-setup') !== env.SETUP_KEY)) {
       return Response.json({ error: 'setup_key' }, { status: 403 })
     }
