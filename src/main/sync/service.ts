@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { isDevAccess } from '@shared/access'
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { homedir, hostname, tmpdir } from 'os'
 import { join } from 'path'
@@ -258,7 +259,7 @@ function refreshUser(): void {
   if (!row || !row.active) {
     stopSync()
     clearSession()
-  } else setUser({ id: u.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access) })
+  } else setUser({ id: u.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access), ...(isDevAccess(row.role, row.access) && { dev: true }) })
   broadcastChange('session:changed')
 }
 

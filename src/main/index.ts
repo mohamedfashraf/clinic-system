@@ -1,8 +1,10 @@
 import { app, BrowserWindow, clipboard, dialog, Menu, screen, shell } from 'electron'
 import { findInvite } from './sync/join'
+import * as dev from './dev'
+import { devLogEntries, startDevLog } from './devlog'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { extname, join, resolve } from 'path'
-import type { AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, SessionUser, Settings } from '@shared/types'
+import type { DevHealth, AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, SessionUser, Settings } from '@shared/types'
 import { handle, setAllowedOrigin } from './ipc'
 import { listNotices, markNoticesRead } from './services/notices'
 import { AppError, assert } from './errors'
@@ -264,7 +266,7 @@ function registerIpc(): void {
   // Names only, for the "Done by" picker on the sale screen (any logged-in user).
   handle('users:names', 'user', () => auth.listUsers().filter((x) => x.active).map((x) => x.display_name))
   handle<auth.UserInput>('users:create', 'admin', (p) => auth.createUser(p))
-  handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; access?: Page[] | null; active?: boolean }>('users:update', 'admin', (p) =>
+  handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; access?: Page[] | null; active?: boolean; dev?: boolean }>('users:update', 'admin', (p) =>
     auth.updateUser(p.id, p)
   )
   handle<{ id: number; password: string }>('users:resetPassword', 'admin', async (p) => {
@@ -603,6 +605,24 @@ function registerIpc(): void {
     }, 300)
   })
 
+  // Developer screens: the app's health only (src/main/dev.ts).
+  handle('dev:health', 'dev', async (): Promise<DevHealth> => {
+    const db = getDb()
+    const list = backup.listAutoBackups(backupDir())
+    const st = sync.syncStatus()
+    return {
+      ...dev.health(db, STARTED),
+      sync: st,
+      laptops: st.on ? await sync.devices().catch(() => null) : null,
+      backup: backupStatus(),
+      backups: { count: list.length, bytes: list.reduce((n, b) => n + b.size, 0), newest: list[0]?.createdAt ?? null },
+      updater: getUpdaterStatus(),
+      emailWaiting: pendingEmailCount(db)
+    }
+  })
+  handle<AuditFilter>('dev:logins', 'dev', (f) => dev.logins(getDb(), f ?? {}))
+  handle('dev:errors', 'dev', () => devLogEntries())
+
   // Several laptops (docs/SYNC_PLAN.md)
   handle('sync:status', 'user', () => sync.syncStatus())
   handle('sync:now', 'user', () => sync.kick(0))
@@ -657,6 +677,9 @@ function registerIpc(): void {
   handle('app:openAuthor', 'public', () => shell.openExternal('https://github.com/mohamedfashraf'))
   handle('app:openReleases', 'public', () => shell.openExternal('https://github.com/mohamedfashraf/clinic-system/releases'))
 }
+
+const STARTED = Date.now()
+startDevLog()
 
 app.whenReady().then(() => {
   if (!isDev) Menu.setApplicationMenu(null)

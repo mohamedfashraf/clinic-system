@@ -38,6 +38,7 @@ import { SessionProvider, useSession } from './session'
 import Layout from './components/Layout'
 import Setup from './pages/Setup'
 import Login from './pages/Login'
+import DevConsole from './pages/DevConsole'
 import Dashboard from './pages/Dashboard'
 import Patients from './pages/Patients'
 import PatientProfile from './pages/PatientProfile'
@@ -114,6 +115,8 @@ function Gate(): JSX.Element {
     )
   if (!status.isSetup) return <Setup />
   if (!user) return <Login />
+  // The developer gets their own screens, and nothing of the clinic.
+  if (user.dev) return <DevConsole />
   return (
     <Layout>
       <Routes>

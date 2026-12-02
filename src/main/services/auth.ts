@@ -1,6 +1,7 @@
 import { ID } from '../ids'
 import { attachSync } from '../sync/log'
 import { existsSync } from 'fs'
+import { DEV_ACCESS, isDevAccess } from '@shared/access'
 import type { Lang, Role, SessionUser, User } from '@shared/types'
 import { generateRecoveryCode, normalizeRecoveryCode, passwordIsStrong, randomKey, unwrapKey, wrapKey } from '../crypto'
 import { migrate, MIGRATIONS, openEncrypted, type DB } from '../db'
@@ -33,7 +34,7 @@ function validUsername(u: string): boolean {
 }
 
 function toSessionUser(row: User): SessionUser {
-  return { id: row.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access) }
+  return { id: row.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access), ...(isDevAccess(row.role, row.access) && { dev: true }) }
 }
 
 export interface SetupInput {
@@ -84,6 +85,22 @@ function checkLockout(ks: Keystore, username: string): void {
   if (f && f.until > Date.now()) {
     throw new AppError('locked_out', { seconds: Math.ceil((f.until - Date.now()) / 1000) })
   }
+}
+
+/**
+ * A wrong password is remembered on this PC until someone logs in, then goes to the activity log (the database is
+ * closed while nobody is logged in). Only the name of a real user is kept: a password typed in the name box is not.
+ */
+function noteMiss(ks: Keystore, user: string | null): void {
+  ks.misses = [...(ks.misses ?? []), { user, at: nowLocal() }].slice(-100)
+  saveKeystore(ks)
+}
+
+function writeMisses(db: DB, ks: Keystore): void {
+  if (!ks.misses?.length) return
+  for (const m of ks.misses) audit(db, null, 'login_failed', null, null, { user: m.user ?? '?', at: m.at })
+  delete ks.misses
+  saveKeystore(ks)
 }
 
 function recordFailure(ks: Keystore, username: string): void {
@@ -138,6 +155,7 @@ export async function login(username: string, password: string): Promise<Session
   const mk = entry ? await unwrapKey(entry.wrapped, password ?? '') : null
   if (!entry || !mk) {
     recordFailure(ks, username)
+    noteMiss(ks, entry?.username ?? null)
     throw new AppError('invalid_credentials')
   }
   clearSession()
@@ -154,6 +172,7 @@ export async function login(username: string, password: string): Promise<Session
   db.prepare('UPDATE users SET last_login = ? WHERE id = ?').run(nowLocal(), row.id)
   const user = toSessionUser(row)
   setSession(db, mk, user)
+  writeMisses(db, ks)
   audit(db, user, 'login')
   return user
 }
@@ -258,7 +277,7 @@ export async function regenerateRecoveryCode(password: string): Promise<string> 
 // ---------- User management (admin) ----------
 
 export function listUsers(): User[] {
-  return (getDb().prepare('SELECT * FROM users ORDER BY role, username').all() as User[]).map((u) => ({ ...u, pages: parseAccess(u.role, u.access) }))
+  return (getDb().prepare('SELECT * FROM users ORDER BY role, username').all() as User[]).map((u) => (isDevAccess(u.role, u.access) ? { ...u, pages: null, dev: true } : { ...u, pages: parseAccess(u.role, u.access) }))
 }
 
 export interface UserInput {
@@ -267,6 +286,8 @@ export interface UserInput {
   role: Role
   /** Custom access: only these pages. Empty or missing = the normal access of the role. */
   access?: Page[] | null
+  /** Developer: sees only the app's health. */
+  dev?: boolean
   password: string
 }
 
@@ -276,7 +297,8 @@ export async function createUser(input: UserInput): Promise<number> {
   assert(validUsername(username), 'invalid_username')
   assert(passwordIsStrong(input.password), 'weak_password')
   assert(['admin', 'staff'].includes(input.role), 'invalid_role')
-  const access = accessToStore(input.role, input.access)
+  if (input.dev) input.role = 'staff'
+  const access = input.dev ? DEV_ACCESS : accessToStore(input.role, input.access)
   const exists = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(username)
   assert(!exists && !nameBelongsToOther(requireKeystore(), username), 'username_taken')
   const id = Number(
@@ -285,7 +307,7 @@ export async function createUser(input: UserInput): Promise<number> {
       .run(username, input.displayName.trim() || username, input.role, access, nowLocal()).lastInsertRowid
   )
   await setUserPassword(id, username, input.password)
-  audit(db, currentUser(), 'user_created', 'user', id, { username, role: input.role, ...(access && { pages: JSON.parse(access).join(', ') }) })
+  audit(db, currentUser(), 'user_created', 'user', id, { username, role: input.dev ? 'dev' : input.role, ...(access && !input.dev && { pages: JSON.parse(access).join(', ') }) })
   return id
 }
 
@@ -298,16 +320,17 @@ function activeAdminCount(db: DB, excludeId?: number): number {
 }
 
 /** Edit a user. The password stays the same: it belongs to the user's id, so even the username can change. */
-export function updateUser(id: number, patch: { username?: string; displayName?: string; role?: Role; access?: Page[] | null; active?: boolean }): void {
+export function updateUser(id: number, patch: { username?: string; displayName?: string; role?: Role; access?: Page[] | null; active?: boolean; dev?: boolean }): void {
   const db = getDb()
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined
   assert(row, 'user_not_found')
   const username = patch.username === undefined ? row.username : patch.username.trim()
   const displayName = patch.displayName === undefined ? row.display_name : patch.displayName.trim() || username
-  const role = patch.role ?? row.role
+  const dev = patch.dev ?? (patch.role === undefined && patch.access === undefined ? isDevAccess(row.role, row.access) : false)
+  const role = dev ? 'staff' : patch.role ?? row.role
   const active = patch.active === undefined ? row.active : patch.active ? 1 : 0
   assert(['admin', 'staff'].includes(role), 'invalid_role')
-  const access = accessToStore(role, patch.access === undefined ? parseAccess(row.role, row.access) : patch.access)
+  const access = dev ? DEV_ACCESS : accessToStore(role, patch.access === undefined && !isDevAccess(row.role, row.access) ? parseAccess(row.role, row.access) : patch.access)
   if (username !== row.username) {
     assert(validUsername(username), 'invalid_username')
     const taken = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id != ?').get(username, id)
@@ -336,7 +359,7 @@ export function updateUser(id: number, patch: { username?: string; displayName?:
     ...(username !== row.username && { from: row.username, to: username }),
     ...(displayName !== row.display_name && { name: displayName }),
     ...(role !== row.role && { role }),
-    ...(access !== (row.access ?? null) && { pages: access ? (JSON.parse(access) as Page[]).join(', ') : 'all' }),
+    ...(access !== (row.access ?? null) && { pages: dev ? 'dev' : access ? (JSON.parse(access) as Page[]).join(', ') : 'all' }),
     ...(active !== row.active && { active: active ? 'yes' : 'no' })
   })
   if (me && me.id === id) Object.assign(me, { username, displayName })

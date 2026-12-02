@@ -272,6 +272,7 @@ const en = {
     invoice_created: 'Sale saved',
     invoice_voided: 'Invoice voided',
     login: 'Logged in',
+    login_failed: 'Wrong password',
     logout: 'Logged out',
     password_changed: 'Password changed',
     patient_created: 'Patient added',
@@ -545,6 +546,21 @@ const en = {
     thisYear: 'This year',
     exportCsv: 'Export to Excel (CSV)'
   },
+  dev: {
+    title: 'Developer', health: 'Health', logins: 'Logins', errors: 'Errors', refresh: 'Refresh',
+    level: { ok: 'OK', warn: 'Check', bad: 'Problem' },
+    app: 'App', version: 'Version', engine: 'Engine', os: 'Windows', cpu: 'Processor', memory: 'Memory', free: '{{n}} free of {{of}}',
+    running: 'Running for', pcOn: 'PC on {{t}}',
+    database: 'Database', check: 'Integrity', schema: 'Schema', size: 'Size', dataFolder: 'Data folder', photos: 'Photos', files: '{{n}} files', emailWaiting: 'Emails waiting',
+    backups: 'Backups', lastBackup: 'Last backup', error: 'Error', kept: 'Kept', copy: 'Second copy', none: 'None', missingPhotos: 'Photos missing',
+    sync: 'Sync and laptops', syncOff: 'Sync is off on this laptop.', state: 'State', lastSync: 'Last sync', waiting: 'Changes waiting', thisLaptop: 'This laptop',
+    storage: 'Service storage', today: 'Used today', requests: '{{n}} / {{of}} requests', writes: '{{n}} / {{of}} writes',
+    laptop: 'Laptop', lastSeen: 'Last seen', behind: 'Behind', thisOne: 'this one', blocked: 'Blocked', invited: 'Invited', online: 'Online', offline: 'Offline',
+    tables: 'Rows per table',
+    all: 'All', user: 'User', when: 'When', what: 'What', noLogins: 'No logins yet',
+    errorsOnly: 'Errors', warnings: 'Warnings', errorOne: 'Error', warningOne: 'Warning', noErrors: 'No errors since the app started',
+    errorsHint: 'Since the app started on this laptop. File names are hidden.'
+  },
   settings: {
     title: 'Settings',
     clinic: 'Clinic',
@@ -605,6 +621,8 @@ const en = {
     addUser: 'New user',
     role: 'Role',
     admin: 'Admin (doctor)',
+    dev: 'Developer',
+    devHint: 'Sees only how the app is doing (health, logins, errors, sync). No patients, sales or money. Keep the password private: whoever has it sees these screens.',
     staff: 'Staff',
     lastLogin: 'Last login',
     disable: 'Disable',

@@ -5,6 +5,15 @@ import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncStatus } from '@shared/types'
 import { call, showError } from '../api'
 import { useSession } from '../session'
+import { UpdateCheck } from './AppFooter'
+
+/** Sync waits for this laptop to be updated: look for the update at once and offer it here (it still never installs by itself). */
+function NeedUpdate(): JSX.Element {
+  useEffect(() => {
+    call('updater:check').catch(() => {})
+  }, [])
+  return <UpdateCheck />
+}
 
 export function useSync(): SyncStatus | null {
   const [s, setS] = useState<SyncStatus | null>(null)
@@ -68,6 +77,7 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
         <Stack gap={8}>
           <Text size="sm" fw={600}>{text}</Text>
           <Text size="xs" c="dimmed">{s.state === 'problem' ? t(`sync.problem.${s.reason}`, t('sync.problem.other', { code: s.reason })) : t(`sync.hint.${s.state}`)}</Text>
+          {s.reason === 'update_needed' && <NeedUpdate />}
           <Text size="xs" c="dimmed" className="num">{t('sync.lastSync', { date: local(s.last) })}{s.waiting > 0 ? ` · ${t('sync.waiting', { n: s.waiting })}` : ''}</Text>
           {s.missingPhotos > 0 && <Text size="xs" c="dimmed">{t('sync.photosComing', { n: s.missingPhotos })}</Text>}
           {list.filter((d) => !d.blocked).map((d) => (

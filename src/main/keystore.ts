@@ -24,6 +24,8 @@ export interface Keystore {
   devWrapped?: Wrapped
   devEscrow?: string
   failed: Record<string, { count: number; until: number }>
+  /** Wrong passwords since the last login on this PC (written to the activity log then). Never synced. */
+  misses?: { user: string | null; at: string }[]
 }
 
 export function keystoreExists(file = keystorePath()): boolean {

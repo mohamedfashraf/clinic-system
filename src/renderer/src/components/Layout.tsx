@@ -180,7 +180,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>
-                  {user?.username} · {user?.role === 'admin' ? t('settings.admin') : user?.access ? t('settings.custom') : t('settings.staff')}
+                  {user?.username} · {user?.role === 'admin' ? t('settings.admin') : user?.dev ? t('settings.dev') : user?.access ? t('settings.custom') : t('settings.staff')}
                 </Menu.Label>
                 <Menu.Item leftSection={<IconKey size={16} />} onClick={() => setPwOpen(true)}>
                   {t('nav.changePassword')}

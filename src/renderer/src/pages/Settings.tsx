@@ -240,7 +240,7 @@ function UsersTab(): JSX.Element {
   const { t } = useTranslation()
   const { user: me, refresh } = useSession()
   const [users, setUsers] = useState<User[]>([])
-  const [openForm, setForm] = useState<{ id?: number; username: string; displayName: string; role: Role; pages: Page[] | null; active: boolean; password: string } | null>(null)
+  const [openForm, setForm] = useState<{ id?: number; username: string; displayName: string; role: Role; pages: Page[] | null; dev: boolean; active: boolean; password: string } | null>(null)
   const form = useKept(openForm)
   const rtlComma = document.documentElement.dir === 'rtl' ? '، ' : ', '
   const load = (): void => void call<User[]>('users:list').then(setUsers).catch(showError)
@@ -256,13 +256,13 @@ function UsersTab(): JSX.Element {
       showError(e)
     }
   }
-  const edit = (u: User): void => setForm({ id: u.id, username: u.username, displayName: u.display_name, role: u.role, pages: u.pages ?? null, active: !!u.active, password: '' })
+  const edit = (u: User): void => setForm({ id: u.id, username: u.username, displayName: u.display_name, role: u.role, pages: u.pages ?? null, dev: !!u.dev, active: !!u.active, password: '' })
 
   return (
     <Stack>
       <Alert color="gray" variant="light" icon={<IconShieldLock />}>{t('settings.staffLimits')}</Alert>
       <Group justify="flex-end">
-        <Button leftSection={<IconUserPlus size={16} />} onClick={() => setForm({ username: '', displayName: '', role: 'staff', pages: null, active: true, password: '' })}>
+        <Button leftSection={<IconUserPlus size={16} />} onClick={() => setForm({ username: '', displayName: '', role: 'staff', pages: null, dev: false, active: true, password: '' })}>
           {t('settings.addUser')}
         </Button>
       </Group>
@@ -281,7 +281,7 @@ function UsersTab(): JSX.Element {
             <Table.Tr key={u.id} className="clickable-row" onClick={() => edit(u)} style={{ opacity: u.active ? 1 : 0.5 }}>
               <Table.Td className="ltr">{u.username}</Table.Td>
               <Table.Td>{u.display_name} {!u.active && <Badge size="xs" color="gray">{t('settings.disabled')}</Badge>}</Table.Td>
-              <Table.Td><Badge variant={u.role === 'admin' ? 'filled' : 'light'} color={u.role === 'admin' ? 'dark' : 'gray'}>{u.role === 'admin' ? t('settings.admin') : u.pages ? t('settings.custom') : t('settings.staff')}</Badge>{u.pages && <Text size="xs" c="dimmed" mt={2}>{u.pages.map((x) => t(`settings.page.${x}`)).join(rtlComma)}</Text>}</Table.Td>
+              <Table.Td><Badge variant={u.role === 'admin' ? 'filled' : 'light'} color={u.role === 'admin' ? 'dark' : 'gray'}>{u.role === 'admin' ? t('settings.admin') : u.dev ? t('settings.dev') : u.pages ? t('settings.custom') : t('settings.staff')}</Badge>{u.pages && <Text size="xs" c="dimmed" mt={2}>{u.pages.map((x) => t(`settings.page.${x}`)).join(rtlComma)}</Text>}</Table.Td>
               <Table.Td className="num">{u.last_login?.slice(0, 16) ?? '—'}</Table.Td>
               <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
                 <Menu>
@@ -304,10 +304,10 @@ function UsersTab(): JSX.Element {
             onSubmit={async (e) => {
               e.preventDefault()
               try {
-                if (!form.id) await call('users:create', { ...form, access: form.pages })
+                if (!form.id) await call('users:create', { ...form, access: form.dev ? null : form.pages })
                 else {
                   const self = form.id === me?.id
-                  await call('users:update', { id: form.id, username: form.username, displayName: form.displayName, ...(!self && { role: form.role, access: form.pages, active: form.active }) })
+                  await call('users:update', { id: form.id, username: form.username, displayName: form.displayName, ...(!self && { role: form.role, access: form.dev ? null : form.pages, dev: form.dev, active: form.active }) })
                   if (self) await refresh() // the name in the header
                 }
                 showOk(t('common.saved'))
@@ -326,12 +326,12 @@ function UsersTab(): JSX.Element {
               ) : (
               <>
                 <SegmentedControl
-                  value={form.role === 'admin' ? 'admin' : form.pages ? 'custom' : 'staff'}
-                  onChange={(v) => setForm({ ...form, role: v === 'admin' ? 'admin' : 'staff', pages: v === 'custom' ? ['patients'] : null })}
-                  data={[{ value: 'staff', label: t('settings.staff') }, { value: 'custom', label: t('settings.custom') }, { value: 'admin', label: t('settings.admin') }]}
+                  value={form.role === 'admin' ? 'admin' : form.dev ? 'dev' : form.pages ? 'custom' : 'staff'}
+                  onChange={(v) => setForm({ ...form, role: v === 'admin' ? 'admin' : 'staff', pages: v === 'custom' ? ['patients'] : null, dev: v === 'dev' })}
+                  data={[{ value: 'staff', label: t('settings.staff') }, { value: 'custom', label: t('settings.custom') }, { value: 'admin', label: t('settings.admin') }, { value: 'dev', label: t('settings.dev') }]}
                 />
-                <Text size="xs" c="dimmed" mt={-8}>{t(form.role === 'admin' ? 'settings.adminHint' : form.pages ? 'settings.customHint' : 'settings.staffHint')}</Text>
-                {form.role !== 'admin' && form.pages && (
+                <Text size="xs" c="dimmed" mt={-8}>{t(form.role === 'admin' ? 'settings.adminHint' : form.dev ? 'settings.devHint' : form.pages ? 'settings.customHint' : 'settings.staffHint')}</Text>
+                {form.role !== 'admin' && !form.dev && form.pages && (
                   <Checkbox.Group value={form.pages} onChange={(v) => setForm({ ...form, pages: PAGES.filter((x) => v.includes(x)) })} label={<L k="settings.pages" />}>
                     <div className="page-picks">
                       {PAGES.map((x) => <Checkbox key={x} value={x} label={t(`settings.page.${x}`)} />)}

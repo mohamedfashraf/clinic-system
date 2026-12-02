@@ -274,6 +274,7 @@ const ar: Messages = {
     invoice_created: 'تسجيل بيع',
     invoice_voided: 'إلغاء فاتورة',
     login: 'تسجيل دخول',
+    login_failed: 'كلمة مرور خاطئة',
     logout: 'تسجيل خروج',
     password_changed: 'تغيير كلمة المرور',
     patient_created: 'إضافة مريض',
@@ -547,6 +548,21 @@ const ar: Messages = {
     thisYear: 'هذا العام',
     exportCsv: 'تصدير إلى Excel (CSV)'
   },
+  dev: {
+    title: 'المطوّر', health: 'الحالة', logins: 'تسجيلات الدخول', errors: 'الأخطاء', refresh: 'تحديث',
+    level: { ok: 'سليم', warn: 'راجِع', bad: 'مشكلة' },
+    app: 'البرنامج', version: 'الإصدار', engine: 'المحرك', os: 'ويندوز', cpu: 'المعالج', memory: 'الذاكرة', free: '{{n}} متاحة من {{of}}',
+    running: 'يعمل منذ', pcOn: 'الجهاز يعمل منذ {{t}}',
+    database: 'قاعدة البيانات', check: 'السلامة', schema: 'المخطط', size: 'الحجم', dataFolder: 'مجلد البيانات', photos: 'الصور', files: '{{n}} ملف', emailWaiting: 'رسائل بريد منتظرة',
+    backups: 'النسخ الاحتياطية', lastBackup: 'آخر نسخة', error: 'خطأ', kept: 'المحفوظ', copy: 'النسخة الثانية', none: 'لا يوجد', missingPhotos: 'صور مفقودة',
+    sync: 'المزامنة والأجهزة', syncOff: 'المزامنة متوقفة على هذا الجهاز.', state: 'الحالة', lastSync: 'آخر مزامنة', waiting: 'تغييرات منتظرة', thisLaptop: 'هذا الجهاز',
+    storage: 'مساحة الخدمة', today: 'المستخدم اليوم', requests: '{{n}} / {{of}} طلب', writes: '{{n}} / {{of}} كتابة',
+    laptop: 'الجهاز', lastSeen: 'آخر ظهور', behind: 'متأخر', thisOne: 'هذا', blocked: 'محظور', invited: 'مدعو', online: 'متصل', offline: 'غير متصل',
+    tables: 'عدد الصفوف في كل جدول',
+    all: 'الكل', user: 'المستخدم', when: 'الوقت', what: 'الحدث', noLogins: 'لا توجد تسجيلات دخول بعد',
+    errorsOnly: 'أخطاء', warnings: 'تحذيرات', errorOne: 'خطأ', warningOne: 'تحذير', noErrors: 'لا أخطاء منذ بدء البرنامج',
+    errorsHint: 'منذ بدء البرنامج على هذا الجهاز. أسماء الملفات مخفية.'
+  },
   settings: {
     title: 'الإعدادات',
     clinic: 'العيادة',
@@ -607,6 +623,8 @@ const ar: Messages = {
     addUser: 'مستخدم جديد',
     role: 'الصلاحية',
     admin: 'مدير (الطبيب)',
+    dev: 'مطوّر',
+    devHint: 'يرى حالة البرنامج فقط (الحالة، تسجيلات الدخول، الأخطاء، المزامنة). لا مرضى ولا مبيعات ولا أموال. احفظ كلمة المرور: من يعرفها يرى هذه الشاشات.',
     staff: 'موظف',
     lastLogin: 'آخر دخول',
     disable: 'تعطيل',

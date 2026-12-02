@@ -24,6 +24,8 @@ import { createPatient, deletePatient, getPatientProfile, searchPatients } from 
 import { listNotices, markNoticesRead } from '../src/main/services/notices'
 import { adjustBatch, createProduct, discardBatch, listMovements, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoiceDetail, listInvoices, listReceipts, voidInvoice } from '../src/main/services/invoices'
+import { getDb } from '../src/main/session'
+import { hidePaths } from '../src/main/devlog'
 import { loadKeystore, saveKeystore } from '../src/main/keystore'
 import { copyPhotos, decryptBackupTo, exportBackup, mirror, photoFiles, pruneBackups, reconcileUsers, readBackupHeader, restoreAutoOnFreshInstall, snapshot } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
@@ -32,7 +34,7 @@ import { addPhotos, deletePhoto, exportCsv, getPhotoDataUrl } from '../src/main/
 import { dashboard, profit, report } from '../src/main/services/reports'
 import { patientBalance } from '../src/main/services/patients'
 import { defaultSettings } from '../src/main/services/settings'
-import { canCall, CHANNEL_PAGES, type Page } from '../src/shared/access'
+import { can, canCall, CHANNEL_PAGES, DEV_CHANNELS, PAGES, type Page } from '../src/shared/access'
 import { accessToStore, cutDashboard, cutPatientRow, cutProfile, parseAccess } from '../src/main/access'
 import type { SessionUser } from '../src/shared/types'
 
@@ -250,7 +252,7 @@ describe('inventory & invoices', () => {
 
 describe('custom access', () => {
   const only = (...access: Page[]): SessionUser => ({ id: 2, username: 'x', displayName: 'X', role: 'staff', access })
-  const staffChannels = [...readFileSync(join(process.cwd(), 'src/main/index.ts'), 'utf8').matchAll(/handle(?:<[\s\S]*?>)?\(\s*'([a-zA-Z]+:[a-zA-Z]+)',\s*'(user|admin)'/g)].map((m) => [m[1], m[2]])
+  const staffChannels = [...readFileSync(join(process.cwd(), 'src/main/index.ts'), 'utf8').matchAll(/handle(?:<[^()]*?>)?\(\s*'([a-zA-Z]+:[a-zA-Z]+)',\s*'(user|admin)'/g)].map((m) => [m[1], m[2]])
 
   it('knows every channel staff can call, and refuses everything else', () => {
     const user = staffChannels.filter(([, a]) => a === 'user').map(([c]) => c)
@@ -263,6 +265,27 @@ describe('custom access', () => {
     )
     for (const c of ['toString', 'constructor', 'made:up']) expect(canCall(patients, c)).toBe(false)
     expect(user.every((c) => canCall({ role: 'staff', access: null }, c))).toBe(true)
+  })
+
+  it('the developer reaches only the health screens, and nobody else reaches those', () => {
+    const src = readFileSync(join(process.cwd(), 'src/main/index.ts'), 'utf8')
+    const devOnes = [...src.matchAll(/handle(?:<[^()]*?>)?\(\s*'([a-zA-Z]+:[a-zA-Z]+)',\s*'dev'/g)].map((m) => m[1])
+    expect(devOnes.sort()).toEqual([...DEV_CHANNELS].sort())
+    const dev: SessionUser = { id: 9, username: 'dev', displayName: 'Dev', role: 'staff', access: [], dev: true }
+    const user = staffChannels.filter(([, a]) => a === 'user').map(([c]) => c)
+    expect(user.filter((c) => canCall(dev, c)).sort()).toEqual(['auth:changePassword', 'auth:printRecovery', 'email:pending', 'settings:get', 'sync:now', 'sync:status'])
+    for (const c of staffChannels.filter(([, a]) => a === 'admin').map(([x]) => x)) expect(canCall(dev, c)).toBe(false)
+    for (const p of PAGES) expect(can(dev, p)).toBe(false)
+    for (const c of DEV_CHANNELS) {
+      expect(canCall(dev, c)).toBe(true)
+      for (const u of [only('patients'), { role: 'staff' as const, access: null }, { role: 'admin' as const, access: null }]) expect(canCall(u, c)).toBe(false)
+    }
+    // An older app version reads a developer as custom access with no pages: no clinic data there either.
+    expect(parseAccess('staff', '["dev"]')).toEqual([])
+    // Errors shown to the developer never carry a file name (a receipt's can hold a patient's name).
+    expect(hidePaths("ENOENT: open 'C:\\Users\\x\\Receipts\\2026\\A-0003 Sara Ali.pdf'")).toBe("ENOENT: open 'C:\\Users\\x\\Receipts\\2026\\…'")
+    expect(hidePaths('read /home/x/photos/a1b2.enc failed')).toBe('read /home/x/photos/… failed')
+    expect(hidePaths('at f (C:\\app\\out\\main\\index.js:12:3)')).toBe('at f (C:\\app\\out\\main\\index.js:12:3)')
   })
 
   it('cuts the data to the pages', () => {
@@ -850,6 +873,23 @@ describe('developer recovery', () => {
     auth.updateUser(nour, { role: 'admin' })
     expect(auth.listUsers().find((u) => u.id === nour)!.pages).toBe(null)
     auth.updateUser(nour, { role: 'staff', access: null })
+    // A developer: kept through other edits, sees no pages, and becomes normal staff again when changed.
+    const devId = await auth.createUser({ username: 'devy', displayName: 'Dev', role: 'admin', dev: true, password: 'devpass123' })
+    auth.updateUser(devId, { displayName: 'Dev One' })
+    expect(auth.listUsers().find((u) => u.id === devId)).toMatchObject({ role: 'staff', dev: true, pages: null })
+    auth.logout()
+    // Wrong passwords are written to the activity log at the next login, without names that are not users.
+    await expect(auth.login('devy', 'wrong-one')).rejects.toThrow('invalid_credentials')
+    await expect(auth.login('secret-typed-here', 'x')).rejects.toThrow('invalid_credentials')
+    const d = await auth.login('devy', 'devpass123')
+    expect(d).toMatchObject({ dev: true, access: [] })
+    const failed = getDb().prepare("SELECT details FROM audit_log WHERE action = 'login_failed'").all().map((r) => JSON.parse((r as { details: string }).details).user)
+    expect(failed.slice(-2)).toEqual(['devy', '?'])
+    expect(loadKeystore()!.misses).toBeUndefined() // written to the log, gone from this PC
+    auth.logout()
+    await auth.login('drashraf', 'newpass123')
+    auth.updateUser(devId, { role: 'staff', access: null, dev: false })
+    expect(auth.listUsers().find((u) => u.id === devId)!.dev).toBeUndefined()
     auth.updateUser(nour, { active: false })
     auth.logout()
     await expect(auth.login('nour2', 'secret456')).rejects.toThrow('account_disabled')

@@ -18,6 +18,8 @@ export interface SessionUser {
   role: Role
   /** Custom access: only these pages. null = the normal access of the role. */
   access: Page[] | null
+  /** Developer: sees only the app's health, no clinic data (shared/access.ts). */
+  dev?: boolean
 }
 
 export interface ApiOk<T> {
@@ -46,6 +48,8 @@ export interface User {
   /** Stored pages (JSON); `pages` is the same, read. */
   access: string | null
   pages?: Page[] | null
+  /** Developer (stored as staff with access ["dev"]). */
+  dev?: boolean
   active: number
   created_at: string
   last_login: string | null
@@ -570,3 +574,26 @@ export type UpdaterStatus =
   | { state: 'downloaded'; version: string }
   | { state: 'error'; message: string }
   | { state: 'dev' }
+
+/** What the developer screens show: the app's health, never clinic data. */
+export interface DevHealth {
+  app: {
+    version: string; electron: string; chrome: string; node: string; packaged: boolean; os: string; cpus: number; cpu: string
+    memoryTotal: number; memoryFree: number; pcUptime: number; appUptime: number; mainMemory: number; appMemory: number; processes: number
+  }
+  database: { version: number; latest: number; bytes: number; check: string; tables: { table: string; rows: number }[] }
+  folders: { data: { files: number; bytes: number }; photos: { files: number; bytes: number } }
+  sync: SyncStatus
+  /** Null when sync is off or the service can't be reached. */
+  laptops: SyncOverview | null
+  backup: BackupStatus
+  backups: { count: number; bytes: number; newest: string | null }
+  updater: UpdaterStatus
+  emailWaiting: number
+}
+
+export interface DevLogEntry {
+  at: string
+  level: 'error' | 'warn'
+  text: string
+}
