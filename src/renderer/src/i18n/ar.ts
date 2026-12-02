@@ -560,6 +560,7 @@ const ar: Messages = {
     clinicNameAr: 'اسم العيادة (عربي)',
     address: 'العنوان',
     phone: 'الهاتف',
+    website: 'الموقع الإلكتروني',
     logo: 'الشعار',
     chooseLogo: 'اختيار الشعار',
     removeLogo: 'إزالة',

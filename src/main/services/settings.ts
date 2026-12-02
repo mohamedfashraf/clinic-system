@@ -8,6 +8,7 @@ export function defaultSettings(): Settings {
     clinicNameAr: '',
     clinicAddress: '',
     clinicPhone: '',
+    clinicWebsite: '',
     clinicLogo: null,
     currency: 'EGP',
     autoLockMinutes: 15,
@@ -64,6 +65,9 @@ export function getSettings(db: DB): Settings {
 }
 
 /** Settings safe to send to the UI: the SMTP password is masked. */
+/** A website as people read it: no https://, www. kept, no slash at the end. */
+export const shortSite = (url: string): string => url.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+
 export function getPublicSettings(db: DB): Settings & { emailPassSet: boolean } {
   const s = getSettings(db)
   const emailPassSet = !!s.email.pass
@@ -84,6 +88,7 @@ export function saveSettings(db: DB, patch: Partial<Settings>): void {
         e.port = Number(e.port) || 465
         v = e
       }
+      if (k === 'clinicWebsite') v = String(v ?? '').trim().slice(0, 200)
       if (k === 'autoLockMinutes') v = Math.max(0, Math.min(240, Number(v) || 0))
       stmt.run(k, JSON.stringify(v))
     }

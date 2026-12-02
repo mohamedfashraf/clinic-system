@@ -1,5 +1,6 @@
 import { docNo } from '@shared/numbers'
 import type { InvoiceDetail, Lang, Payment, Settings } from '@shared/types'
+import { shortSite } from '../services/settings'
 
 const L = {
   en: {
@@ -228,7 +229,7 @@ footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); 
     ${s.clinicLogo ? `<img src="${esc(s.clinicLogo)}">` : ''}
     <div>
       <h1>${esc(clinicName)}</h1>
-      <div class="sub">${esc(s.clinicAddress)}${s.clinicAddress && s.clinicPhone ? ' · ' : ''}<bdi>${esc(s.clinicPhone)}</bdi></div>
+      <div class="sub">${[s.clinicAddress, s.clinicPhone, shortSite(s.clinicWebsite)].filter(Boolean).map((x) => `<bdi>${esc(x)}</bdi>`).join(' · ')}</div>
     </div>
   </div>
   <div class="doc">

@@ -73,6 +73,7 @@ function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Eleme
         <TextInput label={<L k="settings.clinicNameAr" />} value={s.clinicNameAr} onChange={(e) => patch({ clinicNameAr: e.currentTarget.value })} dir="rtl" />
         <TextInput label={<L k="settings.address" />} value={s.clinicAddress} onChange={(e) => patch({ clinicAddress: e.currentTarget.value })} />
         <TextInput label={<L k="settings.phone" />} value={s.clinicPhone} onChange={(e) => patch({ clinicPhone: e.currentTarget.value })} classNames={{ input: 'ltr' }} />
+        <TextInput label={<L k="settings.website" />} value={s.clinicWebsite} onChange={(e) => patch({ clinicWebsite: e.currentTarget.value })} classNames={{ input: 'ltr' }} placeholder="www.example.com" />
         <Select
           label={<L k="settings.currency" />}
           data={['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'JOD', 'USD', 'EUR']}
@@ -106,7 +107,7 @@ function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Eleme
               {s.clinicLogo && <img src={s.clinicLogo} alt="" />}
               <div style={{ minWidth: 0 }}>
                 <b>{(i18n.language === 'ar' ? s.clinicNameAr || s.clinicName : s.clinicName || s.clinicNameAr) || t('settings.clinic')}</b>
-                <small>{s.clinicAddress}{s.clinicAddress && s.clinicPhone ? ' · ' : ''}<bdi>{s.clinicPhone}</bdi></small>
+                <small>{[s.clinicAddress, s.clinicPhone, s.clinicWebsite.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')].filter(Boolean).map((x, i) => <span key={i}>{i > 0 && ' · '}<bdi>{x}</bdi></span>)}</small>
               </div>
             </div>
             {[70, 100, 100, 55, 40].map((w, i) => <i key={i} style={{ width: w + '%' }} />)}

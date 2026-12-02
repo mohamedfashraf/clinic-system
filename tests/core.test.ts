@@ -240,6 +240,10 @@ describe('inventory & invoices', () => {
     expect(html).toContain('LOT-77')
     expect(html).toContain('المدفوع الآن')
     expect(html).toContain('200.00') // remaining
+    // The website is printed the way people read it.
+    const site = receiptHtml({ detail, settings: { ...defaultSettings(), clinicPhone: '0100', clinicWebsite: ' https://www.clinic.com/ ' }, lang: 'en', payment: null, issuedBy: 'Dr', fontsCss: '' })
+    expect(site).toContain('<bdi>0100</bdi> · <bdi>www.clinic.com</bdi>')
+    expect(html).toContain('<div class="sub"></div>') // nothing filled in: no separators
     expect(html).toContain('سارة أحمد')
   })
 })

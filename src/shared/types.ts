@@ -452,6 +452,8 @@ export interface Settings {
   clinicNameAr: string
   clinicAddress: string
   clinicPhone: string
+  /** Shown on receipts without https:// ("" = none). */
+  clinicWebsite: string
   clinicLogo: string | null
   currency: string
   autoLockMinutes: number

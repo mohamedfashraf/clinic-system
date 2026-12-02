@@ -558,6 +558,7 @@ const en = {
     clinicNameAr: 'Clinic name (Arabic)',
     address: 'Address',
     phone: 'Phone',
+    website: 'Website',
     logo: 'Logo',
     chooseLogo: 'Choose logo',
     removeLogo: 'Remove',
