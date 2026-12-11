@@ -2,7 +2,7 @@ import { useSync } from '../components/SyncBadge'
 import LaptopsTab from './Laptops'
 import { useKept } from '../kept'
 import { ListSkeleton, PageLoader } from '../components/Loading'
-import { AUTHOR, UpdateCheck } from '../components/AppFooter'
+import { AUTHOR, IS_IOS, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -651,7 +651,7 @@ function UpdatesTab(): JSX.Element {
           <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{u.notes}</Text>
         </Card>
       )}
-      <Text size="xs" c="dimmed">{t('settings.autoUpdateNote')}</Text>
+      {!IS_IOS && <Text size="xs" c="dimmed">{t('settings.autoUpdateNote')}</Text>}
     </Stack>
   )
 }

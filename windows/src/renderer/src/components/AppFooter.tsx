@@ -8,6 +8,9 @@ import { useSession } from '../session'
 
 export const AUTHOR = 'mohamedfashraf'
 
+/** The iPhone/iPad app: no Windows updater there (it is updated by installing it again). */
+export const IS_IOS = window.api?.platform === 'ios'
+
 /** "v0.1.0  mohamedfashraf" (links to the GitHub profile). The release date is in Settings > About. */
 export function AppCredit({ compact }: { compact?: boolean }): JSX.Element {
   const { status } = useSession()
@@ -41,7 +44,11 @@ export function useUpdater(): [UpdaterStatus, (s: UpdaterStatus) => void] {
  * Check for updates -> Update to X -> (fills up while downloading) -> Restart to update.
  * `onlyNews`: show nothing unless there is an update (sidebar). `icon`: icon-only sidebar.
  */
-export function UpdateCheck({ onlyNews, icon }: { onlyNews?: boolean; icon?: boolean }): JSX.Element | null {
+export function UpdateCheck(props: { onlyNews?: boolean; icon?: boolean }): JSX.Element | null {
+  return IS_IOS ? null : <UpdateControl {...props} />
+}
+
+function UpdateControl({ onlyNews, icon }: { onlyNews?: boolean; icon?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
   const [u, setU] = useUpdater()
   // "Up to date" and errors answer a click; they never appear by themselves.
