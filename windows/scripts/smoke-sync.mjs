@@ -1,5 +1,5 @@
 // Several laptops, for real: two (then three) copies of the built app and the real service code on Cloudflare's local
-// runtime. Run `npm run build` and `npm install` in relay/ first, then: node scripts/smoke-sync.mjs <empty-dir> [en|ar]
+// runtime. Run `npm run build` and `npm install` in ../relay/ first, then: node scripts/smoke-sync.mjs <empty-dir> [en|ar]
 import { _electron as electron } from 'playwright-core'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -36,7 +36,7 @@ const startRelay = async () => {
   }
   const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }
   delete env.ELECTRON_RUN_AS_NODE
-  relay = spawn(process.execPath, [join(APP, 'relay/node_modules/wrangler/bin/wrangler.js'), 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--var', 'SETUP_KEY:test-setup', '--persist-to', join(T, 'relay')], { cwd: join(APP, 'relay'), env, stdio: 'ignore' })
+  relay = spawn(process.execPath, [join(APP, '../relay/node_modules/wrangler/bin/wrangler.js'), 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--var', 'SETUP_KEY:test-setup', '--persist-to', join(T, 'relay')], { cwd: join(APP, '../relay'), env, stdio: 'ignore' })
   await until(() => fetch(URL_).then(() => true, () => false), 'service start', 60000)
 }
 const stopRelay = async () => {

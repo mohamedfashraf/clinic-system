@@ -4,6 +4,12 @@ A Windows desktop app for a plastic surgery clinic: patients, visits/purchases, 
 inventory (with lots, expiry and "open a new box"), PDF receipts in Arabic or English,
 appointments, before/after photos and reports. Everything is stored **encrypted on the clinic PC**.
 
+## Folders
+- `windows/`: the Windows desktop app (Electron + React). Run every `npm` command below from this folder.
+- `ios/`: the iPhone / iPad app. It runs the same screens and engine, and joins the clinic through the online sync.
+- `relay/`: the online sync service (Cloudflare Worker) both apps use.
+- `docs/`: plans and notes.
+
 ## Features
 - **Login** with username/password, Doctor (admin) and Staff roles (staff only view inventory; their sales subtract from it), lockout after 5 wrong tries, auto-lock when idle.
 - **Forgot password**: a recovery code is shown once at setup (print it!). It resets the password offline.
@@ -20,6 +26,7 @@ appointments, before/after photos and reports. Everything is stored **encrypted 
 
 ## Development
 ```bash
+cd windows
 npm install
 npm run dev          # run the app with hot reload
 npm test             # unit tests
@@ -30,12 +37,12 @@ npm run build && npm run smoke   # end-to-end test of the real app (writes to .s
 > opening a window. Run `npm run dev` from a normal terminal, or unset that variable first.
 
 ## Releasing an update
-1. Bump `"version"` in `package.json` (e.g. `0.2.0`).
+1. Bump `"version"` in `windows/package.json` (e.g. `0.2.0`).
 2. Commit, then `git tag v0.2.0 && git push --follow-tags`.
 3. GitHub Actions (`.github/workflows/release.yml`) builds `Clinic-Manager-Setup-0.2.0.exe` and publishes the release.
 4. Installed apps see "Version 0.2.0 is available" and update with one click (a database backup is taken first).
 
-Build the installer locally with `npm run build:win` (output in `dist/`).
+Build the installer locally with `npm run build:win` in `windows/` (output in `windows/dist/`).
 
 The installer is not code-signed, so on first install Windows SmartScreen shows
 "Unknown publisher". Click **More info → Run anyway**.
