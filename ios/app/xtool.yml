@@ -1,4 +1,4 @@
 version: 1
-bundleID: com.mohamedfashraf.clinicmanager
+bundleID: com.mohamedfashraf.clinic
 infoPath: Info.plist
 iconPath: Resources/AppIcon.png
