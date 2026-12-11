@@ -79,7 +79,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         if (!document.querySelector('meta[name=viewport]')) {
           const m = document.createElement('meta');
           m.name = 'viewport';
-          m.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
+          m.content = 'width=device-width, initial-scale=1';
           (document.head || root).appendChild(m);
         }
         root.classList.add('ios', kind);
@@ -103,18 +103,27 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         cfg.dataDetectorTypes = []
         cfg.allowsInlineMediaPlayback = true
         web = WKWebView(frame: view.bounds, configuration: cfg)
-        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.navigationDelegate = self
         web.uiDelegate = self
         web.isOpaque = false
         web.backgroundColor = view.backgroundColor
-        web.scrollView.contentInsetAdjustmentBehavior = .automatic
+        web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         #if DEBUG
         if #available(iOS 16.4, *) { web.isInspectable = true }
         #endif
         view.addSubview(web)
+        // The screens stay inside the safe area: never under the Dynamic Island / notch, the status bar or the home bar
+        // (nor the island's side in landscape). The strips outside show the view's background colour.
+        web.translatesAutoresizingMaskIntoConstraints = false
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: safe.topAnchor),
+            web.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+        ])
         start()
     }
 

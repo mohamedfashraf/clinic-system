@@ -56,7 +56,11 @@ const ar: Messages = {
     logout: 'تسجيل الخروج',
     changePassword: 'تغيير كلمة المرور',
     searchHint: 'اكتب الاسم أو رقم الهاتف أو رقم الملف',
-    searchPlaceholder: 'ابحث عن مريض… (Ctrl+K)'
+    searchPlaceholder: 'ابحث عن مريض… (Ctrl+K)',
+    search: 'ابحث عن مريض',
+    newShort: 'جديد',
+    more: 'المزيد',
+    language: 'اللغة'
   },
   auth: {
     welcome: 'مرحباً بعودتك',

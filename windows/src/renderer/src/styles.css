@@ -695,3 +695,29 @@ form.fill,
 .dev-console { min-height: 100vh; background: var(--mantine-color-body); }
 .dev-console > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--mantine-color-default-border); }
 .dev-console .dev-body { padding: 12px 16px 24px; }
+
+/* iPhone tab bar (Layout, iOS app only). */
+.tabbar .tab {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--mantine-color-dimmed);
+  font-size: 11px;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+.tabbar .tab span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: 2px;
+}
+.tabbar .tab[data-active] {
+  color: var(--mantine-color-text);
+  font-weight: 700;
+}

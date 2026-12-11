@@ -1,4 +1,4 @@
-import { AppCredit, UpdateCheck } from './AppFooter'
+import { AppCredit, IS_IOS, UpdateCheck } from './AppFooter'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -14,11 +14,12 @@ import {
   Text,
   TextInput,
   Tooltip,
+  UnstyledButton,
   useMantineColorScheme
 } from '@mantine/core'
 import { Spotlight, spotlight } from '@mantine/spotlight'
 import { useMediaQuery } from '@mantine/hooks'
-import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers, Receipt as IconReceiptNav } from 'lucide-react'
+import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Menu as IconMore, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers, Receipt as IconReceiptNav } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
@@ -112,6 +113,10 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   // Responsive: icon-only sidebar and smaller header on narrow windows.
   const narrow = useMediaQuery("(max-width: 1100px)") ?? false
   const tiny = useMediaQuery("(max-width: 900px)") ?? false
+  // iPhone (the iOS app only; the Windows window is never this narrow): tab bar at the bottom instead of the side bar,
+  // and a slim top bar with the language and dark mode inside the user menu.
+  const phoneQuery = useMediaQuery("(max-width: 760px)") ?? false
+  const phone = IS_IOS && phoneQuery
 
   // Every page opens at the top instead of keeping the previous page's scroll position.
   useEffect(() => {
@@ -140,20 +145,32 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       : [])
   ]
 
+  const isActive = (to: string): boolean => (to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(to))
+  // Phone tab bar: the first four pages, the rest under "More" (or all of them when they fit).
+  const TAB_FIRST = ['/', '/new', '/patients', '/appointments']
+  const ordered = [...links].sort((a, b) => (TAB_FIRST.indexOf(a.to) + 1 || 99) - (TAB_FIRST.indexOf(b.to) + 1 || 99))
+  const tabs = ordered.length <= 5 ? ordered : ordered.slice(0, 4)
+  const more = ordered.length <= 5 ? [] : ordered.slice(4)
+
   const clinicName = settings ? (document.documentElement.lang === 'ar' && settings.clinicNameAr) || settings.clinicName : ''
 
   return (
-    <AppShell header={{ height: 52 }} navbar={{ width: narrow ? 60 : 200, breakpoint: 0 }} padding={0}>
+    <AppShell
+      header={{ height: phone ? 48 : 52 }}
+      navbar={phone ? undefined : { width: narrow ? 60 : 200, breakpoint: 0 }}
+      footer={phone ? { height: 56 } : undefined}
+      padding={0}
+    >
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+        <Group h="100%" px={phone ? 'sm' : 'md'} justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flexShrink: 1 }}>
             {settings?.clinicLogo && <img src={settings.clinicLogo} style={{ height: 36, maxWidth: 90, objectFit: 'contain' }} />}
-            <Text fw={700} size="lg" truncate="end" maw={tiny ? 160 : 320}>
+            <Text fw={700} size={phone ? 'md' : 'lg'} truncate="end" maw={phone ? 150 : tiny ? 160 : 320}>
               {clinicName || t('app.name')}
             </Text>
           </Group>
-          {!can('patients') && <div style={{ flex: 1 }} />}
-          {can('patients') && <TextInput
+          {(phone || !can('patients')) && <div style={{ flex: 1 }} />}
+          {!phone && can('patients') && <TextInput
             style={{ flex: 1, maxWidth: 380, minWidth: 120 }}
             mx="sm"
             readOnly
@@ -163,14 +180,21 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             styles={{ input: { cursor: 'pointer' } }}
           />}
           <Group gap="xs" wrap="nowrap">
+            {phone && can('patients') && (
+              <ActionIcon variant="default" size="lg" aria-label={t('nav.search')} onClick={() => spotlight.open()}>
+                <IconSearch size={18} />
+              </ActionIcon>
+            )}
             <SyncBadge tiny={tiny} s={sync} />
             {(can('inventory') || can('sale')) && <NoticeBell />}
-            <LangSwitch />
-            <Tooltip label={t('common.darkMode')}>
-              <ActionIcon variant="default" onClick={toggleColorScheme}>
-                {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
-              </ActionIcon>
-            </Tooltip>
+            {!phone && <LangSwitch />}
+            {!phone && (
+              <Tooltip label={t('common.darkMode')}>
+                <ActionIcon variant="default" onClick={toggleColorScheme}>
+                  {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
+                </ActionIcon>
+              </Tooltip>
+            )}
             {/* Dropdown exactly as wide as the user button, edges aligned. */}
             <Menu position="bottom-end" shadow="md" width="target" offset={4}>
               <Menu.Target>
@@ -178,7 +202,19 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                   {tiny ? null : user?.displayName}
                 </Button>
               </Menu.Target>
-              <Menu.Dropdown>
+              <Menu.Dropdown miw={phone ? 220 : undefined}>
+                {phone && (
+                  <>
+                    <Menu.Label>{user?.displayName}</Menu.Label>
+                    <Box px="sm" pb={6}>
+                      <LangSwitch />
+                    </Box>
+                    <Menu.Item leftSection={colorScheme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />} onClick={toggleColorScheme}>
+                      {t('common.darkMode')}
+                    </Menu.Item>
+                    <Menu.Divider />
+                  </>
+                )}
                 <Menu.Label>
                   {user?.username} · {user?.role === 'admin' ? t('settings.admin') : user?.dev ? t('settings.dev') : user?.access ? t('settings.custom') : t('settings.staff')}
                 </Menu.Label>
@@ -197,7 +233,37 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="xs">
+      {phone && (
+        <AppShell.Footer className="tabbar">
+          <Group h="100%" gap={0} wrap="nowrap" justify="space-around">
+            {tabs.map((l) => (
+              <UnstyledButton key={l.to} component={RouterLink} to={l.to} className="tab" data-active={isActive(l.to) || undefined} aria-label={l.label}>
+                <l.icon size={22} strokeWidth={isActive(l.to) ? 2.2 : 1.7} />
+                <span>{l.to === '/new' ? t('nav.newShort') : l.label}</span>
+              </UnstyledButton>
+            ))}
+            {more.length > 0 && (
+              <Menu position="top-end" shadow="md" offset={6} width={220}>
+                <Menu.Target>
+                  <UnstyledButton className="tab" data-active={more.some((l) => isActive(l.to)) || undefined} aria-label={t('nav.more')}>
+                    <IconMore size={22} strokeWidth={1.7} />
+                    <span>{t('nav.more')}</span>
+                  </UnstyledButton>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  {more.map((l) => (
+                    <Menu.Item key={l.to} component={RouterLink} to={l.to} leftSection={<l.icon size={18} strokeWidth={1.7} />} fw={isActive(l.to) ? 700 : undefined}>
+                      {l.label}
+                    </Menu.Item>
+                  ))}
+                </Menu.Dropdown>
+              </Menu>
+            )}
+          </Group>
+        </AppShell.Footer>
+      )}
+
+      {!phone && <AppShell.Navbar p="xs">
         <AppShell.Section grow>
           {links.map((l) => (
             <Tooltip key={l.to} label={l.label} position={document.documentElement.dir === "rtl" ? "left" : "right"} disabled={!narrow} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
@@ -222,7 +288,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
           </Box>
           <AppCredit compact={narrow} />
         </AppShell.Section>
-      </AppShell.Navbar>
+      </AppShell.Navbar>}
 
       <AppShell.Main>
         <div ref={scroller} className="page-scroll">

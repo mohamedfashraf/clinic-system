@@ -62,8 +62,8 @@ eng.onEmit((event, json) => {
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const devices = [
-  ['iphone', { width: 390, height: 844 }, IPHONE],
-  ['iphone-land', { width: 844, height: 390 }, IPHONE],
+  ['iphone', { width: 393, height: 759 }, IPHONE],
+  ['iphone-land', { width: 734, height: 372 }, IPHONE],
   ['ipad', { width: 820, height: 1180 }, IPAD],
   ['ipad-land', { width: 1180, height: 820 }, IPAD]
 ]

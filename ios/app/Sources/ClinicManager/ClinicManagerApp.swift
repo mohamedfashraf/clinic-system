@@ -5,7 +5,7 @@ struct ClinicManagerApp: App {
     var body: some Scene {
         WindowGroup {
             ClinicScreen()
-                .ignoresSafeArea(.container, edges: .bottom)
+                .ignoresSafeArea() // full screen; WebController keeps the page itself inside the safe area
         }
     }
 }

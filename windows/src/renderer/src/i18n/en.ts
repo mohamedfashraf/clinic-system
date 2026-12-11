@@ -54,7 +54,11 @@ const en = {
     logout: 'Log out',
     changePassword: 'Change password',
     searchHint: 'Type a name, phone number or file number',
-    searchPlaceholder: 'Search patients… (Ctrl+K)'
+    searchPlaceholder: 'Search patients… (Ctrl+K)',
+    search: 'Search patients',
+    newShort: 'New',
+    more: 'More',
+    language: 'Language'
   },
   auth: {
     welcome: 'Welcome back',
