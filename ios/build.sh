@@ -64,7 +64,20 @@ MSYS_NO_PATHCONV=1 wsl.exe -d "$DISTRO" --exec bash -lc "
 
 if [ "$MODE" = ipa ]; then
   mkdir -p "$IOS/dist"
-  MSYS_NO_PATHCONV=1 wsl.exe -d "$DISTRO" --exec bash -lc "cp $BUILD_DIR/xtool/ClinicManager.ipa '$(cygpath -m "$IOS/dist" | sed -E 's#^([A-Za-z]):#/mnt/\L\1#')/ClinicManager.ipa'"
+  # Shaped like an Xcode-built unsigned .ipa (what SideStore expects): Web directly in the app, no nested resource
+  # bundle with its own bundle ID, a PkgInfo file. Zipped with Payload/ at the top.
+  DIST="$(cygpath -m "$IOS/dist" | sed -E 's#^([A-Za-z]):#/mnt/\L\1#')"
+  MSYS_NO_PATHCONV=1 wsl.exe -d "$DISTRO" --exec bash -lc "
+    set -e
+    rm -rf /tmp/cm-ipa && mkdir /tmp/cm-ipa && cd /tmp/cm-ipa
+    unzip -q $BUILD_DIR/xtool/ClinicManager.ipa
+    A=Payload/ClinicManager.app
+    mv \$A/ClinicManager_ClinicManager.bundle/Web \$A/Web
+    rm -rf \$A/ClinicManager_ClinicManager.bundle
+    printf 'APPL????' > \$A/PkgInfo
+    rm -f '$DIST/ClinicManager.ipa'
+    zip -qry '$DIST/ClinicManager.ipa' Payload
+  "
   echo "== $IOS/dist/ClinicManager.ipa"
 fi
 

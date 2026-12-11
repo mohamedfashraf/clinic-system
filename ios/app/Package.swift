@@ -40,10 +40,7 @@ let package = Package(
             dependencies: ["CNative"],
             resources: [.copy("Web")],
             // The engine runs on its own queue and UIKit on the main one, handed over by hand: Swift 5 checking.
-            swiftSettings: [.swiftLanguageMode(.v5)],
-            // An ad-hoc signature, like every distributed .ipa: SideStore refuses a completely unsigned app
-            // (with a misleading "certificate was revoked" message) and replaces this signature with its own.
-            linkerSettings: [.unsafeFlags(["-Xlinker", "-adhoc_codesign"])]
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]
 )
