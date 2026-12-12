@@ -29,7 +29,8 @@ import {
   Notification,
   Stepper
 } from '@mantine/core'
-import { DatesProvider } from '@mantine/dates'
+import { DateInput, DatePickerInput, DatesProvider } from '@mantine/dates'
+import { IS_PHONE } from './components/AppFooter'
 import { Notifications } from '@mantine/notifications'
 import { ModalsProvider } from '@mantine/modals'
 import { useTranslation } from 'react-i18next'
@@ -87,7 +88,10 @@ const theme = createTheme({
     Drawer: Drawer.extend({ defaultProps: { transitionProps: { transition: 'fade', duration: 120 } } }),
     Tooltip: Tooltip.extend({ defaultProps: { radius: 'sm' } }),
     Notification: Notification.extend({ defaultProps: { radius: 'sm' } }),
-    Stepper: Stepper.extend({ defaultProps: { radius: 'sm' } })
+    Stepper: Stepper.extend({ defaultProps: { radius: 'sm' } }),
+    // iPhone: the calendar opens as a pop-up in the middle instead of a dropdown that runs off the screen.
+    DateInput: DateInput.extend({ defaultProps: IS_PHONE ? { popoverProps: { withinPortal: true, position: 'bottom' } } : {} }),
+    DatePickerInput: DatePickerInput.extend({ defaultProps: IS_PHONE ? { dropdownType: 'modal' } : {} })
   }
 })
 

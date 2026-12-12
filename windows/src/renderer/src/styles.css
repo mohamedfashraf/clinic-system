@@ -721,3 +721,164 @@ form.fill,
   color: var(--mantine-color-text);
   font-weight: 700;
 }
+
+/* ---------- iOS app (html.ios / html.iphone are set by the iOS bridge) ---------- */
+html.ios body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
+}
+html.ios .page-scroll {
+  overscroll-behavior: contain;
+}
+/* The ⓘ help icon: a finger-sized tap area around the small icon. */
+.help-tap {
+  display: inline-flex;
+  padding: 6px;
+  margin: -6px;
+  cursor: pointer;
+}
+/* Tab rows that do not fit (Settings) scroll sideways instead of squeezing their labels. */
+html.iphone .mantine-Tabs-list[data-orientation='horizontal'] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.iphone .mantine-Tabs-list[data-orientation='horizontal']::-webkit-scrollbar {
+  display: none;
+}
+html.iphone .mantine-Tabs-list[data-orientation='horizontal'] > .mantine-Tabs-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+/* Pop-ups open as iPhone sheets: full width from the bottom, rounded top corners. */
+html.iphone .mantine-Modal-inner {
+  padding: 0 !important;
+  align-items: flex-end !important;
+}
+html.iphone .mantine-Modal-content:not([data-full-screen]) {
+  flex: 0 0 100% !important;
+  max-width: 100% !important;
+  max-height: 94dvh !important;
+  border-radius: 14px 14px 0 0 !important;
+}
+html.iphone .mantine-Drawer-content {
+  max-width: 100% !important;
+}
+/* Spotlight search: the whole width, near the top. */
+html.iphone .mantine-Spotlight-content {
+  max-width: calc(100% - 16px) !important;
+}
+
+/* ---------- iOS look: Apple's font, rounder finger-sized controls, grouped grey page, white cards ---------- */
+html.ios {
+  --mantine-font-family: -apple-system, 'SF Arabic', BlinkMacSystemFont, system-ui, sans-serif;
+  --mantine-font-family-headings: -apple-system, 'SF Arabic', BlinkMacSystemFont, system-ui, sans-serif;
+  --mantine-radius-sm: 10px;
+  --mantine-radius-default: 10px;
+  --ios-page: #f2f2f7;
+  --ios-card: #ffffff;
+  --ios-line: rgba(60, 60, 67, 0.18);
+  --ios-bar: rgba(255, 255, 255, 0.82);
+}
+html.ios[data-mantine-color-scheme='dark'] {
+  --ios-page: #000000;
+  --ios-card: #1c1c1e;
+  --ios-line: rgba(84, 84, 88, 0.6);
+  --ios-bar: rgba(22, 22, 24, 0.82);
+}
+html.iphone {
+  --input-height-sm: 42px;
+  --button-height-sm: 42px;
+  --button-height-xs: 34px;
+}
+html.ios body,
+html.ios .mantine-AppShell-main,
+html.ios .page-scroll {
+  background: var(--ios-page);
+}
+html.ios body {
+  -webkit-font-smoothing: antialiased;
+}
+/* Cards and framed boxes: white on the grey page, soft shadow instead of a grey frame. */
+html.ios .mantine-Card-root,
+html.ios .mantine-Paper-root[data-with-border] {
+  background: var(--ios-card);
+  border-color: transparent !important;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 8px rgba(0, 0, 0, 0.03);
+}
+html.ios .mantine-Modal-content,
+html.ios .mantine-Popover-dropdown,
+html.ios .mantine-Menu-dropdown {
+  background: var(--ios-card);
+}
+html.ios .mantine-Menu-dropdown,
+html.ios .mantine-Popover-dropdown {
+  border-radius: 14px;
+  border-color: var(--ios-line);
+}
+html.ios .mantine-Menu-item {
+  min-height: 42px;
+}
+/* Frosted bars with a hairline, like iPhone apps. */
+html.ios .mantine-AppShell-header,
+html.ios .mantine-AppShell-footer {
+  background: var(--ios-bar);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-color: var(--ios-line);
+  border-width: 0.5px;
+}
+html.ios .mantine-AppShell-navbar {
+  background: var(--ios-card);
+  border-color: var(--ios-line);
+}
+html.ios .mantine-Table-thead {
+  background: transparent;
+}
+html.ios .mantine-Table-tr,
+html.ios .mantine-Table-th,
+html.ios .mantine-Table-td {
+  border-color: var(--ios-line);
+}
+/* Touch feedback: pressed things dim, as on iPhone. */
+html.ios button:active,
+html.ios a:active,
+html.ios [role='button']:active,
+html.ios .tabbar .tab:active {
+  opacity: 0.6;
+  transition: opacity 0s;
+}
+html.ios button,
+html.ios a,
+html.ios [role='button'] {
+  transition: opacity 0.2s;
+}
+html.ios .tabbar .tab {
+  font-size: 10px;
+  font-weight: 500;
+}
+html.ios .tabbar .tab[data-active] {
+  font-weight: 600;
+}
+html.iphone .mantine-Tabs-list[data-orientation='horizontal'] > .mantine-Tabs-tab {
+  padding-inline: 14px;
+}
+/* Pop-up forms on a phone: one field per row. */
+html.iphone .mantine-Modal-body .mantine-Grid-col {
+  flex-basis: 100% !important;
+  max-width: 100% !important;
+}
+html.iphone .mantine-Modal-body .mantine-SimpleGrid-root {
+  grid-template-columns: 1fr !important;
+}
+html.iphone .mantine-Modal-header {
+  background: var(--ios-card);
+}
+/* Top bar icons without frames, as on iPhone. */
+html.ios .mantine-AppShell-header .mantine-ActionIcon-root,
+html.ios .mantine-AppShell-header .mantine-Button-root {
+  border-color: transparent;
+  background: transparent;
+}

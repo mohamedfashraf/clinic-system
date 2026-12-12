@@ -100,6 +100,18 @@ for (const { name, page } of pages) {
     await page.evaluate((h) => (location.hash = h), r)
     await shot(page, `${name}-${n}`)
   }
+  // A pop-up (new patient) and a help ⓘ: sheet style and tap help on phones.
+  await page.evaluate(() => (location.hash = '#/patients'))
+  await page.waitForTimeout(500)
+  await page.locator('main button').first().click()
+  await page.waitForTimeout(600)
+  await shot(page, `${name}-09-popup`)
+  const help = page.locator('.mantine-Modal-content .help-tap, .mantine-Modal-content .lucide-info').first()
+  if (await help.count()) {
+    await help.click()
+    await page.waitForTimeout(400)
+    await shot(page, `${name}-10-help`)
+  }
 }
 
 console.log('shots in', SHOTS)

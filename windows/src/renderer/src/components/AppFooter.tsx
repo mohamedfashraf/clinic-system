@@ -10,6 +10,8 @@ export const AUTHOR = 'mohamedfashraf'
 
 /** The iPhone/iPad app: no Windows updater there (it is updated by installing it again). */
 export const IS_IOS = window.api?.platform === 'ios'
+/** An iPhone (not an iPad): phone layout, bottom sheets, date pickers in a pop-up. */
+export const IS_PHONE = IS_IOS && Math.min(screen.width, screen.height) < 700
 
 /** "v0.1.0  mohamedfashraf" (links to the GitHub profile). The release date is in Settings > About. */
 export function AppCredit({ compact }: { compact?: boolean }): JSX.Element {

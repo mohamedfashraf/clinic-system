@@ -79,10 +79,15 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         if (!document.querySelector('meta[name=viewport]')) {
           const m = document.createElement('meta');
           m.name = 'viewport';
-          m.content = 'width=device-width, initial-scale=1';
+          // maximum-scale=1: iOS would otherwise zoom the whole page in whenever a small text box is tapped.
+          m.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
           (document.head || root).appendChild(m);
         }
         root.classList.add('ios', kind);
+        // Light/dark: the strips around the Dynamic Island and the home bar (drawn by Swift) follow the page.
+        const look = () => { try { Promise.resolve(post({ look: root.getAttribute('data-mantine-color-scheme') === 'dark' ? 'dark' : 'light' })).catch(() => {}) } catch {} };
+        new MutationObserver(look).observe(root, { attributes: true, attributeFilter: ['data-mantine-color-scheme'] });
+        look();
         return true;
       };
       if (!dress()) new MutationObserver((_, o) => { if (dress()) o.disconnect(); }).observe(document, { childList: true, subtree: true });
@@ -92,7 +97,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 0.973, green: 0.976, blue: 0.98, alpha: 1)
+        view.backgroundColor = .white
         let cfg = WKWebViewConfiguration()
         cfg.setURLSchemeHandler(AppScheme(root: webRoot.appendingPathComponent("renderer")), forURLScheme: "app")
         cfg.websiteDataStore = .default()
@@ -108,6 +113,9 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         web.isOpaque = false
         web.backgroundColor = view.backgroundColor
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        // The page scrolls inside its own box; the window itself stays put (no rubber-band of the whole app, no pinch zoom).
+        web.scrollView.bounces = false
+        web.scrollView.pinchGestureRecognizer?.isEnabled = false
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         #if DEBUG
@@ -138,9 +146,22 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
                                replyHandler: @escaping (Any?, String?) -> Void) {
         // Only the app's own page, in its main frame.
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "app",
-              let body = message.body as? [String: Any], let channel = body["channel"] as? String, let engine
+              let body = message.body as? [String: Any] else { return replyHandler(nil, "forbidden") }
+        if let look = body["look"] as? String {
+            setLook(dark: look == "dark")
+            return replyHandler("ok", nil)
+        }
+        guard let channel = body["channel"] as? String, let engine
         else { return replyHandler(nil, "forbidden") }
         engine.invoke(channel: channel, payload: body["payload"] as? String ?? "") { json in replyHandler(json, nil) }
+    }
+
+    /// Colours of the iPhone strips outside the page (status bar / Dynamic Island, home bar) and the status bar text.
+    private func setLook(dark: Bool) {
+        let bar = dark ? UIColor(red: 0.086, green: 0.086, blue: 0.094, alpha: 1) : UIColor.white
+        view.backgroundColor = bar
+        web.backgroundColor = dark ? .black : UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1)
+        view.window?.overrideUserInterfaceStyle = dark ? .dark : .light
     }
 
     func engineEmit(event: String, json: String) {
