@@ -28,7 +28,7 @@ try {
   await page.waitForSelector('text=مرحباً بك في إدارة العيادة', { timeout: 20000 })
   step('setup wizard')
   await shot('01-setup')
-  await page.getByRole('button', { name: 'التالي' }).click()
+  await page.getByText('إعداد عيادة جديدة', { exact: true }).click()
   await page.getByLabel('اسم العيادة').fill('عيادة د. أشرف للتجميل')
   await page.getByLabel('اسمك').fill('د. أشرف')
   await page.getByLabel('اسم المستخدم').fill('doctor')

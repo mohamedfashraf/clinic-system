@@ -94,4 +94,7 @@ if [ "$MODE" = release ]; then
   cp "$IOS/dist/ClinicManager.ipa" "$IOS/release/ClinicManager.ipa"
   printf '%s' "$VERSION" > "$IOS/release/VERSION"
   echo "== $IOS/release/ClinicManager.ipa ($VERSION)"
+  # The owner keeps each version in Downloads, named with its version (ClinicManager-0.8.2.ipa).
+  DL="$(cygpath -u "$USERPROFILE")/Downloads"
+  if [ -d "$DL" ]; then cp "$IOS/dist/ClinicManager.ipa" "$DL/ClinicManager-$VERSION.ipa" && echo "== $DL/ClinicManager-$VERSION.ipa"; fi
 fi

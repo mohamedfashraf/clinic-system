@@ -1,4 +1,4 @@
-import { IS_PHONE, PreAuthFooter } from '../components/AppFooter'
+import { IS_IOS, PreAuthFooter } from '../components/AppFooter'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState } from 'react'
 import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, SegmentedControl, SimpleGrid, Stack, Stepper, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
@@ -14,7 +14,7 @@ import { LangSwitch } from '../components/Layout'
 /** An exported file (own password), or a daily backup (the passwords it had). */
 type Picked = { file: string; header: BackupHeader; daily?: undefined } | { file: string; daily: true; date: string }
 
-/** iPhone: one way to start, as a big tappable row (icon, title, one line of explanation, chevron). */
+/** One way to start, as a big tappable row (icon, title, one line of explanation, chevron). */
 function PathCard({ icon: Icon, title, hint, onClick, primary }: { icon: LucideIcon; title: string; hint: string; onClick: () => void; primary?: boolean }): JSX.Element {
   const Chevron = document.documentElement.dir === 'rtl' ? ChevronLeft : ChevronRight
   return (
@@ -160,9 +160,10 @@ export default function Setup(): JSX.Element {
 
         <Stepper active={step} size="xs" allowNextStepsSelect={false}>
           <Stepper.Step label={t('setup.stepLanguage')}>
-            {IS_PHONE ? (
-              // iPhone: language first, then the three ways to start as big tappable choices (one tap moves on).
-              <Stack mt="xs" gap="md">
+            {/* The three ways to start as big choices (one click moves on). The language: a switch above them on iPhone/iPad,
+                the small switch in the corner on Windows. */}
+            <Stack mt="xs" gap={IS_IOS ? 'md' : 'sm'}>
+              {IS_IOS && (
                 <SegmentedControl
                   fullWidth
                   size="md"
@@ -173,29 +174,11 @@ export default function Setup(): JSX.Element {
                     { value: 'en', label: 'English' }
                   ]}
                 />
-                <PathCard primary icon={Hospital} title={t('setup.pathNew')} hint={t('setup.pathNewHint')} onClick={() => { setMode('new'); setStep(1) }} />
-                <PathCard icon={UserPlus} title={t('setup.pathJoin')} hint={t('setup.pathJoinHint')} onClick={() => { setMode('join'); setStep(1) }} />
-                <PathCard icon={IconDatabaseImport} title={t('setup.pathRestore')} hint={t('setup.pathRestoreHint')} onClick={() => { setMode('restore'); setStep(1) }} />
-              </Stack>
-            ) : (
-            <Stack mt="sm" gap="sm">
-              <Group grow>
-                <Button variant={i18n.language === 'ar' ? 'filled' : 'default'} onClick={() => setLang('ar')}>
-                  العربية
-                </Button>
-                <Button variant={i18n.language === 'en' ? 'filled' : 'default'} onClick={() => setLang('en')}>
-                  English
-                </Button>
-              </Group>
-              <Group justify="space-between" className="auth-actions">
-                <Stack gap={6}>
-                  <Anchor size="sm" component="button" type="button" ta="start" onClick={() => { setMode('join'); setStep(1) }}>{t('sync.joinInstead')}</Anchor>
-                  <Anchor size="sm" component="button" type="button" ta="start" onClick={() => { setMode('restore'); setStep(1) }}>{t('setup.restoreInstead')}</Anchor>
-                </Stack>
-                <Button onClick={() => { setMode('new'); setStep(1) }}>{t('common.next')}</Button>
-              </Group>
+              )}
+              <PathCard primary icon={Hospital} title={t('setup.pathNew')} hint={t('setup.pathNewHint')} onClick={() => { setMode('new'); setStep(1) }} />
+              <PathCard icon={UserPlus} title={t('setup.pathJoin')} hint={t('setup.pathJoinHint')} onClick={() => { setMode('join'); setStep(1) }} />
+              <PathCard icon={IconDatabaseImport} title={t('setup.pathRestore')} hint={t('setup.pathRestoreHint')} onClick={() => { setMode('restore'); setStep(1) }} />
             </Stack>
-            )}
           </Stepper.Step>
 
           <Stepper.Step label={mode === 'new' ? t('setup.stepAdmin') : mode === 'join' ? t('sync.joinTitle') : t('setup.restoreTitle')}>

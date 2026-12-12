@@ -892,32 +892,32 @@ html.ios .mantine-Anchor-root {
 }
 
 /* ---------- iPhone: setup and login screens full-screen, like an iPhone app's welcome screen ---------- */
-html.iphone .auth-screen {
+html.ios .auth-screen {
   background: var(--ios-card) !important;
   align-items: flex-start !important;
   padding: 44px 22px 64px !important;
 }
-html.iphone .auth-screen > .mantine-Stack-root {
+html.ios .auth-screen > .mantine-Stack-root {
   max-height: 100% !important;
 }
-html.iphone .auth-card {
+html.ios .auth-card {
   box-shadow: none !important;
   background: transparent !important;
   padding: 0 !important;
   overflow: visible !important;
 }
-html.iphone .auth-head {
+html.ios .auth-head {
   position: relative;
   flex-direction: column;
   align-items: center !important;
   margin-bottom: 28px !important;
 }
-html.iphone .auth-head > .mantine-Group-root {
+html.ios .auth-head > .mantine-Group-root {
   flex-direction: column;
   text-align: center;
   gap: 14px !important;
 }
-html.iphone .auth-head svg {
+html.ios .auth-head svg {
   width: 76px;
   height: 76px;
   padding: 18px;
@@ -926,71 +926,71 @@ html.iphone .auth-head svg {
   stroke: #fff !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
-html.iphone[data-mantine-color-scheme='dark'] .auth-head svg {
+html.ios[data-mantine-color-scheme='dark'] .auth-head svg {
   background: #fff;
   stroke: #111 !important;
 }
-html.iphone .auth-head .mantine-Title-root {
+html.ios .auth-head .mantine-Title-root {
   font-size: 27px !important;
   font-weight: 800;
   line-height: 1.25;
 }
-html.iphone .auth-head .mantine-Text-root {
+html.ios .auth-head .mantine-Text-root {
   font-size: 15px !important;
   margin-top: 6px;
 }
 /* Language switch in the top corner of the screen. */
-html.iphone .auth-head > .mantine-SegmentedControl-root {
+html.ios .auth-head > .mantine-SegmentedControl-root {
   position: absolute;
   top: -30px;
   inset-inline-end: -6px;
 }
 /* Steps: just the numbers, as a slim progress row. */
-html.iphone .auth-card .mantine-Stepper-stepBody {
+html.ios .auth-card .mantine-Stepper-stepBody {
   display: none;
 }
-html.iphone .auth-card .mantine-Stepper-steps {
+html.ios .auth-card .mantine-Stepper-steps {
   margin-bottom: 18px;
 }
-html.iphone .auth-card .mantine-Stepper-content {
+html.ios .auth-card .mantine-Stepper-content {
   padding-top: 8px;
 }
 /* Big finger-sized controls. */
-html.iphone .auth-card {
+html.ios .auth-card {
   --input-height-sm: 52px;
   --button-height-sm: 52px;
 }
-html.iphone .auth-card .mantine-Input-input,
-html.iphone .auth-card .mantine-PasswordInput-input {
+html.ios .auth-card .mantine-Input-input,
+html.ios .auth-card .mantine-PasswordInput-input {
   font-size: 17px;
   border-radius: 13px;
 }
-html.iphone .auth-card .mantine-Button-root {
+html.ios .auth-card .mantine-Button-root {
   font-size: 17px;
   border-radius: 13px;
 }
-html.iphone .auth-card .mantine-InputWrapper-label {
+html.ios .auth-card .mantine-InputWrapper-label {
   font-size: 14px;
   margin-bottom: 6px;
 }
-html.iphone .auth-card .mantine-Stack-root {
+html.ios .auth-card .mantine-Stack-root {
   gap: 16px;
 }
 /* The main button first and full width, the links centred under it. */
-html.iphone .auth-actions {
+html.ios .auth-actions {
   flex-direction: column-reverse;
   align-items: stretch !important;
   gap: 22px !important;
   margin-top: 8px;
 }
-html.iphone .auth-actions .mantine-Anchor-root {
+html.ios .auth-actions .mantine-Anchor-root {
   text-align: center !important;
   width: 100%;
 }
-html.iphone .auth-card .mantine-Anchor-root {
+html.ios .auth-card .mantine-Anchor-root {
   font-size: 15px;
 }
-html.iphone .preauth-footer {
+html.ios .preauth-footer {
   border-top: none !important;
   background: transparent !important;
   justify-content: center;
@@ -1050,10 +1050,10 @@ html[data-mantine-color-scheme='dark'] .path-card[data-primary] {
   flex: 0 0 auto;
   opacity: 0.45;
 }
-html.iphone .auth-setup .auth-head > .mantine-SegmentedControl-root {
+html.ios .auth-setup .auth-head > .mantine-SegmentedControl-root {
   display: none;
 }
-html.iphone .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-child {
+html.ios .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-child {
   text-align: center;
   font-size: 16px;
   margin-top: -18px;
@@ -1064,20 +1064,20 @@ html.ios .preauth-footer .mantine-Anchor-root {
   font-weight: 400;
 }
 
-/* ---------- iPhone: the whole app in the same style as the welcome/login screens ---------- */
-html.iphone {
+/* ---------- iPhone and iPad: the whole app in the same style as the welcome/login screens ---------- */
+html.ios {
   --mantine-radius-sm: 12px;
   --mantine-radius-default: 12px;
   --input-height-sm: 46px;
   --button-height-sm: 44px;
 }
-html.iphone .mantine-Input-input {
+html.ios .mantine-Input-input {
   font-size: 16px;
 }
-html.iphone .mantine-Button-root {
+html.ios .mantine-Button-root {
   font-size: 15px;
 }
-html.iphone .mantine-InputWrapper-label {
+html.ios .mantine-InputWrapper-label {
   font-size: 14px;
   margin-bottom: 5px;
 }
@@ -1087,16 +1087,16 @@ html.iphone .page-scroll {
   padding: 16px 16px 28px;
 }
 /* Large titles, as in iPhone apps. */
-html.iphone .page-header {
+html.ios .page-header {
   margin-bottom: 18px !important;
   row-gap: 12px;
 }
-html.iphone .page-header > .mantine-Title-root {
+html.ios .page-header > .mantine-Title-root {
   font-size: 30px;
   font-weight: 800;
   letter-spacing: -0.3px;
 }
-html.iphone .mantine-Card-root {
+html.ios .mantine-Card-root {
   padding: 16px;
   border-radius: 16px;
 }
@@ -1173,4 +1173,146 @@ html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td:not(:first-child
   display: inline-flex;
   align-items: center;
   gap: 2px;
+}
+
+/* iPad: the welcome/login content keeps a comfortable width in the middle of the big screen. */
+html.ipad .auth-screen {
+  align-items: center !important;
+  padding: 40px 24px 64px !important;
+}
+html.ipad .auth-screen > .mantine-Stack-root {
+  width: 460px !important;
+  max-width: 100%;
+}
+
+/* ---------- Windows: the same welcome/login design as the iPhone/iPad, full window (no box) ---------- */
+html:not(.ios) .auth-screen {
+  background: var(--mantine-color-body) !important;
+}
+html:not(.ios) .auth-screen > .mantine-Stack-root {
+  width: 440px !important;
+  max-width: 100%;
+}
+html:not(.ios) .auth-card {
+  width: 100% !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 8px 4px !important;
+}
+html:not(.ios) .auth-head {
+  position: relative;
+  flex-direction: column;
+  align-items: center !important;
+  margin-bottom: 20px !important;
+}
+html:not(.ios) .auth-head > .mantine-Group-root {
+  flex-direction: column;
+  text-align: center;
+  gap: 12px !important;
+}
+html:not(.ios) .auth-head svg {
+  width: 60px;
+  height: 60px;
+  padding: 14px;
+  border-radius: 17px;
+  background: #111;
+  stroke: #fff !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .auth-head svg {
+  background: #fff;
+  stroke: #111 !important;
+}
+html:not(.ios) .auth-head .mantine-Title-root {
+  font-size: 22px !important;
+  font-weight: 800;
+  line-height: 1.3;
+}
+html:not(.ios) .auth-head .mantine-Text-root {
+  font-size: 13px !important;
+  margin-top: 4px;
+}
+/* Language switch in the window's top corner. */
+html:not(.ios) .auth-head > .mantine-SegmentedControl-root {
+  position: fixed;
+  top: 16px;
+  inset-inline-end: 16px;
+}
+html:not(.ios) .preauth-footer {
+  border-top: none !important;
+  background: transparent !important;
+  justify-content: center;
+}
+/* Steps: just the numbers, as a slim progress row. */
+html:not(.ios) .auth-card .mantine-Stepper-stepBody {
+  display: none;
+}
+html:not(.ios) .auth-card .mantine-Stepper-steps {
+  margin-bottom: 14px;
+}
+html:not(.ios) .auth-card {
+  --input-height-sm: 40px;
+  --button-height-sm: 40px;
+}
+html:not(.ios) .auth-card .mantine-Input-input,
+html:not(.ios) .auth-card .mantine-PasswordInput-input,
+html:not(.ios) .auth-card .mantine-Button-root {
+  border-radius: 10px;
+}
+html:not(.ios) .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-child {
+  text-align: center;
+  margin-top: -10px;
+}
+/* The ways to start, desktop size, with hover. */
+html:not(.ios) .path-card {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: #f3f3f4;
+  transition: background 120ms, transform 120ms;
+}
+html:not(.ios) .path-card:hover {
+  background: #e9e9eb;
+}
+html:not(.ios) .path-card[data-primary] {
+  background: #111;
+}
+html:not(.ios) .path-card[data-primary]:hover {
+  background: #2a2a2a;
+}
+html:not(.ios) .path-card:active {
+  transform: scale(0.99);
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .path-card {
+  background: var(--mantine-color-dark-6);
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .path-card:hover {
+  background: var(--mantine-color-dark-5);
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .path-card[data-primary] {
+  background: #fff;
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .path-card[data-primary]:hover {
+  background: #e6e6e6;
+}
+html:not(.ios) .path-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: #fff;
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .path-icon {
+  background: var(--mantine-color-dark-7);
+}
+html:not(.ios) .path-card[data-primary] .path-icon {
+  background: rgba(255, 255, 255, 0.14);
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .path-card[data-primary] .path-icon {
+  background: rgba(0, 0, 0, 0.08);
+}
+html:not(.ios) .path-title {
+  font-size: 15px;
+}
+html:not(.ios) .path-hint {
+  font-size: 12.5px;
 }
