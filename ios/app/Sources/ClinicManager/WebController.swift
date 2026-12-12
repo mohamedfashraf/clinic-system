@@ -84,9 +84,34 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           (document.head || root).appendChild(m);
         }
         root.classList.add('ios', kind);
-        // Light/dark: the strips around the Dynamic Island and the home bar (drawn by Swift) follow the page.
-        const look = () => { try { Promise.resolve(post({ look: root.getAttribute('data-mantine-color-scheme') === 'dark' ? 'dark' : 'light' })).catch(() => {}) } catch {} };
-        new MutationObserver(look).observe(root, { attributes: true, attributeFilter: ['data-mantine-color-scheme'] });
+        // The strips around the Dynamic Island and the home bar (drawn by Swift) take the colour of the page's own top and
+        // bottom edge, on every screen (setup, login, the app, dark mode). See-through layers (pop-up dimming) are skipped.
+        const edge = (y) => {
+          let el = document.elementFromPoint(innerWidth / 2, y);
+          while (el) {
+            const c = getComputedStyle(el).backgroundColor;
+            const a = c.startsWith('rgba') ? parseFloat(c.split(',')[3]) : 1;
+            if (c && a >= 0.5) return c;
+            el = el.parentElement;
+          }
+          return '';
+        };
+        let pending = 0, last = '';
+        const look = () => {
+          if (pending) return;
+          pending = setTimeout(() => {
+            pending = 0;
+            const m = { dark: root.getAttribute('data-mantine-color-scheme') === 'dark', top: edge(1), bottom: edge(innerHeight - 1) };
+            const k = JSON.stringify(m);
+            if (k === last) return;
+            last = k;
+            try { Promise.resolve(post({ look: m })).catch(() => {}) } catch {}
+          }, 150);
+        };
+        new MutationObserver(look).observe(root, { attributes: true, childList: true, subtree: true });
+        addEventListener('hashchange', look);
+        addEventListener('resize', look);
+        addEventListener('transitionend', look, true);
         look();
         return true;
       };
@@ -126,7 +151,20 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         // (nor the island's side in landscape). The strips outside show the view's background colour.
         web.translatesAutoresizingMaskIntoConstraints = false
         let safe = view.safeAreaLayoutGuide
+        for strip in [topStrip, bottomStrip] {
+            strip.translatesAutoresizingMaskIntoConstraints = false
+            strip.backgroundColor = .white
+            view.addSubview(strip)
+        }
         NSLayoutConstraint.activate([
+            topStrip.topAnchor.constraint(equalTo: view.topAnchor),
+            topStrip.bottomAnchor.constraint(equalTo: safe.topAnchor),
+            topStrip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topStrip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bottomStrip.topAnchor.constraint(equalTo: safe.bottomAnchor),
+            bottomStrip.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bottomStrip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bottomStrip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             web.topAnchor.constraint(equalTo: safe.topAnchor),
             web.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
@@ -147,8 +185,8 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         // Only the app's own page, in its main frame.
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "app",
               let body = message.body as? [String: Any] else { return replyHandler(nil, "forbidden") }
-        if let look = body["look"] as? String {
-            setLook(dark: look == "dark")
+        if let look = body["look"] as? [String: Any] {
+            setLook(dark: look["dark"] as? Bool ?? false, top: Self.cssColor(look["top"] as? String), bottom: Self.cssColor(look["bottom"] as? String))
             return replyHandler("ok", nil)
         }
         guard let channel = body["channel"] as? String, let engine
@@ -156,12 +194,25 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         engine.invoke(channel: channel, payload: body["payload"] as? String ?? "") { json in replyHandler(json, nil) }
     }
 
-    /// Colours of the iPhone strips outside the page (status bar / Dynamic Island, home bar) and the status bar text.
-    private func setLook(dark: Bool) {
-        let bar = dark ? UIColor(red: 0.086, green: 0.086, blue: 0.094, alpha: 1) : UIColor.white
-        view.backgroundColor = bar
-        web.backgroundColor = dark ? .black : UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1)
+    /// The iPhone strips outside the page (status bar / Dynamic Island, home bar, landscape sides) take the colour of the
+    /// page's top and bottom edge; the status bar text follows light/dark.
+    private let topStrip = UIView(), bottomStrip = UIView()
+
+    private func setLook(dark: Bool, top: UIColor?, bottom: UIColor?) {
+        let fallback: UIColor = dark ? .black : .white
+        topStrip.backgroundColor = top ?? fallback
+        bottomStrip.backgroundColor = bottom ?? top ?? fallback
+        view.backgroundColor = bottom ?? top ?? fallback
+        web.backgroundColor = view.backgroundColor
         view.window?.overrideUserInterfaceStyle = dark ? .dark : .light
+    }
+
+    /// "rgb(r, g, b)" / "rgba(r, g, b, a)" from getComputedStyle; the alpha is ignored (the strips are solid).
+    static func cssColor(_ s: String?) -> UIColor? {
+        guard let s, let open = s.firstIndex(of: "("), let close = s.lastIndex(of: ")") else { return nil }
+        let n = s[s.index(after: open)..<close].split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard n.count >= 3 else { return nil }
+        return UIColor(red: n[0] / 255, green: n[1] / 255, blue: n[2] / 255, alpha: 1)
     }
 
     func engineEmit(event: String, json: String) {

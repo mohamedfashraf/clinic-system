@@ -882,3 +882,11 @@ html.ios .mantine-AppShell-header .mantine-Button-root {
   border-color: transparent;
   background: transparent;
 }
+/* Links look tappable on touch screens (there is no hover to reveal them). */
+html.ios .mantine-Anchor-root {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  font-weight: 600;
+}
