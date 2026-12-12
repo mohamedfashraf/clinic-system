@@ -261,7 +261,7 @@ describe('custom access', () => {
     const patients = only('patients')
     expect(user.filter((c) => canCall(patients, c)).sort()).toEqual(
       ['app:whatsapp', 'auth:changePassword', 'auth:printRecovery', 'email:pending', 'patients:create', 'patients:get', 'patients:nextFileNo',
-       'patients:profile', 'patients:search', 'patients:update', 'photos:add', 'photos:get', 'settings:get', 'sync:now', 'sync:status'].sort()
+       'patients:profile', 'patients:search', 'patients:update', 'photos:add', 'photos:get', 'settings:get', 'sync:newer', 'sync:now', 'sync:status'].sort()
     )
     for (const c of ['toString', 'constructor', 'made:up']) expect(canCall(patients, c)).toBe(false)
     expect(user.every((c) => canCall({ role: 'staff', access: null }, c))).toBe(true)
@@ -273,7 +273,7 @@ describe('custom access', () => {
     expect(devOnes.sort()).toEqual([...DEV_CHANNELS].sort())
     const dev: SessionUser = { id: 9, username: 'dev', displayName: 'Dev', role: 'staff', access: [], dev: true }
     const user = staffChannels.filter(([, a]) => a === 'user').map(([c]) => c)
-    expect(user.filter((c) => canCall(dev, c)).sort()).toEqual(['auth:changePassword', 'auth:printRecovery', 'email:pending', 'settings:get', 'sync:now', 'sync:status'])
+    expect(user.filter((c) => canCall(dev, c)).sort()).toEqual(['auth:changePassword', 'auth:printRecovery', 'email:pending', 'settings:get', 'sync:newer', 'sync:now', 'sync:status'])
     for (const c of staffChannels.filter(([, a]) => a === 'admin').map(([x]) => x)) expect(canCall(dev, c)).toBe(false)
     for (const p of PAGES) expect(can(dev, p)).toBe(false)
     for (const c of DEV_CHANNELS) {

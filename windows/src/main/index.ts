@@ -632,6 +632,7 @@ function registerIpc(): void {
     backup.auditBackup(getDb(), u, 'sync_enabled', { name: p.name })
   })
   handle('sync:devices', 'admin', () => sync.devices())
+  handle('sync:newer', 'user', () => sync.newer())
   handle<{ user: number; shared: boolean; password: string }>('sync:invite', 'admin', async (p, u) => {
     await auth.verifyPassword(p.password)
     const r = await sync.invite(Number(p.user), !!p.shared)

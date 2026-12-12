@@ -28,6 +28,7 @@ import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
 import { NoticeBell } from './NoticeBell'
+import { UpdateNudge } from './UpdateNudge'
 import { SyncBadge, useSync } from './SyncBadge'
 
 function useAutoLock(minutes: number, onLock: () => void): void {
@@ -207,6 +208,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
               </ActionIcon>
             )}
             <SyncBadge tiny={tiny} s={sync} />
+            <UpdateNudge />
             {(can('inventory') || can('sale')) && <NoticeBell />}
             {!phone && <LangSwitch />}
             {!phone && (

@@ -504,6 +504,8 @@ const ar: Messages = {
     sending: 'جارٍ إرسال {{n}}…', lastSync: 'آخر مزامنة {{date}}', waiting: '{{n}} في انتظار الإرسال', photosComing: 'صور في الطريق: {{n}}', now: 'مزامنة الآن',
     connection: 'الاتصال', connectedNow: 'متصل الآن', notConnected: 'غير متصل', never: 'ليس بعد', unknown: 'غير معروف', nothingWaiting: 'لا شيء منتظر', loggedIn: 'المستخدم', lastUser: 'آخر مستخدم: {{name}}', version: 'الإصدار',
     connectedCount: 'متصل الآن: {{n}} من {{of}}', cantSee: 'هذا الجهاز غير متصل، لذلك لا يمكنه معرفة من المتصل.',
+    needsUpdate: 'يحتاج تحديث', newerTitle: 'الإصدار {{version}} متاح', newerText: '«{{name}}» يستخدم الإصدار {{version}} بالفعل. حدّث هذا الجهاز أيضاً ليبقيا متوافقين.',
+    newerIos: '«{{name}}» يستخدم الإصدار {{version}} بالفعل. ثبّت ClinicManager-{{version}}.ipa من صفحة التحميل عبر SideStore.', updateNow: 'حدّث الآن', openDownloads: 'افتح صفحة التحميل',
     letter: 'الحرف', seen: 'آخر ظهور', upToDate: 'محدّث', behind: 'متأخر {{n}}', isBlocked: 'محظور', rename: 'تغيير الاسم',
     add: 'دعوة', copyInvite: 'نسخ الدعوة', copied: 'تم النسخ', makeInvite: 'إنشاء الدعوة',
     person: 'لمن الدعوة', shared: 'يمكن للجميع تسجيل الدخول على ذلك الجهاز', invitation: 'الدعوة', joinPassword: 'كلمة مرورك',

@@ -3,6 +3,7 @@ import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInp
 import { Ban, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncOverview, User } from '@shared/types'
+import { isNewer } from '@shared/version'
 import { call, showError, showOk } from '../api'
 import { askPassword, confirmAction } from '../components/common'
 import { L } from '../components/FieldLabel'
@@ -131,6 +132,12 @@ function Connected(): JSX.Element {
   const [picking, setPicking] = useState<SyncDevice | null>(null)
   const [who, setWho] = useState<number[] | null>(null)
   const [pw, setPw] = useState('')
+  const [saving, setSaving] = useState(false)
+  /** A save in a pop-up: its button spins until it is done. */
+  const save = (work: Promise<unknown>, done: () => void): void => {
+    setSaving(true)
+    work.then(done).catch(showError).finally(() => setSaving(false))
+  }
   useEffect(() => { call<User[]>('users:list').then(setPeople).catch(() => {}) }, [s?.last])
   const load = useCallback(() => {
     call<SyncOverview>('sync:devices').then(setD).catch(() => {})
@@ -144,22 +151,20 @@ function Connected(): JSX.Element {
   }, [load])
   const person = (id: number | null): string => people.find((u) => u.id === id)?.display_name ?? '—'
   const live = d?.rows.filter((x) => x.connected).length ?? 0
+  // The newest version any laptop/iPad of the clinic runs: the others are marked "Needs update" (and are told so).
+  const newest = d?.rows.filter((x) => !x.blocked && !x.pending && x.version).reduce<string | null>((a, x) => (isNewer(x.version, a) ? x.version : a), null) ?? null
   const cancel = async (x: SyncDevice): Promise<void> => {
     if (!(await confirmAction({ title: t('sync.cancelInvite'), message: t('sync.cancelInviteText', { name: x.name }), danger: true }))) return
-    const password = await askPassword({ title: t('sync.cancelInvite'), label: t('settings.yourPassword') })
-    if (password) call('sync:block', { id: x.id, password }).then(() => { showOk(t('sync.inviteCancelled')); load() }).catch(showError)
+    if (await askPassword({ title: t('sync.cancelInvite'), label: t('settings.yourPassword'), run: (password) => call('sync:block', { id: x.id, password }) })) { showOk(t('sync.inviteCancelled')); load() }
   }
 
   const block = async (x: SyncDevice): Promise<void> => {
     if (!(await confirmAction({ title: t('sync.block'), message: t('sync.blockConfirm', { name: x.name }), danger: true }))) return
-    const password = await askPassword({ title: t('sync.block'), label: t('settings.yourPassword') })
-    if (!password) return
-    call('sync:block', { id: x.id, password }).then(() => { showOk(t('sync.blocked')); load() }).catch(showError)
+    if (await askPassword({ title: t('sync.block'), label: t('settings.yourPassword'), run: (password) => call('sync:block', { id: x.id, password }) })) { showOk(t('sync.blocked')); load() }
   }
   const leave = async (): Promise<void> => {
     if (!(await confirmAction({ title: t('sync.leave'), message: t('sync.leaveConfirm'), danger: true }))) return
-    const password = await askPassword({ title: t('sync.leave'), label: t('settings.yourPassword') })
-    if (password) call('sync:leave', { password }).catch(showError)
+    await askPassword({ title: t('sync.leave'), label: t('settings.yourPassword'), run: (password) => call('sync:leave', { password }) })
   }
   const old = (x: SyncDevice): boolean => !x.blocked && !x.me && !!x.seen && Date.now() - new Date(x.seen).getTime() > 60 * 86_400_000
   return (
@@ -210,6 +215,7 @@ function Connected(): JSX.Element {
                 {x.pending ? <Badge color="gray" variant="light">{t('sync.invited')}</Badge>
                   : x.blocked ? <Badge color="red" variant="light">{t('sync.isBlocked')}</Badge>
                   : !d.online ? <Badge color="gray" variant="light">{t('sync.unknown')}</Badge>
+                  : isNewer(newest, x.version) ? <Badge color="orange" variant="light">{t('sync.needsUpdate')}</Badge>
                   : x.behind > 0 && !x.me ? <Badge color="orange" variant="light">{t('sync.behind', { n: x.behind })}</Badge>
                   : x.connected ? <Badge color="teal" variant="light">{t('sync.upToDate')}</Badge>
                   : <Badge color="gray" variant="light">{t('sync.nothingWaiting')}</Badge>}
@@ -247,19 +253,19 @@ function Connected(): JSX.Element {
       <HowLinked />
       <Invite opened={adding} people={people} onClose={() => { setAdding(false); load() }} />
       <Modal opened={!!picking} onClose={() => setPicking(null)} title={picking ? `${t('sync.who')}: ${picking.name}` : ''}>
-        <form onSubmit={(e) => { e.preventDefault(); if (picking) call('sync:users', { id: picking.id, users: who, password: pw }).then(() => { showOk(t('common.saved')); setPicking(null); load() }).catch(showError) }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (picking) save(call('sync:users', { id: picking.id, users: who, password: pw }), () => { showOk(t('common.saved')); setPicking(null); load() }) }}>
           <Stack>
             <WhoPicker users={people} value={who} onChange={setWho} />
             <PasswordInput label={<L k="settings.yourPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required />
-            <Button type="submit" disabled={!pw || (who !== null && who.length === 0)}>{t('common.save')}</Button>
+            <Button type="submit" loading={saving} disabled={!pw || (who !== null && who.length === 0)}>{t('common.save')}</Button>
           </Stack>
         </form>
       </Modal>
       <Modal opened={!!naming} onClose={() => setNaming(null)} title={t('sync.rename')} size="sm">
-        <form onSubmit={(e) => { e.preventDefault(); if (naming) call('sync:rename', { id: naming.id, name }).then(() => { setNaming(null); load() }).catch(showError) }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (naming) save(call('sync:rename', { id: naming.id, name }), () => { setNaming(null); load() }) }}>
           <Stack>
             <TextInput label={<L k="sync.laptopName" />} value={name} onChange={(e) => setName(e.currentTarget.value)} maxLength={40} data-autofocus required />
-            <Button type="submit" disabled={!name.trim()}>{t('common.save')}</Button>
+            <Button type="submit" loading={saving} disabled={!name.trim()}>{t('common.save')}</Button>
           </Stack>
         </form>
       </Modal>

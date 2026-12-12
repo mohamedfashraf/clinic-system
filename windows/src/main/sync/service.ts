@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { isDevAccess } from '@shared/access'
+import { isNewer } from '@shared/version'
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { homedir, hostname, tmpdir } from 'os'
 import { join } from 'path'
@@ -318,6 +319,22 @@ export const setUsers = (id: string, users: number[] | null): Promise<void> => {
 }
 /** This laptop has no real recovery code (only some people may log in on it). */
 export const limited = (): boolean => alive() && !!roster(db!).find((d) => d.id === me!.id)?.users
+
+/** The newest version of the app another laptop/iPad of the clinic runs, if it is newer than this one (to remind this one
+ *  to update). Read from the notes the devices already leave on the relay: no new message, works with older apps. */
+export async function newer(): Promise<{ version: string; name: string } | null> {
+  if (!alive()) return null
+  const c = client!
+  const s = await c.status().catch(() => null)
+  if (!s) return null
+  let best: { version: string; name: string } | null = null
+  for (const d of roster(db!)) {
+    if (d.blocked || d.pending || d.id === me!.id) continue
+    const v = c.readNote(d.id, s.devices.find((y) => y.id === d.id)?.note ?? null)?.version
+    if (v && isNewer(v, best?.version ?? app.getVersion())) best = { version: v, name: d.name }
+  }
+  return best
+}
 
 export async function devices(): Promise<SyncOverview> {
   const c = need()

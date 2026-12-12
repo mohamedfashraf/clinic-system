@@ -15,6 +15,7 @@ export const CHANNEL_PAGES: Record<string, Page[] | '*'> = {
   'email:pending': '*',
   'sync:status': '*',
   'sync:now': '*',
+  'sync:newer': '*',
   'users:names': ['sale'],
   'patients:search': ['patients', 'sale', 'appointments'],
   'patients:get': ['patients', 'sale', 'appointments'],

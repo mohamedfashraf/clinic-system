@@ -502,6 +502,8 @@ const en = {
     sending: 'Sending {{n}}…', lastSync: 'Last sync {{date}}', waiting: '{{n}} waiting to be sent', photosComing: 'Photos still on the way: {{n}}', now: 'Sync now',
     connection: 'Connection', connectedNow: 'Connected now', notConnected: 'Not connected', never: 'Not yet', unknown: 'Unknown', nothingWaiting: 'Nothing waiting', loggedIn: 'Logged in', lastUser: 'Last: {{name}}', version: 'Version',
     connectedCount: 'Connected now: {{n}} of {{of}}', cantSee: 'This laptop is offline, so it cannot see who is connected.',
+    needsUpdate: 'Needs update', newerTitle: 'Version {{version}} is out', newerText: '«{{name}}» already uses version {{version}}. Update this one too so they stay in step.',
+    newerIos: '«{{name}}» already uses version {{version}}. Install ClinicManager-{{version}}.ipa from the download page with SideStore.', updateNow: 'Update now', openDownloads: 'Open download page',
     letter: 'Letter', seen: 'Last seen', upToDate: 'Up to date', behind: '{{n}} behind', isBlocked: 'Blocked', rename: 'Rename',
     add: 'Invite', copyInvite: 'Copy invitation', copied: 'Copied', makeInvite: 'Make the invitation',
     person: 'Who is it for', shared: 'Everyone can log in on that laptop', invitation: 'Invitation', joinPassword: 'Your password',

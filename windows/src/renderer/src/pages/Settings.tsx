@@ -247,14 +247,8 @@ function UsersTab(): JSX.Element {
   useEffect(load, [])
 
   const resetPw = async (u: User): Promise<void> => {
-    const pw = await askPassword({ title: `${t('settings.resetPassword')} — ${u.username}`, label: t('auth.newPassword'), description: t('auth.weakPassword') })
-    if (!pw) return
-    try {
-      await call('users:resetPassword', { id: u.id, password: pw })
-      showOk(t('auth.passwordChanged'))
-    } catch (e) {
-      showError(e)
-    }
+    const pw = await askPassword({ title: `${t('settings.resetPassword')} — ${u.username}`, label: t('auth.newPassword'), description: t('auth.weakPassword'), run: (password) => call('users:resetPassword', { id: u.id, password }) })
+    if (pw) showOk(t('auth.passwordChanged'))
   }
   const edit = (u: User): void => setForm({ id: u.id, username: u.username, displayName: u.display_name, role: u.role, pages: u.pages ?? null, dev: !!u.dev, active: !!u.active, password: '' })
 
@@ -461,14 +455,9 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
   useEffect(loadAutos, [s.backupDir, status?.last])
 
   const csv = async (kind: 'patients' | 'inventory' | 'invoices'): Promise<void> => {
-    const pw = await askPassword({ title: t('settings.csvTitle'), label: t('settings.yourPassword') })
-    if (!pw) return
-    try {
-      const n = await call<number | null>('export:csv', { kind, password: pw })
-      if (n !== null) showOk(`${t('common.done')} (${n})`)
-    } catch (e) {
-      showError(e)
-    }
+    let n: number | null = null
+    const pw = await askPassword({ title: t('settings.csvTitle'), label: t('settings.yourPassword'), run: async (password) => { n = await call<number | null>('export:csv', { kind, password }) } })
+    if (pw && n !== null) showOk(`${t('common.done')} (${n})`)
   }
 
   return (
@@ -539,9 +528,7 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
                     color="orange"
                     onClick={async () => {
                       if (!(await confirmAction({ title: t('settings.restore'), message: t('settings.restoreConfirm') + (sync?.on ? ' ' + t('sync.restoreAll') : ''), danger: true }))) return
-                      const pw = await askPassword({ title: t('settings.restore'), label: t('settings.yourPassword') })
-                      if (!pw) return
-                      call('backup:restoreAuto', { path: b.path, password: pw }).catch(showError)
+                      await askPassword({ title: t('settings.restore'), label: t('settings.yourPassword'), run: (password) => call('backup:restoreAuto', { path: b.path, password }) })
                     }}
                   >
                     {t('settings.restore')}
@@ -584,13 +571,7 @@ function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Ele
             variant="light"
             color="orange"
             onClick={async () => {
-              const pw = await askPassword({ title: t('settings.newRecovery'), label: t('settings.yourPassword') })
-              if (!pw) return
-              try {
-                setCode(await call<string>('auth:regenerateRecovery', { password: pw }))
-              } catch (e) {
-                showError(e)
-              }
+              await askPassword({ title: t('settings.newRecovery'), label: t('settings.yourPassword'), run: async (password) => setCode(await call<string>('auth:regenerateRecovery', { password })) })
             }}
           >
             {t('settings.newRecovery')}

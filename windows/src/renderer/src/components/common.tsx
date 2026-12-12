@@ -6,7 +6,7 @@ import { TriangleAlert as IconAlertTriangle, Copy as IconCopy, Printer as IconPr
 import { useTranslation } from 'react-i18next'
 import { Person } from './Person'
 import type { PatientListRow } from '@shared/types'
-import { call, showError, showOk } from '../api'
+import { call, errorText, showError, showOk } from '../api'
 import { patientLine } from '../format'
 import i18n from '../i18n'
 
@@ -19,17 +19,22 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
   )
 }
 
-/** Ask for a password in a modal. Resolves to the password, or null if cancelled. */
-export function askPassword(opts: { title: string; label?: string; description?: string }): Promise<string | null> {
+/** Ask for a password in a modal. Resolves to the password, or null if cancelled.
+ *  With `run`, the modal stays open while it works (spinning button) and closes only when it succeeded; an error
+ *  (a wrong password...) is shown in the modal so the person can try again. */
+export function askPassword(opts: { title: string; label?: string; description?: string; run?: (password: string) => Promise<unknown> }): Promise<string | null> {
   return new Promise((resolve) => {
+    let done = false
     const id = modals.open({
       title: opts.title,
-      onClose: () => resolve(null),
+      onClose: () => { if (!done) resolve(null) },
       children: (
         <PasswordPrompt
           label={opts.label ?? i18n.t('auth.password')}
           description={opts.description}
+          run={opts.run}
           onDone={(v) => {
+            done = true
             resolve(v)
             modals.close(id)
           }}
@@ -39,24 +44,36 @@ export function askPassword(opts: { title: string; label?: string; description?:
   })
 }
 
-function PasswordPrompt({ label, description, onDone }: { label: string; description?: string; onDone: (v: string | null) => void }): JSX.Element {
+function PasswordPrompt({ label, description, run, onDone }: { label: string; description?: string; run?: (password: string) => Promise<unknown>; onDone: (v: string | null) => void }): JSX.Element {
   const { t } = useTranslation()
   const [v, setV] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault()
-        if (v) onDone(v)
+        if (!v || busy) return
+        if (!run) return onDone(v)
+        setBusy(true)
+        setError(null)
+        try {
+          await run(v)
+          onDone(v)
+        } catch (err) {
+          setError(errorText(err))
+          setBusy(false)
+        }
       }}
     >
       <Stack>
         {description && <Text size="sm">{description}</Text>}
-        <PasswordInput label={label} value={v} onChange={(e) => setV(e.currentTarget.value)} autoFocus data-autofocus />
+        <PasswordInput label={label} value={v} onChange={(e) => { setV(e.currentTarget.value); setError(null) }} error={error} disabled={busy} autoFocus data-autofocus />
         <Group justify="flex-end">
-          <Button variant="default" onClick={() => onDone(null)}>
+          <Button variant="default" onClick={() => onDone(null)} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" disabled={!v}>
+          <Button type="submit" disabled={!v} loading={busy}>
             {t('common.confirm')}
           </Button>
         </Group>

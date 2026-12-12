@@ -81,21 +81,29 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           const m = document.createElement('meta');
           m.name = 'viewport';
           // maximum-scale=1: iOS would otherwise zoom the whole page in whenever a small text box is tapped.
-          m.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
+          // iPad: the page also reaches under the home bar (it pads itself with env(safe-area-inset-bottom)).
+          m.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no' + (kind === 'ipad' ? ', viewport-fit=cover' : '');
           (document.head || root).appendChild(m);
         }
         root.classList.add('ios', kind);
         // The strips around the Dynamic Island and the home bar (drawn by Swift) take the colour of the page's own top and
         // bottom edge, on every screen (setup, login, the app, dark mode). See-through layers (pop-up dimming) are skipped.
+        // A see-through bar (the frosted header) is mixed with what is under it, as the screen shows it, so the strip
+        // next to it has exactly the same colour.
+        const rgba = (c) => { const n = (c || '').match(/[0-9.]+/g); return n && n.length >= 3 ? [+n[0], +n[1], +n[2], n.length > 3 ? +n[3] : 1] : null; };
         const edge = (y) => {
           let el = document.elementFromPoint(innerWidth / 2, y);
+          const layers = [];
           while (el) {
-            const c = getComputedStyle(el).backgroundColor;
-            const a = c.startsWith('rgba') ? parseFloat(c.split(',')[3]) : 1;
-            if (c && a >= 0.5) return c;
+            const p = rgba(getComputedStyle(el).backgroundColor);
+            if (p && p[3] >= 0.5) { layers.push(p); if (p[3] >= 1) break; }
             el = el.parentElement;
           }
-          return '';
+          if (!layers.length) return '';
+          const dark = root.getAttribute('data-mantine-color-scheme') === 'dark';
+          let c = layers[layers.length - 1][3] >= 1 ? layers.pop().slice(0, 3) : (dark ? [0, 0, 0] : [255, 255, 255]);
+          while (layers.length) { const l = layers.pop(); c = c.map((v, i) => l[i] * l[3] + v * (1 - l[3])); }
+          return 'rgb(' + c.map(Math.round).join(', ') + ')';
         };
         let pending = 0, last = '';
         const look = () => {
@@ -162,11 +170,13 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         // (nor the island's side in landscape). The strips outside show the view's background colour.
         web.translatesAutoresizingMaskIntoConstraints = false
         let safe = view.safeAreaLayoutGuide
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
         for strip in [topStrip, bottomStrip] {
             strip.translatesAutoresizingMaskIntoConstraints = false
             strip.backgroundColor = .white
             view.addSubview(strip)
         }
+        bottomStrip.isHidden = pad
         NSLayoutConstraint.activate([
             topStrip.topAnchor.constraint(equalTo: view.topAnchor),
             topStrip.bottomAnchor.constraint(equalTo: safe.topAnchor),
@@ -177,7 +187,9 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
             bottomStrip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             bottomStrip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             web.topAnchor.constraint(equalTo: safe.topAnchor),
-            web.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            // iPad: the app uses the screen down to its edge, like the iPad's own apps (nothing important sits under the thin
+            // home bar: the page keeps a margin there). iPhone: the home bar keeps its own strip.
+            web.bottomAnchor.constraint(equalTo: pad ? view.bottomAnchor : safe.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
         ])

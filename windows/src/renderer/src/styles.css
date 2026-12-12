@@ -1316,3 +1316,14 @@ html:not(.ios) .path-title {
 html:not(.ios) .path-hint {
   font-size: 12.5px;
 }
+
+/* iPad: the app reaches the bottom edge of the screen; only a margin keeps things clear of the thin home bar. */
+html.ipad .mantine-AppShell-navbar {
+  padding-bottom: calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom)) !important;
+}
+html.ipad .page-scroll {
+  padding-bottom: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom));
+}
+html.ipad .preauth-footer {
+  padding-bottom: calc(6px + env(safe-area-inset-bottom)) !important;
+}
