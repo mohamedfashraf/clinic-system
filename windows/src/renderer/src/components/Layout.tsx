@@ -118,6 +118,27 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const phoneQuery = useMediaQuery("(max-width: 760px)") ?? false
   const phone = IS_IOS && phoneQuery
 
+  // iPhone: tables are shown as list rows; each cell gets its column name so the row can say what each value is.
+  useEffect(() => {
+    if (!phone || !scroller.current) return
+    const box = scroller.current
+    const label = (): void => {
+      for (const table of box.querySelectorAll('table')) {
+        const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '')
+        for (const tr of table.querySelectorAll('tbody tr')) {
+          ;[...tr.children].forEach((td, i) => {
+            const l = heads[i] ?? ''
+            if ((td as HTMLElement).dataset.label !== l) (td as HTMLElement).dataset.label = l
+          })
+        }
+      }
+    }
+    label()
+    const mo = new MutationObserver(label)
+    mo.observe(box, { childList: true, subtree: true })
+    return () => mo.disconnect()
+  }, [phone])
+
   // Every page opens at the top instead of keeping the previous page's scroll position.
   useEffect(() => {
     scroller.current?.scrollTo(0, 0)

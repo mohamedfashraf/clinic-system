@@ -38,6 +38,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
 final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate, EngineHost {
     private var web: WKWebView!
     private var engine: Engine?
+    private var offsetWatch: NSKeyValueObservation?
     private let webRoot: URL
 
     init(webRoot: URL) {
@@ -141,6 +142,16 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         // The page scrolls inside its own box; the window itself stays put (no rubber-band of the whole app, no pinch zoom).
         web.scrollView.bounces = false
         web.scrollView.pinchGestureRecognizer?.isEnabled = false
+        // When a text box gets focus iOS shifts the whole page to show it, sometimes sideways too, and does not always
+        // shift it back: then buttons are not where they look. The page never moves sideways, and settles back to its
+        // place when the keyboard closes.
+        offsetWatch = web.scrollView.observe(\.contentOffset, options: [.new]) { sv, _ in
+            if sv.contentOffset.x != 0 { sv.contentOffset.x = 0 }
+        }
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let sv = self?.web.scrollView, sv.contentOffset != .zero else { return }
+            sv.setContentOffset(.zero, animated: true)
+        }
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         #if DEBUG

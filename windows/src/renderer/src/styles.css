@@ -1063,3 +1063,114 @@ html.ios .preauth-footer .mantine-Anchor-root {
   text-decoration: none;
   font-weight: 400;
 }
+
+/* ---------- iPhone: the whole app in the same style as the welcome/login screens ---------- */
+html.iphone {
+  --mantine-radius-sm: 12px;
+  --mantine-radius-default: 12px;
+  --input-height-sm: 46px;
+  --button-height-sm: 44px;
+}
+html.iphone .mantine-Input-input {
+  font-size: 16px;
+}
+html.iphone .mantine-Button-root {
+  font-size: 15px;
+}
+html.iphone .mantine-InputWrapper-label {
+  font-size: 14px;
+  margin-bottom: 5px;
+}
+/* Room for both bars: the page area ends above the tab bar. */
+html.iphone .page-scroll {
+  height: calc(100dvh - var(--app-shell-header-offset, 48px) - var(--app-shell-footer-offset, 56px));
+  padding: 16px 16px 28px;
+}
+/* Large titles, as in iPhone apps. */
+html.iphone .page-header {
+  margin-bottom: 18px !important;
+  row-gap: 12px;
+}
+html.iphone .page-header > .mantine-Title-root {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+html.iphone .mantine-Card-root {
+  padding: 16px;
+  border-radius: 16px;
+}
+html.iphone .mantine-SegmentedControl-root {
+  --sc-padding: 5px;
+}
+html.iphone .mantine-SegmentedControl-label {
+  font-size: 14px;
+  padding-block: 7px;
+}
+html.iphone .mantine-Tabs-tab {
+  font-size: 15px;
+  padding-block: 12px;
+}
+/* Tables become list rows: first column as the row title, the others as small "name: value" lines. */
+html.iphone .page-scroll .mantine-Table-table,
+html.iphone .page-scroll .mantine-Table-tbody {
+  display: block;
+  width: 100%;
+  min-width: 0 !important;
+}
+html.iphone .page-scroll .mantine-Table-thead {
+  display: none;
+}
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-tr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 13px 16px;
+  border-bottom: 0.5px solid var(--ios-line) !important;
+}
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-tr:last-child {
+  border-bottom: none !important;
+}
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td {
+  display: block;
+  padding: 0 !important;
+  border: none !important;
+  font-size: 14px;
+  min-width: 0;
+}
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td:first-child {
+  flex: 1 0 100%;
+  font-size: 16px;
+  font-weight: 600;
+}
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td:not(:first-child)[data-label]:not([data-label=''])::before {
+  content: attr(data-label) ' ';
+  /* Rows' hover effect uses the cells' ::before (absolute, hidden, behind); here it is plain text before the value. */
+  opacity: 1 !important;
+  z-index: auto !important;
+  transition: none !important;
+  pointer-events: none;
+  position: static !important;
+  display: inline !important;
+  inset: auto !important;
+  width: auto !important;
+  height: auto !important;
+  background: none !important;
+  color: var(--mantine-color-dimmed);
+  font-size: 12.5px;
+  margin-inline-end: 4px;
+}
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td:empty {
+  display: none;
+}
+/* Table frames on the page: no side scroll, no inner header band. */
+html.iphone .page-scroll .mantine-Table-scrollContainer,
+html.iphone .page-scroll .mantine-ScrollArea-viewport {
+  overflow-x: hidden !important;
+}
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td:not(:first-child) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}

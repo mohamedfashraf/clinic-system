@@ -62,8 +62,10 @@ extension JSValue {
         guard JSValueGetTypedArrayType(ctx, jsValueRef, nil) != kJSTypedArrayTypeNone,
               let obj = JSValueToObject(ctx, jsValueRef, nil) else { return nil }
         let n = JSObjectGetTypedArrayByteLength(ctx, obj, nil)
-        guard n > 0, let p = JSObjectGetTypedArrayBytesPtr(ctx, obj, nil) else { return Data() }
-        return Data(bytes: p, count: n)
+        guard n > 0, let base = JSObjectGetTypedArrayBytesPtr(ctx, obj, nil) else { return Data() }
+        // JSObjectGetTypedArrayBytesPtr points at the start of the whole ArrayBuffer, not at this view: a Buffer slice
+        // (subarray) starts byteOffset further in.
+        return Data(bytes: base + JSObjectGetTypedArrayByteOffset(ctx, obj, nil), count: n)
     }
 
     /// Run `body` on the bytes without copying them (valid only inside `body`).
@@ -72,8 +74,9 @@ extension JSValue {
         guard JSValueGetTypedArrayType(ctx, jsValueRef, nil) != kJSTypedArrayTypeNone,
               let obj = JSValueToObject(ctx, jsValueRef, nil) else { return nil }
         let n = JSObjectGetTypedArrayByteLength(ctx, obj, nil)
-        let p = JSObjectGetTypedArrayBytesPtr(ctx, obj, nil)
-        return try body(UnsafeRawBufferPointer(start: n > 0 ? p : nil, count: n))
+        let base = n > 0 ? JSObjectGetTypedArrayBytesPtr(ctx, obj, nil) : nil
+        let p = base.map { UnsafeRawPointer($0) + JSObjectGetTypedArrayByteOffset(ctx, obj, nil) } // see `data`
+        return try body(UnsafeRawBufferPointer(start: p, count: n))
     }
 
     func req() throws -> Data {

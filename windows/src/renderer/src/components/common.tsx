@@ -12,7 +12,7 @@ import i18n from '../i18n'
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }): JSX.Element {
   return (
-    <Group justify="space-between" mb="md" wrap="wrap">
+    <Group justify="space-between" mb="md" wrap="wrap" className="page-header">
       <Title order={2}>{title}</Title>
       <Group gap="xs">{children}</Group>
     </Group>
