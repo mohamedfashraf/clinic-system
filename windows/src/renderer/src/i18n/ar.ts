@@ -87,6 +87,12 @@ const ar: Messages = {
     passwordChanged: 'تم تغيير كلمة المرور'
   },
   setup: {
+    pathNew: 'إعداد عيادة جديدة',
+    pathNewHint: 'ابدأ من جديد وستكون مدير العيادة',
+    pathJoin: 'الانضمام إلى عيادتي',
+    pathJoinHint: 'لديك دعوة من جهاز العيادة',
+    pathRestore: 'استعادة نسخة احتياطية',
+    pathRestoreHint: 'انقل بياناتك من ملف نسخة احتياطية',
     title: 'مرحباً بك في إدارة العيادة',
     subtitle: 'لنقم بإعداد عيادتك. يستغرق ذلك دقيقة واحدة.',
     stepLanguage: 'اللغة',

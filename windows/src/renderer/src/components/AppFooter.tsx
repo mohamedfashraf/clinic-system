@@ -137,6 +137,7 @@ export function PreAuthFooter(): JSX.Element {
   return (
     <Box
       component="footer"
+      className="preauth-footer"
       px="md"
       py={6}
       style={{

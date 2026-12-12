@@ -1,8 +1,8 @@
-import { PreAuthFooter } from '../components/AppFooter'
+import { IS_PHONE, PreAuthFooter } from '../components/AppFooter'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState } from 'react'
-import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
-import { ArchiveRestore as IconDatabaseImport, Stethoscope as IconStethoscope } from 'lucide-react'
+import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, SegmentedControl, SimpleGrid, Stack, Stepper, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
+import { ArchiveRestore as IconDatabaseImport, ChevronLeft, ChevronRight, Hospital, Stethoscope as IconStethoscope, UserPlus, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { BackupHeader, Lang } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -13,6 +13,23 @@ import { LangSwitch } from '../components/Layout'
 
 /** An exported file (own password), or a daily backup (the passwords it had). */
 type Picked = { file: string; header: BackupHeader; daily?: undefined } | { file: string; daily: true; date: string }
+
+/** iPhone: one way to start, as a big tappable row (icon, title, one line of explanation, chevron). */
+function PathCard({ icon: Icon, title, hint, onClick, primary }: { icon: LucideIcon; title: string; hint: string; onClick: () => void; primary?: boolean }): JSX.Element {
+  const Chevron = document.documentElement.dir === 'rtl' ? ChevronLeft : ChevronRight
+  return (
+    <UnstyledButton className="path-card" data-primary={primary || undefined} onClick={onClick}>
+      <span className="path-icon">
+        <Icon size={22} strokeWidth={1.8} />
+      </span>
+      <span className="path-text">
+        <span className="path-title">{title}</span>
+        <span className="path-hint">{hint}</span>
+      </span>
+      <Chevron size={20} className="path-chevron" />
+    </UnstyledButton>
+  )
+}
 
 export default function Setup(): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -124,11 +141,11 @@ export default function Setup(): JSX.Element {
   }
 
   return (
-    <Center h="100vh" p="sm" pb={52} bg="var(--mantine-color-gray-light)">
+    <Center h="100vh" p="sm" pb={52} bg="var(--mantine-color-gray-light)" className="auth-screen auth-setup">
       <Stack align="center" gap={0} w="100%" mah="calc(100vh - 80px)">
       {/* Compact card that always fits the window; scrolls inside only on very small screens. */}
-      <Card shadow="md" radius="sm" p="lg" w={680} maw="100%" mah="100%" style={{ overflowY: "auto" }}>
-        <Group justify="space-between" mb="sm" wrap="nowrap">
+      <Card shadow="md" radius="sm" p="lg" w={680} className="auth-card" maw="100%" mah="100%" style={{ overflowY: "auto" }}>
+        <Group justify="space-between" mb="sm" wrap="nowrap" className="auth-head">
           <Group>
             <IconStethoscope size={28} color="var(--mantine-primary-color-filled)" />
             <div>
@@ -143,6 +160,24 @@ export default function Setup(): JSX.Element {
 
         <Stepper active={step} size="xs" allowNextStepsSelect={false}>
           <Stepper.Step label={t('setup.stepLanguage')}>
+            {IS_PHONE ? (
+              // iPhone: language first, then the three ways to start as big tappable choices (one tap moves on).
+              <Stack mt="xs" gap="md">
+                <SegmentedControl
+                  fullWidth
+                  size="md"
+                  value={i18n.language}
+                  onChange={(v) => setLang(v as Lang)}
+                  data={[
+                    { value: 'ar', label: 'العربية' },
+                    { value: 'en', label: 'English' }
+                  ]}
+                />
+                <PathCard primary icon={Hospital} title={t('setup.pathNew')} hint={t('setup.pathNewHint')} onClick={() => { setMode('new'); setStep(1) }} />
+                <PathCard icon={UserPlus} title={t('setup.pathJoin')} hint={t('setup.pathJoinHint')} onClick={() => { setMode('join'); setStep(1) }} />
+                <PathCard icon={IconDatabaseImport} title={t('setup.pathRestore')} hint={t('setup.pathRestoreHint')} onClick={() => { setMode('restore'); setStep(1) }} />
+              </Stack>
+            ) : (
             <Stack mt="sm" gap="sm">
               <Group grow>
                 <Button variant={i18n.language === 'ar' ? 'filled' : 'default'} onClick={() => setLang('ar')}>
@@ -152,7 +187,7 @@ export default function Setup(): JSX.Element {
                   English
                 </Button>
               </Group>
-              <Group justify="space-between">
+              <Group justify="space-between" className="auth-actions">
                 <Stack gap={6}>
                   <Anchor size="sm" component="button" type="button" ta="start" onClick={() => { setMode('join'); setStep(1) }}>{t('sync.joinInstead')}</Anchor>
                   <Anchor size="sm" component="button" type="button" ta="start" onClick={() => { setMode('restore'); setStep(1) }}>{t('setup.restoreInstead')}</Anchor>
@@ -160,6 +195,7 @@ export default function Setup(): JSX.Element {
                 <Button onClick={() => { setMode('new'); setStep(1) }}>{t('common.next')}</Button>
               </Group>
             </Stack>
+            )}
           </Stepper.Step>
 
           <Stepper.Step label={mode === 'new' ? t('setup.stepAdmin') : mode === 'join' ? t('sync.joinTitle') : t('setup.restoreTitle')}>

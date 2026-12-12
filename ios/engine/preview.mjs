@@ -114,6 +114,14 @@ for (const { name, page } of pages) {
   }
 }
 
+// The login screen, on every device.
+for (const { name, page } of pages) {
+  await page.evaluate(() => window.api.invoke('auth:logout'))
+  await page.reload()
+  await page.waitForTimeout(1200)
+  await shot(page, `${name}-11-login`)
+}
+
 console.log('shots in', SHOTS)
 await browser.close()
 server.close()

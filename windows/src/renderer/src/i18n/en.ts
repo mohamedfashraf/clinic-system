@@ -85,6 +85,12 @@ const en = {
     passwordChanged: 'Password changed'
   },
   setup: {
+    pathNew: 'Set up a new clinic',
+    pathNewHint: 'Start fresh: you will be the clinic admin',
+    pathJoin: 'Join my clinic',
+    pathJoinHint: 'You have an invitation from the clinic laptop',
+    pathRestore: 'Restore a backup',
+    pathRestoreHint: 'Bring your data from a backup file',
     title: 'Welcome to Clinic Manager',
     subtitle: "Let's set up your clinic. This takes one minute.",
     stepLanguage: 'Language',
