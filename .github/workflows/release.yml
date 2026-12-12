@@ -53,7 +53,12 @@ jobs:
         shell: bash
         run: |
           ls -la dist
-          gh release create "${{ github.ref_name }}" dist/*.exe dist/*.exe.blockmap dist/latest.yml             --title "Clinic Manager ${{ github.ref_name }}" --generate-notes --latest
+          # The iPhone/iPad app of the same version, built on the owner's PC (bash ios/build.sh release) and committed.
+          IPA=../ios/release/ClinicManager.ipa
+          V=$(node -p "require('./package.json').version")
+          if [ -f "$IPA" ] && [ "$(cat ../ios/release/VERSION 2>/dev/null)" = "$V" ]; then cp "$IPA" "dist/ClinicManager-$V.ipa"; else echo "::warning::No iPhone app for $V in ios/release"; fi
+          gh release create "${{ github.ref_name }}" dist/*.exe dist/*.exe.blockmap dist/latest.yml $(ls dist/*.ipa 2>/dev/null) \
+            --title "Clinic Manager ${{ github.ref_name }}" --generate-notes --latest
 
       - name: Check the release
         env:

@@ -3,6 +3,8 @@
 #
 #   bash ios/build.sh            # debug build:  check that it compiles (xtool dev build)
 #   bash ios/build.sh ipa        # release .ipa  -> ios/dist/ClinicManager.ipa (unsigned)
+#   bash ios/build.sh release    # the .ipa for a GitHub release -> ios/release/ClinicManager.ipa + VERSION (committed;
+#                                # the release workflow attaches it next to the Windows installer, same version)
 #   bash ios/build.sh install    # build, sign with the Apple ID and install on the plugged-in iPhone/iPad (xtool dev)
 #
 # Steps: the Windows app's screens (windows/out/renderer) + the engine bundle (ios/engine) + SQLite's source go into
@@ -40,7 +42,8 @@ cp "$WIN/build/icon.png" "$APP/Resources/AppIcon.png"
 
 # Version shown in iOS Settings = the Windows app's version.
 VERSION="$(cd "$WIN" && node -p "require('./package.json').version")"
-sed -i -E "s#(<key>CFBundleShortVersionString</key>[[:space:]]*<string>)[^<]*#\1$VERSION#" "$APP/Info.plist" 2>/dev/null || true
+# The iPhone app carries the Windows app's version (key and value are on two lines of the plist).
+node -e "const fs=require('fs'),f=process.argv[1],v=process.argv[2];fs.writeFileSync(f,fs.readFileSync(f,'utf8').replace(/(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]*/,'\$1'+v).replace(/(<key>CFBundleVersion<\/key>\s*<string>)[^<]*/,'\$1'+v))" "$APP/Info.plist" "$VERSION"
 
 # Windows path of ios/app as Ubuntu sees it (/mnt/c/...).
 SRC="$(cygpath -m "$APP" | sed -E 's#^([A-Za-z]):#/mnt/\L\1#')"
@@ -48,8 +51,9 @@ SRC="$(cygpath -m "$APP" | sed -E 's#^([A-Za-z]):#/mnt/\L\1#')"
 case "$MODE" in
   build) XT="xtool dev build" ;;
   ipa) XT="xtool dev build -c release --ipa" ;;
+  release) XT="xtool dev build -c release --ipa" ;;
   install) XT="" ;;
-  *) echo "unknown mode $MODE (build | ipa | install)"; exit 1 ;;
+  *) echo "unknown mode $MODE (build | ipa | release | install)"; exit 1 ;;
 esac
 
 echo "== copy to Ubuntu ($BUILD_DIR) and build"
@@ -62,7 +66,7 @@ MSYS_NO_PATHCONV=1 wsl.exe -d "$DISTRO" --exec bash -lc "
   if [ -n '$XT' ]; then $XT </dev/null; fi
 " 2>&1 | tr -d '\0'
 
-if [ "$MODE" = ipa ]; then
+if [ "$MODE" = ipa ] || [ "$MODE" = release ]; then
   mkdir -p "$IOS/dist"
   # Shaped like an Xcode-built unsigned .ipa (what SideStore expects): Web directly in the app, no nested resource
   # bundle with its own bundle ID, a PkgInfo file. Zipped with Payload/ at the top.
@@ -83,4 +87,11 @@ fi
 
 if [ "$MODE" = install ]; then
   echo "== install: see ios/README.md (xtool dev, phone through Windows' Apple service)"
+fi
+
+if [ "$MODE" = release ]; then
+  mkdir -p "$IOS/release"
+  cp "$IOS/dist/ClinicManager.ipa" "$IOS/release/ClinicManager.ipa"
+  printf '%s' "$VERSION" > "$IOS/release/VERSION"
+  echo "== $IOS/release/ClinicManager.ipa ($VERSION)"
 fi
