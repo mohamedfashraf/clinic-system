@@ -1321,9 +1321,20 @@ html:not(.ios) .path-hint {
 html.ipad .mantine-AppShell-navbar {
   padding-bottom: calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom)) !important;
 }
+/* iPad: the same margin on both sides. The scrollbar floats over the page on iOS (it takes no room of its own), so the
+   margin is what keeps it off the cards. */
 html.ipad .page-scroll {
-  padding-bottom: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom));
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom)) !important;
 }
 html.ipad .preauth-footer {
   padding-bottom: calc(6px + env(safe-area-inset-bottom)) !important;
+}
+
+/* iPhone/iPad in Arabic: iOS always draws the scrollbar on the right. The page area is mirrored and its content mirrored
+   back, so the bar is on the left as in every right-to-left app (and as on Windows). */
+html.ios[dir='rtl'] .page-scroll {
+  transform: scaleX(-1);
+}
+html.ios[dir='rtl'] .page-scroll > * {
+  transform: scaleX(-1);
 }

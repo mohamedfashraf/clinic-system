@@ -1,5 +1,6 @@
 import type { DB } from '../db'
 import type { Settings } from '@shared/types'
+import { platform } from 'os'
 import { defaultBackupDir, defaultReceiptsDir } from '../paths'
 
 export function defaultSettings(): Settings {
@@ -61,6 +62,9 @@ export function getSettings(db: DB): Settings {
       /* ignore corrupted value, keep default */
     }
   }
+  // iPhone/iPad: the app's own folder gets a new path each time it is installed again or updated, so a saved path
+  // soon points nowhere ("the folder cannot be found"). Its folders are always the current ones, never a saved path.
+  if ((platform() as string) === 'ios') Object.assign(s, { backupDir: defaultBackupDir(), receiptsDir: defaultReceiptsDir(), backupCopyDir: '' })
   return s
 }
 

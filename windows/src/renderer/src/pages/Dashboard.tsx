@@ -84,12 +84,13 @@ function Stat({ label, value, icon, extra, onClick }: { label: string; value: Re
 function Section({ title, icon, action, children, className }: { title: string; icon: ReactNode; action?: ReactNode; children: ReactNode; className?: string }): JSX.Element {
   return (
     <Card withBorder padding="md" className={className}>
-      <Group justify="space-between" mb="sm" wrap="nowrap">
-        <Group gap={8}>
-          {icon}
+      {/* The link on the side keeps its full size; a long title wraps next to its icon instead. */}
+      <Group justify="space-between" mb="sm" wrap="nowrap" align="flex-start">
+        <Group gap={8} wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'inline-flex', flexShrink: 0, marginTop: 3 }}>{icon}</span>
           <Text fw={600}>{title}</Text>
         </Group>
-        {action}
+        {action && <div style={{ flexShrink: 0 }}>{action}</div>}
       </Group>
       {children}
     </Card>

@@ -105,17 +105,23 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           while (layers.length) { const l = layers.pop(); c = c.map((v, i) => l[i] * l[3] + v * (1 - l[3])); }
           return 'rgb(' + c.map(Math.round).join(', ') + ')';
         };
-        let pending = 0, last = '';
+        let pending = 0, last = '', lastDark = null;
+        const send = () => {
+          const m = { dark: root.getAttribute('data-mantine-color-scheme') === 'dark', top: edge(1), bottom: edge(innerHeight - 1) };
+          lastDark = m.dark;
+          const k = JSON.stringify(m);
+          if (k === last) return;
+          last = k;
+          try { Promise.resolve(post({ look: m })).catch(() => {}) } catch {}
+        };
         const look = () => {
+          // Dark/light switched: the strips change at once, with the page (no waiting).
+          if ((root.getAttribute('data-mantine-color-scheme') === 'dark') !== lastDark) {
+            if (pending) { clearTimeout(pending); pending = 0; }
+            return send();
+          }
           if (pending) return;
-          pending = setTimeout(() => {
-            pending = 0;
-            const m = { dark: root.getAttribute('data-mantine-color-scheme') === 'dark', top: edge(1), bottom: edge(innerHeight - 1) };
-            const k = JSON.stringify(m);
-            if (k === last) return;
-            last = k;
-            try { Promise.resolve(post({ look: m })).catch(() => {}) } catch {}
-          }, 150);
+          pending = setTimeout(() => { pending = 0; send(); }, 150);
         };
         new MutationObserver(look).observe(root, { attributes: true, childList: true, subtree: true });
         addEventListener('hashchange', look);
