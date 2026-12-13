@@ -11,7 +11,7 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    version: '1.0.2',
+    version: '1.1.0',
     date: '2026-12-13',
     en: [
       'Version history with what changed, right here in About',
