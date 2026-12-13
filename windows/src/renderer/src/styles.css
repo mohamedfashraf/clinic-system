@@ -739,15 +739,15 @@ html.ios .page-scroll {
   cursor: pointer;
 }
 /* Tab rows that do not fit (Settings) scroll sideways instead of squeezing their labels. */
-html.iphone .mantine-Tabs-list[data-orientation='horizontal'] {
+html.ios .mantine-Tabs-list[data-orientation='horizontal'] {
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
 }
-html.iphone .mantine-Tabs-list[data-orientation='horizontal']::-webkit-scrollbar {
+html.ios .mantine-Tabs-list[data-orientation='horizontal']::-webkit-scrollbar {
   display: none;
 }
-html.iphone .mantine-Tabs-list[data-orientation='horizontal'] > .mantine-Tabs-tab {
+html.ios .mantine-Tabs-list[data-orientation='horizontal'] > .mantine-Tabs-tab {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -862,7 +862,7 @@ html.ios .tabbar .tab {
 html.ios .tabbar .tab[data-active] {
   font-weight: 600;
 }
-html.iphone .mantine-Tabs-list[data-orientation='horizontal'] > .mantine-Tabs-tab {
+html.ios .mantine-Tabs-list[data-orientation='horizontal'] > .mantine-Tabs-tab {
   padding-inline: 14px;
 }
 /* Pop-up forms on a phone: one field per row. */
@@ -873,7 +873,7 @@ html.iphone .mantine-Modal-body .mantine-Grid-col {
 html.iphone .mantine-Modal-body .mantine-SimpleGrid-root {
   grid-template-columns: 1fr !important;
 }
-html.iphone .mantine-Modal-header {
+html.ios .mantine-Modal-header {
   background: var(--ios-card);
 }
 /* Top bar icons without frames, as on iPhone. */
@@ -1100,14 +1100,14 @@ html.ios .mantine-Card-root {
   padding: 16px;
   border-radius: 16px;
 }
-html.iphone .mantine-SegmentedControl-root {
+html.ios .mantine-SegmentedControl-root {
   --sc-padding: 5px;
 }
-html.iphone .mantine-SegmentedControl-label {
+html.ios .mantine-SegmentedControl-label {
   font-size: 14px;
   padding-block: 7px;
 }
-html.iphone .mantine-Tabs-tab {
+html.ios .mantine-Tabs-tab {
   font-size: 15px;
   padding-block: 12px;
 }
@@ -1337,4 +1337,77 @@ html.ios[dir='rtl'] .page-scroll {
 }
 html.ios[dir='rtl'] .page-scroll > * {
   transform: scaleX(-1);
+}
+
+/* Pop-up forms: a field told to span two columns makes a second column on a one-column phone; one per row there. */
+html.iphone .mantine-Modal-body .mantine-SimpleGrid-root > * {
+  grid-column: auto !important;
+}
+/* iPhone/iPad pop-ups as iOS sheets: a bar with the title in bold in the middle, a hairline under it, round corners. */
+html.ios .mantine-Modal-header {
+  border-bottom: 0.5px solid var(--ios-line);
+  min-height: 56px;
+}
+html.ios .mantine-Modal-title {
+  flex: 1;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  /* room on the other side as wide as the close button, so the title is truly in the middle */
+  padding-inline-start: 34px;
+}
+html.ios .mantine-Modal-body {
+  padding-top: 16px !important;
+}
+html.ios .mantine-Modal-content,
+html.ios .mantine-Modal-header,
+html.ios .mantine-Modal-body {
+  background: var(--ios-card);
+}
+html.ipad .mantine-Modal-content:not([data-full-screen]) {
+  border-radius: 16px !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+}
+html.ipad .mantine-Modal-inner {
+  padding-inline: 24px !important;
+}
+/* Fields on iPhone/iPad: soft grey fill, no hard outline (as iOS text fields); the outline appears while typing. */
+html.ios .mantine-Modal-body .mantine-Input-input:not([data-variant='filled']):not(:focus):not([data-error]) {
+  background: rgba(118, 118, 128, 0.1);
+  border-color: transparent;
+}
+html.ios[data-mantine-color-scheme='dark'] .mantine-Modal-body .mantine-Input-input:not([data-variant='filled']):not(:focus):not([data-error]) {
+  background: rgba(118, 118, 128, 0.24);
+}
+
+/* Settings > About: version history as compact rows. */
+.versions .mantine-Accordion-item {
+  border-color: var(--mantine-color-default-border);
+}
+.versions .mantine-Accordion-item:last-of-type {
+  border-bottom: none;
+}
+.versions .mantine-Accordion-control {
+  padding-inline: 4px;
+  min-height: 40px;
+}
+.versions .mantine-Accordion-label {
+  padding-block: 8px;
+}
+.versions .mantine-Accordion-content {
+  padding: 0 4px 10px;
+}
+.version-notes {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.45;
+}
+.version-notes li::marker {
+  color: var(--mantine-color-dimmed);
+}
+html.ios .versions .mantine-Accordion-control {
+  min-height: 46px;
 }

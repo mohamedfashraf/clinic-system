@@ -86,6 +86,13 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           (document.head || root).appendChild(m);
         }
         root.classList.add('ios', kind);
+        // The saved dark/light choice from the very first frame (the app sets it too, but only once it has started):
+        // no white page or white bars while it starts.
+        if (!root.hasAttribute('data-mantine-color-scheme')) {
+          let saved = null;
+          try { saved = localStorage.getItem('cm.color-scheme'); } catch {}
+          root.setAttribute('data-mantine-color-scheme', saved === 'dark' ? 'dark' : 'light');
+        }
         // The strips around the Dynamic Island and the home bar (drawn by Swift) take the colour of the page's own top and
         // bottom edge, on every screen (setup, login, the app, dark mode). See-through layers (pop-up dimming) are skipped.
         // A see-through bar (the frosted header) is mixed with what is under it, as the screen shows it, so the strip
@@ -108,6 +115,8 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         let pending = 0, last = '', lastDark = null;
         const send = () => {
           const m = { dark: root.getAttribute('data-mantine-color-scheme') === 'dark', top: edge(1), bottom: edge(innerHeight - 1) };
+          // Nothing drawn yet (styles still loading): keep the bars as they are rather than guess.
+          if (!m.top) return;
           lastDark = m.dark;
           const k = JSON.stringify(m);
           if (k === last) return;
@@ -137,7 +146,13 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .white
+        // The colours of the last time (saved below): the app opens in them, not in white, while the page starts.
+        let saved = UserDefaults.standard.dictionary(forKey: "look")
+        let savedDark = saved?["dark"] as? Bool ?? (traitCollection.userInterfaceStyle == .dark)
+        let savedTop = Self.cssColor(saved?["top"] as? String) ?? (savedDark ? .black : .white)
+        let savedBottom = Self.cssColor(saved?["bottom"] as? String) ?? savedTop
+        view.backgroundColor = savedBottom
+        overrideUserInterfaceStyle = savedDark ? .dark : .light
         let cfg = WKWebViewConfiguration()
         cfg.setURLSchemeHandler(AppScheme(root: webRoot.appendingPathComponent("renderer")), forURLScheme: "app")
         cfg.websiteDataStore = .default()
@@ -179,7 +194,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         for strip in [topStrip, bottomStrip] {
             strip.translatesAutoresizingMaskIntoConstraints = false
-            strip.backgroundColor = .white
+            strip.backgroundColor = strip === topStrip ? savedTop : savedBottom
             view.addSubview(strip)
         }
         bottomStrip.isHidden = pad
@@ -216,6 +231,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
               let body = message.body as? [String: Any] else { return replyHandler(nil, "forbidden") }
         if let look = body["look"] as? [String: Any] {
             setLook(dark: look["dark"] as? Bool ?? false, top: Self.cssColor(look["top"] as? String), bottom: Self.cssColor(look["bottom"] as? String))
+            UserDefaults.standard.set(look, forKey: "look")
             return replyHandler("ok", nil)
         }
         guard let channel = body["channel"] as? String, let engine
@@ -233,6 +249,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         bottomStrip.backgroundColor = bottom ?? top ?? fallback
         view.backgroundColor = bottom ?? top ?? fallback
         web.backgroundColor = view.backgroundColor
+        overrideUserInterfaceStyle = dark ? .dark : .light
         view.window?.overrideUserInterfaceStyle = dark ? .dark : .light
     }
 

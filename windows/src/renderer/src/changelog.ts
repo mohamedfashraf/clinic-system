@@ -1,0 +1,161 @@
+/**
+ * What changed in each version, shown in Settings > About (newest first). Every release adds its entry at the top,
+ * in both languages, in words the clinic understands (no technical details).
+ */
+export interface Release {
+  version: string
+  date: string
+  en: string[]
+  ar: string[]
+}
+
+export const CHANGELOG: Release[] = [
+  {
+    version: '1.0.2',
+    date: '2026-12-13',
+    en: [
+      'Version history with what changed, right here in About',
+      'iPad: pop-up forms look like iOS sheets; calendars open full size',
+      'iPhone/iPad: no white flash on start; the top bar has the right colour at once',
+      'iPhone/iPad: no "backups only on this device" warning (its data is also on the laptops)'
+    ],
+    ar: [
+      'سجل الإصدارات وما تغيّر في كل إصدار، هنا في صفحة حول البرنامج',
+      'iPad: النوافذ المنبثقة بشكل iOS، والتقويم يفتح بحجم كامل',
+      'iPhone/iPad: لا وميض أبيض عند الفتح، والشريط العلوي بلونه الصحيح فوراً',
+      'iPhone/iPad: لا تحذير "النسخ الاحتياطية على هذا الجهاز فقط" (البيانات موجودة على الأجهزة الأخرى أيضاً)'
+    ]
+  },
+  {
+    version: '1.0.1',
+    date: '2026-12-13',
+    en: [
+      'iPhone/iPad: backups keep working after the app is updated',
+      'Scrollbar on the left in Arabic, and kept off the cards',
+      'The top bar follows dark/light mode at once',
+      'Dashboard: "View all" is never cut off'
+    ],
+    ar: [
+      'iPhone/iPad: النسخ الاحتياطي يستمر بعد تحديث البرنامج',
+      'شريط التمرير على اليسار بالعربية وبعيد عن البطاقات',
+      'الشريط العلوي يتبع الوضع الداكن/الفاتح فوراً',
+      'الرئيسية: "عرض الكل" لا يُقطع أبداً'
+    ]
+  },
+  {
+    version: '1.0.0',
+    date: '2026-12-12',
+    en: [
+      'A laptop or iPad on an older version is told to update',
+      'Laptops list marks devices that need an update',
+      'Spinning buttons while password actions and saves run',
+      'New iPhone/iPad icon; iPad uses the whole screen'
+    ],
+    ar: [
+      'الجهاز الذي عليه إصدار أقدم يُنبَّه للتحديث',
+      'قائمة الأجهزة تُظهر الأجهزة التي تحتاج تحديثاً',
+      'مؤشر انتظار أثناء الإجراءات بكلمة المرور والحفظ',
+      'أيقونة جديدة لـ iPhone/iPad، وiPad يستخدم الشاشة كاملة'
+    ]
+  },
+  {
+    version: '0.8.2',
+    date: '2026-12-12',
+    en: ['New setup and login screens: full screen, three clear ways to start'],
+    ar: ['شاشات إعداد ودخول جديدة: بملء الشاشة وثلاث طرق واضحة للبدء']
+  },
+  {
+    version: '0.8.1',
+    date: '2026-12-12',
+    en: [
+      'The iPhone and iPad app: joins the clinic like another laptop',
+      'iPhone look: bottom tab bar, large titles, lists instead of wide tables',
+      'Windows and iPhone/iPad always share the same version'
+    ],
+    ar: [
+      'برنامج iPhone وiPad: ينضم إلى العيادة مثل أي جهاز آخر',
+      'شكل iPhone: شريط تبويب سفلي، عناوين كبيرة، قوائم بدل الجداول العريضة',
+      'نسخة Windows ونسخة iPhone/iPad دائماً بنفس رقم الإصدار'
+    ]
+  },
+  {
+    version: '0.8.0',
+    date: '2026-12-02',
+    en: [
+      'Developer screens: health, logins and errors',
+      'Clinic website on receipts',
+      'A new laptop finds a copied invitation by itself'
+    ],
+    ar: ['شاشات المطوّر: الحالة وتسجيلات الدخول والأخطاء', 'موقع العيادة على الإيصالات', 'الجهاز الجديد يجد الدعوة المنسوخة تلقائياً']
+  },
+  {
+    version: '0.7.1',
+    date: '2026-12-01',
+    en: ['Personal invitations: join with an invitation and your own password', 'Easier sync setup'],
+    ar: ['دعوات شخصية: الانضمام بدعوة وكلمة مرورك', 'إعداد أسهل للمزامنة']
+  },
+  {
+    version: '0.6.2',
+    date: '2026-11-30',
+    en: [
+      'Online sync: several laptops on the same data, online and offline',
+      'Laptops screen: who is connected and logged in',
+      'Choose who can log in on each laptop'
+    ],
+    ar: ['المزامنة عبر الإنترنت: عدة أجهزة على نفس البيانات، متصلة أو غير متصلة', 'شاشة الأجهزة: من المتصل ومن سجّل الدخول', 'اختيار من يمكنه الدخول على كل جهاز']
+  },
+  {
+    version: '0.5.0',
+    date: '2026-11-30',
+    en: ['Backups include patient photos, with a second copy and status', 'Restore daily backups on a new PC', 'Profit in Insights'],
+    ar: ['النسخ الاحتياطية تشمل صور المرضى مع نسخة ثانية وحالتها', 'استعادة النسخ اليومية على جهاز جديد', 'الأرباح في التحليلات']
+  },
+  {
+    version: '0.4.0',
+    date: '2026-11-30',
+    en: ['Custom access: choose the pages each user can open', 'Edit users', 'Pay in any currency'],
+    ar: ['صلاحيات مخصصة: اختيار الصفحات لكل مستخدم', 'تعديل المستخدمين', 'الدفع بأي عملة']
+  },
+  {
+    version: '0.3.5',
+    date: '2026-11-30',
+    en: ['Clinic logo and receipt preview', 'Discount switch', 'Softer tables and tabs'],
+    ar: ['شعار العيادة ومعاينة الإيصال', 'مفتاح الخصم', 'جداول وتبويبات أنعم']
+  },
+  {
+    version: '0.3.2',
+    date: '2026-11-29',
+    en: ['Insights page', 'Every page fills the window', 'Readable activity log'],
+    ar: ['صفحة التحليلات', 'كل صفحة تملأ النافذة', 'سجل نشاط أوضح']
+  },
+  {
+    version: '0.3.0',
+    date: '2026-11-29',
+    en: ['New inventory: your own products and stock notifications', 'Staff see inventory without changing it'],
+    ar: ['مخزون جديد: منتجاتك الخاصة وتنبيهات المخزون', 'الموظفون يرون المخزون دون تعديله']
+  },
+  {
+    version: '0.2.2',
+    date: '2026-11-27',
+    en: ['Sales in other currencies (USD, EUR, SAR…)'],
+    ar: ['البيع بعملات أخرى (دولار، يورو، ريال…)']
+  },
+  {
+    version: '0.2.0',
+    date: '2026-11-27',
+    en: ['Redesigned dashboard'],
+    ar: ['تصميم جديد للرئيسية']
+  },
+  {
+    version: '0.1.9',
+    date: '2026-11-27',
+    en: ['One-click receipt printing', 'Discount in %', 'Who owes money list'],
+    ar: ['طباعة الإيصال بضغطة واحدة', 'الخصم بالنسبة المئوية', 'قائمة من عليهم مبالغ']
+  },
+  {
+    version: '0.1.0',
+    date: '2026-11-27',
+    en: ['First version: patients, visits and sales, receipts, inventory, appointments'],
+    ar: ['الإصدار الأول: المرضى، الزيارات والمبيعات، الإيصالات، المخزون، المواعيد']
+  }
+]

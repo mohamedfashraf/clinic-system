@@ -1,4 +1,5 @@
 import { existsSync } from 'fs'
+import { platform } from 'os'
 import { parse, resolve, join } from 'path'
 import type { BackupStatus } from '@shared/types'
 import { broadcastChange } from './ipc'
@@ -24,7 +25,9 @@ export function isOffDisk(dir: string): boolean {
 export function backupStatus(): BackupStatus {
   const s = getSettings(getDb())
   const oneDrive = process.env.OneDrive
-  const offDisk = isOffDisk(s.backupDir) || (!!s.backupCopyDir && !!s.lastBackupCopy && isOffDisk(s.backupCopyDir))
+  // iPhone/iPad: no other folder can be chosen there, and its data is also on the other laptops (sync) and in the
+  // device's own iCloud backup: "only on this PC" would be a warning nobody can act on.
+  const offDisk = (platform() as string) === 'ios' || isOffDisk(s.backupDir) || (!!s.backupCopyDir && !!s.lastBackupCopy && isOffDisk(s.backupCopyDir))
   // With several laptops a missing photo is usually still on its way; the header shows those.
   const missing = syncOn(getDb()) ? 0 : s.backupMissingPhotos
   const bad = !!s.backupError || (s.lastAutoBackup !== null && hoursSince(s.lastAutoBackup) > 48)

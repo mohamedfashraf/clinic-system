@@ -686,7 +686,7 @@ const ar: Messages = {
     download: 'تنزيل',
     downloading: 'جارٍ التنزيل… {{percent}}%',
     restartInstall: 'إعادة التشغيل والتثبيت',
-    whatsNew: 'الجديد',
+    whatsNew: 'الجديد', versions: 'الإصدارات', thisVersion: 'هذا الإصدار', showAllVersions: 'عرض كل الإصدارات ({{n}})', showFewer: 'عرض أقل',
     action: 'الإجراء',
     user: 'المستخدم',
     details: 'التفاصيل'

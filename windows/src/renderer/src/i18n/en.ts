@@ -684,7 +684,7 @@ const en = {
     download: 'Download',
     downloading: 'Downloading… {{percent}}%',
     restartInstall: 'Restart & install',
-    whatsNew: "What's new",
+    whatsNew: "What's new", versions: 'Versions', thisVersion: 'This version', showAllVersions: 'Show all versions ({{n}})', showFewer: 'Show fewer',
     action: 'Action',
     user: 'User',
     details: 'Details'

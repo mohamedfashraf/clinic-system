@@ -8,7 +8,8 @@ import { L } from '../components/FieldLabel'
 import { useEffect, useState, type ReactNode } from 'react'
 import { PAGES, type Page } from '@shared/access'
 import { backupReason, showBackupError, BackupStatusBox, useBackupStatus } from '../components/BackupStatus'
-import { ActionIcon, Checkbox, CloseButton, Pagination, Tooltip, UnstyledButton } from '@mantine/core'
+import { Accordion, ActionIcon, Checkbox, CloseButton, Pagination, Tooltip, UnstyledButton } from '@mantine/core'
+import { CHANGELOG } from '../changelog'
 import { DatePickerInput } from '@mantine/dates'
 import { useLiveTick } from '../live'
 import { parseYmd, ymd } from '../format'
@@ -618,12 +619,11 @@ function UpdatesTab(): JSX.Element {
             <IconGithub size={14} /> {AUTHOR}
           </Anchor>
         )}
-        <Group justify="space-between" mt="md" wrap="nowrap">
-          <UpdateCheck />
-          <Anchor size="sm" onClick={() => call('app:openReleases').catch(showError)} style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
-            {t('settings.allReleases')}
-          </Anchor>
-        </Group>
+        {!IS_IOS && (
+          <Group mt="md" wrap="nowrap">
+            <UpdateCheck />
+          </Group>
+        )}
       </Card>
 
       {u.state === 'available' && u.notes && (
@@ -632,8 +632,46 @@ function UpdatesTab(): JSX.Element {
           <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{u.notes}</Text>
         </Card>
       )}
+      <VersionHistory current={status?.version} />
       {!IS_IOS && <Text size="xs" c="dimmed">{t('settings.autoUpdateNote')}</Text>}
     </Stack>
+  )
+}
+
+/** Every version and what changed in it: one compact row each (this version open), older ones behind "Show all". */
+function VersionHistory({ current }: { current?: string }): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const [all, setAll] = useState(false)
+  const FIRST = 5
+  const list = all ? CHANGELOG : CHANGELOG.slice(0, FIRST)
+  const ar = i18n.language === 'ar'
+  return (
+    <Card withBorder padding="md">
+      <Text fw={600} mb={6}>{t('settings.versions')}</Text>
+      <Accordion defaultValue={current} chevronPosition="right" className="versions">
+        {list.map((r) => (
+          <Accordion.Item key={r.version} value={r.version}>
+            <Accordion.Control>
+              <Group gap={8} wrap="nowrap" w="100%" pe={8}>
+                <Text fw={600} size="sm" className="ltr num">v{r.version}</Text>
+                {r.version === current && <Badge size="xs" variant="light" color="gray">{t('settings.thisVersion')}</Badge>}
+                <Text size="xs" c="dimmed" ms="auto" className="ltr num">{r.date}</Text>
+              </Group>
+            </Accordion.Control>
+            <Accordion.Panel>
+              <ul className="version-notes">
+                {(ar ? r.ar : r.en).map((x) => <li key={x}>{x}</li>)}
+              </ul>
+            </Accordion.Panel>
+          </Accordion.Item>
+        ))}
+      </Accordion>
+      {CHANGELOG.length > FIRST && (
+        <Button variant="subtle" color="gray" size="xs" mt={6} onClick={() => setAll(!all)}>
+          {all ? t('settings.showFewer') : t('settings.showAllVersions', { n: CHANGELOG.length })}
+        </Button>
+      )}
+    </Card>
   )
 }
 

@@ -30,7 +30,7 @@ import {
   Stepper
 } from '@mantine/core'
 import { DateInput, DatePickerInput, DatesProvider } from '@mantine/dates'
-import { IS_PHONE } from './components/AppFooter'
+import { IS_IOS } from './components/AppFooter'
 import { Notifications } from '@mantine/notifications'
 import { ModalsProvider } from '@mantine/modals'
 import { useTranslation } from 'react-i18next'
@@ -84,14 +84,16 @@ const theme = createTheme({
     Chip: Chip.extend({ defaultProps: { radius: 'sm' } }),
     Card: Card.extend({ defaultProps: { padding: 'sm', radius: 'sm' } }),
     // Every pop-up opens in the middle of the window.
-    Modal: Modal.extend({ defaultProps: { radius: 'sm', centered: true, zIndex: 250, transitionProps: { transition: 'fade', duration: 120 } } }),
+    // iPhone/iPad: they slide up like iOS sheets.
+    Modal: Modal.extend({ defaultProps: { radius: 'sm', centered: true, zIndex: 250, transitionProps: IS_IOS ? { transition: 'slide-up', duration: 260, timingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)' } : { transition: 'fade', duration: 120 } } }),
     Drawer: Drawer.extend({ defaultProps: { transitionProps: { transition: 'fade', duration: 120 } } }),
     Tooltip: Tooltip.extend({ defaultProps: { radius: 'sm' } }),
     Notification: Notification.extend({ defaultProps: { radius: 'sm' } }),
     Stepper: Stepper.extend({ defaultProps: { radius: 'sm' } }),
-    // iPhone: the calendar opens as a pop-up in the middle instead of a dropdown that runs off the screen.
-    DateInput: DateInput.extend({ defaultProps: IS_PHONE ? { popoverProps: { withinPortal: true, position: 'bottom' } } : {} }),
-    DatePickerInput: DatePickerInput.extend({ defaultProps: IS_PHONE ? { dropdownType: 'modal' } : {} })
+    // iPhone/iPad: the calendar opens as a pop-up in the middle instead of a small dropdown (that can run off the screen
+    // or under the keyboard).
+    DateInput: DateInput.extend({ defaultProps: IS_IOS ? { popoverProps: { withinPortal: true, position: 'bottom' } } : {} }),
+    DatePickerInput: DatePickerInput.extend({ defaultProps: IS_IOS ? { dropdownType: 'modal' } : {} })
   }
 })
 
