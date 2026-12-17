@@ -4,10 +4,12 @@ import { Activity, Bug, Cloud, Database, HardDrive, KeyRound, LogOut, MonitorCog
 import { useTranslation } from 'react-i18next'
 import type { AuditPage, DevHealth, DevLogEntry } from '@shared/types'
 import { call, showError } from '../api'
+import { short } from '../format'
 import { useSession } from '../session'
 import { LangSwitch } from '../components/Layout'
 import { L } from '../components/FieldLabel'
 import { Empty } from '../components/Empty'
+import { ListSkeleton } from '../components/Loading'
 import { UpdateCheck } from '../components/AppFooter'
 
 /** The developer's own interface: how the app is doing on this laptop and the others. Never clinic data. */
@@ -19,7 +21,7 @@ const since = (s: number): string => {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60)
   return iso(d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`)
 }
-const when = (s: string | null | undefined): string => (s ? s.replace('T', ' ').slice(0, 16) : '—')
+const when = (s: string | null | undefined): string => short(s?.replace('T', ' '))
 
 /** Refreshes by itself every few seconds while it is on screen, and after every change. */
 function useLive<T>(channel: string, payload?: unknown, every = 5000): [T | null, () => void] {
@@ -64,7 +66,7 @@ function Box({ title, icon, children, level }: { title: string; icon: ReactNode;
 function Health(): JSX.Element {
   const { t } = useTranslation()
   const [h, load] = useLive<DevHealth>('dev:health', undefined, 10000)
-  if (!h) return <Text c="dimmed" size="sm">{t('common.loading')}</Text>
+  if (!h) return <ListSkeleton rows={8} />
   const dbOk = h.database.check === 'ok' && h.database.version === h.database.latest
   const syncLevel = !h.sync.on ? undefined : h.sync.state === 'online' ? 'ok' : h.sync.state === 'problem' ? 'bad' : 'warn'
   const memLevel = h.app.memoryFree / h.app.memoryTotal < 0.1 ? 'warn' : 'ok'
@@ -219,6 +221,7 @@ function Logins(): JSX.Element {
           </Table.Tbody>
         </Table>
       )}
+      {!p && <ListSkeleton />}
       {p && p.total > PER_PAGE && <Pagination size="sm" total={Math.ceil(p.total / PER_PAGE)} value={page} onChange={setPage} />}
     </Stack>
   )
@@ -235,7 +238,7 @@ function Errors(): JSX.Element {
         <SegmentedControl size="xs" value={level} onChange={setLevel} data={[{ value: 'all', label: t('dev.all') }, { value: 'error', label: t('dev.errorsOnly') }, { value: 'warn', label: t('dev.warnings') }]} />
         <Text size="xs" c="dimmed">{t('dev.errorsHint')}</Text>
       </Group>
-      {rows.length === 0 ? (
+      {!list ? <ListSkeleton /> : rows.length === 0 ? (
         <Empty icon={<Bug size={28} />} text={t('dev.noErrors')} />
       ) : (
         <Stack gap={6}>

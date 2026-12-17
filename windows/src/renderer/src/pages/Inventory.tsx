@@ -1,6 +1,6 @@
 import { useKept } from '../kept'
 import { pulse } from '../pulse'
-import { ListSkeleton, PageLoader } from '../components/Loading'
+import { ListSkeleton } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
@@ -228,7 +228,7 @@ export default function Inventory(): JSX.Element {
             {branches.many && <BranchSelect b={branches} all value={branch} onChange={setBranch} w={200} />}
               {isAdmin && branch !== null && <Button variant="default" leftSection={<IconPackageImport size={16} />} onClick={() => setAdding(true)}>{t('branches.addProducts')}</Button>}
             </Group>
-            <Table highlightOnHover>
+            <Table highlightOnHover className="inventory">
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>{t('inventory.name')}</Table.Th>

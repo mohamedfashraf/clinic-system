@@ -2,7 +2,7 @@ import { useSync } from '../components/SyncBadge'
 import { pulse } from '../pulse'
 import LaptopsTab from './Laptops'
 import { useKept } from '../kept'
-import { ListSkeleton, PageLoader } from '../components/Loading'
+import { ListSkeleton } from '../components/Loading'
 import { AUTHOR, IS_IOS, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
@@ -13,7 +13,7 @@ import { Accordion, ActionIcon, Checkbox, CloseButton, Pagination, Tooltip, Unst
 import { CHANGELOG } from '../changelog'
 import { DatePickerInput } from '@mantine/dates'
 import { useLiveTick } from '../live'
-import { parseYmd, ymd } from '../format'
+import { clock, parseYmd, short, ymd } from '../format'
 import { Empty } from '../components/Empty'
 import {
   Alert,
@@ -241,7 +241,7 @@ function ReceiptsTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch;
 function UsersTab(): JSX.Element {
   const { t } = useTranslation()
   const { user: me, refresh } = useSession()
-  const [users, setUsers] = useState<User[]>([])
+  const [users, setUsers] = useState<User[] | null>(null)
   const [openForm, setForm] = useState<{ id?: number; username: string; displayName: string; role: Role; pages: Page[] | null; dev: boolean; stock: number; active: boolean; password: string } | null>(null)
   const form = useKept(openForm)
   const rtlComma = document.documentElement.dir === 'rtl' ? '، ' : ', '
@@ -282,7 +282,7 @@ function UsersTab(): JSX.Element {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {users.map((u) => {
+          {users?.map((u) => {
             const on = onlineOn(u.id)
             const online = on.length > 0 || u.id === me?.id
             return (
@@ -292,7 +292,7 @@ function UsersTab(): JSX.Element {
               <Table.Td><Badge variant={u.role === 'admin' ? 'filled' : 'light'} color={u.role === 'admin' ? 'dark' : 'gray'}>{u.role === 'admin' ? t('settings.admin') : u.dev ? t('settings.dev') : u.pages ? t('settings.custom') : t('settings.staff')}</Badge>{u.pages && <Text size="xs" c="dimmed" mt={2}>{u.pages.map((x) => t(`settings.page.${x}`)).join(rtlComma)}</Text>}{!!u.stock && <Text size="xs" c="dimmed" mt={2}>{[u.stock & STOCK_ADD && t('settings.stockAdd'), u.stock & STOCK_REMOVE && t('settings.stockRemove')].filter(Boolean).join(rtlComma)}</Text>}</Table.Td>
               <Table.Td>
                 {online && <Group gap={6} wrap="nowrap"><span className="live-dot on" /><Text size="sm">{[t('sync.onlineNow'), ...on].join(' · ')}</Text></Group>}
-                <Text size={online ? 'xs' : 'sm'} c={online ? 'dimmed' : undefined} className="num">{u.last_login?.slice(0, 16) ?? '—'}</Text>
+                <Text size={online ? 'xs' : 'sm'} c={online ? 'dimmed' : undefined} className="num">{short(u.last_login)}</Text>
               </Table.Td>
               <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
                 <Menu>
@@ -310,6 +310,7 @@ function UsersTab(): JSX.Element {
           })}
         </Table.Tbody>
       </Table>
+      {!users && <ListSkeleton rows={3} />}
       <Modal opened={!!openForm} onClose={() => setForm(null)} title={t(form?.id ? 'settings.editUser' : 'settings.addUser')}>
         {form && (
           <form
@@ -455,7 +456,7 @@ function ImportModal({ file: openFile, onClose }: { file: { file: string; header
         >
           <Stack>
             <Alert color="orange" icon={<IconDatabaseImport />}>
-              {t('settings.importConfirm', { date: file.header.createdAt, ...file.header.counts })}
+              {t('settings.importConfirm', { date: short(file.header.createdAt), ...file.header.counts })}
             </Alert>
             <Text size="sm" c="dimmed">{t('settings.importHint')}</Text>
             {sync?.on && <Alert color="red" icon={<IconDatabaseImport />}>{t('sync.restoreAll')}</Alert>}
@@ -473,7 +474,7 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
   const { t } = useTranslation()
   const [exportOpen, setExportOpen] = useState(false)
   const [importFile, setImportFile] = useState<{ file: string; header: BackupHeader } | null>(null)
-  const [autos, setAutos] = useState<AutoBackup[]>([])
+  const [autos, setAutos] = useState<AutoBackup[] | null>(null)
   const status = useBackupStatus(true)
   const sync = useSync()
   const loadAutos = (): void => void call<AutoBackup[]>('backup:listAuto').then(setAutos).catch(showError)
@@ -544,9 +545,10 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
             {t('settings.backupNow')}
           </Button>
         </Group>
+        {!autos && <ListSkeleton rows={3} />}
         <Table mt="sm">
           <Table.Tbody>
-            {autos.slice(0, 30).map((b) => (
+            {autos?.slice(0, 30).map((b) => (
               <Table.Tr key={b.path}>
                 <Table.Td className="ltr" style={{ fontSize: 12 }}>{b.name}</Table.Td>
                 <Table.Td className="num">{(b.size / 1024 / 1024).toFixed(1)} MB</Table.Td>
@@ -831,10 +833,10 @@ function AuditTab(): JSX.Element {
         <Table.Tbody>
           {d?.rows.map((r) => (
             <Table.Tr key={r.id}>
-              <Table.Td className="num">{r.at}</Table.Td>
+              <Table.Td className="num">{clock(r.at)}</Table.Td>
               <Table.Td>{r.username}{r.laptop && <Text size="xs" c="dimmed"><span className="doc-no">{r.laptop}</span> {r.laptopName}</Text>}</Table.Td>
               <Table.Td><Text size="sm" fw={500}>{label(r.action)}</Text></Table.Td>
-              <Table.Td c="dimmed">
+              <Table.Td c="dimmed" className="as-text">
                 {r.subject && <Text span size="sm" c="var(--mantine-color-text)">{r.subject}</Text>}
                 {r.subject && auditDetails(r, t) ? ' · ' : ''}
                 {auditDetails(r, t)}
@@ -868,7 +870,7 @@ export default function SettingsPage(): JSX.Element {
     if (!dirty) setS(settings)
   }, [settings, dirty])
 
-  if (!s) return <PageLoader />
+  if (!s) return <Card withBorder className="fill"><ListSkeleton /></Card>
   const patch: Patch = (p) => {
     setS((prev) => (prev ? { ...prev, ...p } : prev))
     setDirty(true)
@@ -888,7 +890,7 @@ export default function SettingsPage(): JSX.Element {
 
   return (
     <>
-      <Title order={2} mb="md">{t('settings.title')}</Title>
+      <Title order={2} mb="md" className="page-title">{t('settings.title')}</Title>
       <Tabs className="fill" onChange={() => document.querySelector('.page-scroll')?.scrollTo(0, 0)} defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'}>
         <Card withBorder className="fill">
           <Tabs.List className="navbar">

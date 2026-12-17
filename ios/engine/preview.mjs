@@ -44,15 +44,24 @@ const URL_ = `http://127.0.0.1:${server.address().port}/index.html`
 // The bridge of WebController.swift, with the host call swapped for Playwright's.
 const bridge = fs.readFileSync(path.join(here, '../app/Sources/ClinicManager/WebController.swift'), 'utf8')
   .match(/static let bridge = """\n([\s\S]*?)\n\s*"""/)[1]
-  .replace('const post = (m) => window.webkit.messageHandlers.cm.postMessage(m);', 'const post = (m) => window.__cmHostInvoke(m.channel, m.payload);')
+  .replace('const post = (m) => window.webkit.messageHandlers.cm.postMessage(m);', 'const post = (m) => (m.look ? void (window.__look = m.look) : window.__cmHostInvoke(m.channel, m.payload));')
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 const pages = []
 async function open(name, viewport, ua) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: ua, locale: LANG })
   const page = await ctx.newPage()
-  await page.exposeFunction('__cmHostInvoke', (c, p) => eng.api(c, p).then((r) => JSON.stringify(r)))
+  await page.exposeFunction('__cmHostInvoke', (c, p) => eng.api(c, p ? JSON.parse(p) : undefined).then((r) => JSON.stringify(r)))
   await page.addInitScript(bridge)
+  // iOS scrollbars float over the page and take no room; Edge's would push everything aside on the pictures.
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: '::-webkit-scrollbar{display:none!important}' }))))
+  await page.addInitScript((l) => localStorage.setItem('cm.lang', l), LANG)
+  // GLASS=1: the iOS 26 layout (floating tab bar). Edge has no Apple glass, so a plain blur stands in for it on the pictures.
+  if (process.env.GLASS) await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+    document.documentElement.classList.add('glass')
+    document.head.append(Object.assign(document.createElement('style'), { textContent: 'html.glass .tabbar, html.glass .mantine-Menu-dropdown { backdrop-filter: blur(14px) saturate(1.6); background: color-mix(in srgb, var(--ios-card) 55%, transparent) !important; box-shadow: 0 4px 24px rgba(0,0,0,.14) }' }))
+  }))
+  if (process.env.DARK) await page.addInitScript(() => localStorage.setItem('cm.color-scheme', 'dark'))
   page.on('pageerror', (e) => console.error(`[${name} page error]`, e.message))
   page.on('console', (m) => m.type() === 'error' && console.error(`[${name} console]`, m.text()))
   await page.goto(URL_)
@@ -101,14 +110,32 @@ const br = await ok('branches:save', { name: LANG === 'ar' ? 'فرع زايد' :
 await ok('products:receive', { productId: p0.id, boxes: 2, branchId: br })
 await ok('products:create', { name: 'Botox', unit: 'unit', units_per_box: 100, container: 'bottle', sell_price: 60, cost_price: 3000 })
 
-const routes = [['02-dashboard', '#/'], ['03-patients', '#/patients'], ['04-sale', '#/new'], ['05-inventory', '#/inventory'], ['06-invoices', '#/invoices'], ['07-appointments', '#/appointments'], ['08-settings', '#/settings']]
+const routes = [['02-dashboard', '#/'], ['03-patients', '#/patients'], ['04-sale', '#/new'], ['05-inventory', '#/inventory'], ['06-invoices', '#/invoices'], ['07-appointments', '#/appointments'], ['08-settings', '#/settings'], ['18-patient', '#/patients/' + (pat.id ?? pat)], ['19-insights', '#/reports'], ['20-receipts', '#/receipts'], ['21-log', '#/settings?tab=audit']]
 for (const { name, page } of pages) {
   await page.reload()
   await page.waitForTimeout(1200)
   for (const [n, r] of routes) {
     await page.evaluate((h) => (location.hash = h), r)
     await shot(page, `${name}-${n}`)
+    // Lists end inside their card: nothing (a button, an amount) is cut off at the edge.
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.page-scroll table')].flatMap((tb) => {
+      const c = tb.closest('.mantine-Card-root')?.getBoundingClientRect()
+      return c ? [...tb.querySelectorAll('td, td button')].map((e) => e.getBoundingClientRect()).filter((b) => b.width && (b.left < c.left - 2 || b.right > c.right + 2)) : []
+    }).length)
+    if (cut) throw new Error(`${name} ${n}: ${cut} cells or buttons are cut off at the edge of the list`)
   }
+  // A sale line: the price can be typed, and every box of the row is inside the screen.
+  await page.evaluate(() => (location.hash = '#/new'))
+  await page.getByPlaceholder(LANG === 'ar' ? 'ابحث وأضف منتجاً…' : 'Search and add a product…').click()
+  await page.getByRole('option', { name: /Juvederm/ }).click()
+  await page.locator('.sale-num input').last().fill('5500')
+  await page.locator('.sale-default').scrollIntoViewIfNeeded()
+  const boxes = await page.evaluate(() => {
+    const card = document.querySelector('.sale-lines').getBoundingClientRect()
+    return [...document.querySelectorAll('.sale-line > *')].map((e) => e.getBoundingClientRect()).map((r) => ({ w: r.width, in: r.left >= card.left - 1 && r.right <= card.right + 1 }))
+  })
+  if (boxes.some((b) => !b.in || b.w < 24) || boxes[0].w < 120) throw new Error(`${name}: the sale row does not fit: ${JSON.stringify(boxes)}`)
+  await shot(page, `${name}-04b-sale-line`)
   // A pop-up (new patient) and a help ⓘ: sheet style and tap help on phones.
   await page.evaluate(() => (location.hash = '#/patients'))
   await page.waitForTimeout(500)
@@ -121,13 +148,38 @@ for (const { name, page } of pages) {
     await page.waitForTimeout(400)
     await shot(page, `${name}-10-help`)
   }
+  await page.evaluate(() => (location.hash = '#/appointments?new=1'))
+  await page.locator('.time-pick').waitFor()
+  await shot(page, `${name}-10b-appointment`)
 }
 
 for (const { name, page } of pages) {
   // Branches: the product with its boxes, the branches, choosing products for one, users.
-  await page.evaluate((id) => (location.hash = '#/inventory?product=' + id), p0.id)
-  await page.waitForTimeout(700)
+  // The side panel slides in, and the strip behind the clock and battery dims with the page: it never takes the panel's colour.
+  await page.evaluate(() => (location.hash = '#/inventory'))
+  await page.waitForTimeout(900)
+  const before = await page.evaluate(() => window.__look)
+  const moved = await page.evaluate((id) => new Promise((done) => {
+    const at = []
+    const t0 = performance.now()
+    location.hash = '#/inventory?product=' + id
+    const frame = () => {
+      const p = document.querySelector('.mantine-Drawer-content')
+      if (p) at.push(Math.round(p.getBoundingClientRect().left))
+      if (performance.now() - t0 < 900) requestAnimationFrame(frame)
+      else done(new Set(at).size)
+    }
+    frame()
+  }), p0.id)
+  const during = await page.evaluate(() => ({ look: window.__look, panel: getComputedStyle(document.querySelector('.mantine-Drawer-content')).backgroundColor, wide: document.querySelector('.mantine-Drawer-content').offsetWidth >= innerWidth - 1 }))
   await shot(page, `${name}-14-product`)
+  await page.evaluate(() => (location.hash = '#/inventory'))
+  await page.waitForTimeout(900)
+  const after = await page.evaluate(() => window.__look)
+  console.log(name, 'strip:', before.top, '->', during.look.top, during.look.dim, '->', after.top, '| panel', during.panel, during.wide ? '(full width)' : '', '| positions while sliding', moved)
+  if (moved < 4) throw new Error(name + ': the panel does not slide')
+  if (!during.look.dim || after.dim || after.top !== before.top) throw new Error(name + ': the strip did not dim and come back')
+  if (!during.wide && during.look.top === during.panel) throw new Error(name + ": the strip took the panel's colour")
   await page.evaluate(() => (location.hash = '#/'))
   await page.waitForTimeout(300)
   await page.evaluate(() => (location.hash = '#/inventory?tab=branches'))
@@ -153,6 +205,12 @@ for (const { name, page } of pages) {
     await page.locator('.mantine-AppShell-header .mantine-Avatar-root').tap()
     await page.waitForTimeout(400)
     await shot(page, `${name}-13-user-menu`)
+    await page.keyboard.press('Escape')
+    await page.evaluate(() => (location.hash = '#/reports'))
+    await page.waitForTimeout(800)
+    await page.locator('.tabbar .tab').last().tap()
+    await page.waitForTimeout(400)
+    await shot(page, `${name}-13b-more`)
     await page.keyboard.press('Escape')
   }
 }

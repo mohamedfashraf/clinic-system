@@ -192,6 +192,42 @@ form.fill,
   }
 }
 
+/* The lines of a sale: one row each; where that does not fit (iPhone), the name on top and the amounts under it, labelled. */
+.sale-lines {
+  container-type: inline-size;
+}
+.sale-num .mantine-InputWrapper-label {
+  display: none;
+}
+@container (max-width: 520px) {
+  .sale-head {
+    display: none;
+  }
+  .sale-line {
+    flex-wrap: wrap !important;
+  }
+  .sale-name {
+    flex: 1 1 calc(100% - 40px) !important;
+  }
+  .sale-del {
+    order: 1;
+  }
+  .sale-num {
+    order: 2;
+    flex: 1 1 28%;
+    min-width: 0;
+  }
+  .sale-num .mantine-InputWrapper-label {
+    display: inline-block;
+  }
+  .sale-sum {
+    order: 3;
+    flex: 1 1 28%;
+    align-self: flex-end;
+    padding-bottom: 10px;
+  }
+}
+
 /* Modern rows, the same in every table: soft header band, taller rows, light lines, smooth hover. */
 .mantine-Table-table {
   --table-border-color: var(--row-line);
@@ -713,7 +749,7 @@ form.fill,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 1px;
   color: var(--mantine-color-dimmed);
   font-size: 11px;
   line-height: 1;
@@ -725,6 +761,8 @@ form.fill,
   text-overflow: ellipsis;
   white-space: nowrap;
   padding-inline: 2px;
+  /* room for the dots and tails of Arabic letters */
+  line-height: 1.5;
 }
 .tabbar .tab[data-active] {
   color: var(--mantine-color-text);
@@ -788,13 +826,13 @@ html.ios {
   --ios-page: #f2f2f7;
   --ios-card: #ffffff;
   --ios-line: rgba(60, 60, 67, 0.18);
-  --ios-bar: rgba(255, 255, 255, 0.82);
+  --ios-bar: #fdfdfe;
 }
 html.ios[data-mantine-color-scheme='dark'] {
   --ios-page: #000000;
   --ios-card: #1c1c1e;
   --ios-line: rgba(84, 84, 88, 0.6);
-  --ios-bar: rgba(22, 22, 24, 0.82);
+  --ios-bar: #121214;
 }
 html.iphone {
   --input-height-sm: 42px;
@@ -830,12 +868,10 @@ html.ios .mantine-Popover-dropdown {
 html.ios .mantine-Menu-item {
   min-height: 42px;
 }
-/* Frosted bars with a hairline, like iPhone apps. */
+/* Solid bars with a hairline. Glass only where iOS has the real one (html.glass, at the end): never an imitation of it. */
 html.ios .mantine-AppShell-header,
 html.ios .mantine-AppShell-footer {
   background: var(--ios-bar);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
   border-color: var(--ios-line);
   border-width: 0.5px;
 }
@@ -1100,6 +1136,7 @@ html.ios .page-header {
   margin-bottom: 18px !important;
   row-gap: 12px;
 }
+html.ios .page-title,
 html.ios .page-header > .mantine-Title-root {
   font-size: 30px;
   font-weight: 800;
@@ -1173,6 +1210,9 @@ html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td:not(:first-child
 html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td:empty {
   display: none;
 }
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td[data-empty] {
+  display: none !important;
+}
 /* Table frames on the page: no side scroll, no inner header band. */
 html.iphone .page-scroll .mantine-Table-scrollContainer,
 html.iphone .page-scroll .mantine-ScrollArea-viewport {
@@ -1182,6 +1222,62 @@ html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td:not(:first-child
   display: inline-flex;
   align-items: center;
   gap: 2px;
+}
+
+/* Dashboard numbers: the icon sits in the corner, so the amount has the whole width of its card. */
+html.iphone .stat {
+  position: relative;
+}
+html.iphone .stat .mantine-ThemeIcon-root {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  --ti-size: 30px !important;
+}
+html.iphone .stat .mantine-Text-root:first-child {
+  padding-inline-end: 26px;
+}
+html.iphone .stat .num {
+  white-space: normal;
+}
+html.iphone .last-backup {
+  display: block;
+}
+html.iphone .last-backup > span {
+  display: none;
+}
+/* An iPhone held sideways: no room for the version line over the welcome/login content. */
+@media (max-height: 480px) {
+  html.ios .preauth-footer {
+    display: none;
+  }
+}
+/* Touch: a row does not stay grey after it was tapped. */
+@media (hover: none) {
+  html.ios .mantine-Table-tbody .mantine-Table-tr[data-hover]:hover,
+  html.ios .rows > button:hover {
+    background: transparent;
+  }
+  html.ios .mantine-Table-tbody .mantine-Table-tr[data-hover]:hover > .mantine-Table-td::before,
+  html.ios .rows > button:hover::before,
+  html.ios .mantine-Tabs-tab:not([data-active]):hover::before {
+    opacity: 0;
+  }
+}
+/* Time: the AM / PM switch as tall as the boxes next to it, with finger-sized halves. */
+.time-pick .mantine-SegmentedControl-label {
+  min-width: 44px;
+}
+html.ios .time-pick .mantine-SegmentedControl-root {
+  --sc-padding: 3px;
+  height: var(--input-height-sm);
+}
+html.ios .time-pick .mantine-SegmentedControl-label {
+  height: 100%;
+  padding-block: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* iPad: the welcome/login content keeps a comfortable width in the middle of the big screen. */
@@ -1464,7 +1560,7 @@ tr.pulse > td {
     background-color: var(--mantine-color-teal-light);
   }
 }
-/* The dashboard comes in in quick steps (greeting, numbers, then the panels) when it has loaded. */
+/* The dashboard, Insights and a patient's page come in in quick steps (title, numbers, then the panels) when they have loaded. */
 .dash-page > * {
   animation: rise 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
@@ -1506,4 +1602,114 @@ html.ios .mantine-Table-td .mantine-ActionIcon-root {
   .dash-page > * {
     animation: none !important;
   }
+}
+/* Lists reach both edges of their card (with a fixed width they stopped short on one side, and so did the lines). */
+html.ios .mantine-Card-root {
+  --card-padding: 16px !important;
+}
+html.iphone .page-scroll .mantine-Table-table {
+  width: auto;
+}
+html.ios[data-mantine-color-scheme='dark'] .navbar {
+  background: transparent;
+}
+/* iOS 26+: Apple's own Liquid Glass (set by the bridge in WebController.swift). As in Apple's apps only what floats over the
+   page is glass: the tab bar, which the page scrolls under, and menus. backdrop-filter must not be used on the same element. */
+html.glass .tabbar,
+html.glass .mantine-Menu-dropdown {
+  -apple-visual-effect: -apple-system-glass-material;
+  background: transparent !important;
+  border: none !important;
+}
+html.glass .mantine-Menu-dropdown {
+  border-radius: 22px;
+  padding: 8px;
+}
+html.glass .mantine-Menu-item {
+  border-radius: 14px;
+}
+html.glass.iphone .tabbar {
+  inset-inline: 14px;
+  width: auto;
+  bottom: 4px;
+  height: 60px;
+  padding: 4px;
+  border-radius: 30px;
+}
+html.glass.iphone .tabbar .tab {
+  border-radius: 26px;
+}
+html.glass.iphone .tabbar .tab[data-active] {
+  background: rgba(118, 118, 128, 0.16);
+}
+html.glass.iphone .page-scroll {
+  height: calc(100dvh - var(--app-shell-header-offset, 48px));
+  padding-bottom: 88px;
+  /* the page fades out at the home bar instead of being cut */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+/* The line under a row of tabs stays whole while the tabs scroll sideways. */
+html.ios .mantine-Tabs-list[data-orientation='horizontal']::before {
+  display: none;
+}
+html.ios .mantine-Tabs-list[data-orientation='horizontal'] {
+  box-shadow: inset 0 -2px 0 var(--ios-line);
+}
+/* A list inside a section has its own margins already; a username (always left to right) starts where the row starts. */
+html.iphone .page-scroll .mantine-Stack-root > .mantine-Table-table > .mantine-Table-tbody > .mantine-Table-tr {
+  padding-inline: 0;
+}
+html.iphone[dir='rtl'] .mantine-Table-td.ltr {
+  text-align: right;
+}
+html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td.as-text {
+  display: block;
+}
+/* iPad upright: a receipt's row fits with all its buttons (the eye alone opens it; the date may take two lines). */
+@media (max-width: 1000px) {
+  html.ipad .receipts .receipt-actions .mantine-Button-label {
+    display: none;
+  }
+  html.ipad .receipts .receipt-actions .mantine-Button-section {
+    margin: 0;
+  }
+  html.ipad .receipts .mantine-Table-td:nth-child(3) {
+    white-space: normal;
+  }
+  html.ipad .receipts .mantine-Table-th:nth-child(5),
+  html.ipad .receipts .mantine-Table-td:nth-child(5) {
+    display: none;
+  }
+}
+/* iPhone/iPad scrollbars float and take no room: pop-ups and side panels get the same margin on both sides. */
+html.ios .mantine-Modal-header,
+html.ios .mantine-Modal-body,
+html.ios .mantine-Drawer-header,
+html.ios .mantine-Drawer-body {
+  padding-inline-end: var(--mb-padding, var(--mantine-spacing-md));
+}
+/* iPhone: messages appear above the tab bar, not over it. */
+html.iphone .mantine-Notifications-root[data-position^='bottom'] {
+  bottom: 76px;
+}
+/* iPad upright: the red amount of a recent sale says enough without its word, and the row fits. */
+@media (max-width: 1000px) {
+  html.ipad .recent-sales .word {
+    display: none;
+  }
+}
+/* iPad upright: a product's row fits with its button (headings may take two lines; the category is in the product's panel). */
+@media (max-width: 1000px) {
+  html.ipad .inventory .mantine-Table-th {
+    white-space: normal;
+  }
+  html.ipad .inventory .mantine-Table-th:nth-child(2),
+  html.ipad .inventory .mantine-Table-td:nth-child(2) {
+    display: none;
+  }
+}
+/* Chart lines stay in the background in dark mode too. */
+[data-mantine-color-scheme='dark'] .recharts-cartesian-grid line {
+  stroke: var(--mantine-color-default-border);
 }

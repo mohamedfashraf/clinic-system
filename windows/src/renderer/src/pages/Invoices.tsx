@@ -1,4 +1,4 @@
-import { ListSkeleton, PageLoader } from '../components/Loading'
+import { ListSkeleton } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { L } from '../components/FieldLabel'
@@ -64,7 +64,7 @@ export default function Invoices(): JSX.Element {
       <Card withBorder className="fill">
         <Group mb="md" align="flex-end">
           <TextInput
-            style={{ flex: 1 }}
+            style={{ flex: '1 1 220px' }}
             leftSection={<IconSearch size={16} />}
             placeholder={`${t('common.search')}: ${t('common.name')} / ${t('common.phone')} / ${t('invoice.number')}`}
             value={q}
@@ -75,7 +75,7 @@ export default function Invoices(): JSX.Element {
           />
           <DatePickerInput
             type="range"
-            w={260}
+            w={{ base: '100%', sm: 260 }}
             clearable
             placeholder={`${t('common.from')} – ${t('common.to')}`}
             valueFormat="YYYY-MM-DD"

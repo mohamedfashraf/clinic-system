@@ -1,6 +1,10 @@
 const en = {
   app: { name: 'Clinic Manager', built: 'Released' },
   common: {
+    hour: 'Hour',
+    minute: 'Minute',
+    am: 'AM',
+    pm: 'PM',
     save: 'Save',
     cancel: 'Cancel',
     close: 'Close',
@@ -204,6 +208,8 @@ const en = {
     currency: 'Currency',
     typePrices: 'Type the prices in {{currency}}',
     catalogPrice: 'Catalog price {{price}}',
+    backToDefault: 'Back to the default price {{price}}',
+    priceHint: 'You can type another price, higher or lower, for this sale only.',
     total: 'Total',
     paidNow: 'Paid now',
     method: 'Payment method',

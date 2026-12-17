@@ -43,7 +43,7 @@ import { Amount } from '../components/Amount'
 import { DocNo } from '../components/DocNo'
 import type { DashboardData } from '@shared/types'
 import { call, showError } from '../api'
-import { daysUntil, docNo, money, qty, short } from '../format'
+import { daysUntil, docNo, money, qty, short, timeOf } from '../format'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { Empty } from '../components/Empty'
@@ -55,9 +55,9 @@ import InvoiceDrawer from '../components/InvoiceDrawer'
 /** One stat card. Same black style for all; `extra` holds the comparison badge or a hint. */
 function Stat({ label, value, icon, extra, onClick }: { label: string; value: ReactNode; icon: ReactNode; extra?: ReactNode; onClick?: () => void }): JSX.Element {
   const body = (
-    <Card withBorder padding="md" h="100%">
+    <Card withBorder padding="md" h="100%" className="stat">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Stack gap={2}>
+        <Stack gap={2} miw={0}>
           <Text size="sm" c="dimmed">
             {label}
           </Text>
@@ -129,7 +129,7 @@ export default function Dashboard(): JSX.Element {
   const Chevron = rtl ? ChevronLeft : ChevronRight
   const hour = new Date().getHours()
   const greeting = hour < 12 ? t('dashboard.goodMorning') : hour < 17 ? t('dashboard.goodAfternoon') : t('dashboard.goodEvening')
-  const dateLabel = new Date().toLocaleDateString(rtl ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const dateLabel = new Date().toLocaleDateString(rtl ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   // This month vs the same days of last month
   const shownMonth = d.monthRevenue.find((a) => a.currency === d.shownCurrency)?.amount ?? 0
@@ -269,8 +269,8 @@ export default function Dashboard(): JSX.Element {
                       style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}
                     >
                       <Group wrap="nowrap" gap="md">
-                        <Text fw={700} className="num" w={52}>
-                          {a.start_at.slice(11, 16)}
+                        <Text fw={700} className="num" w={76}>
+                          {timeOf(a.start_at)}
                         </Text>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <Text fw={500} truncate>
@@ -298,14 +298,14 @@ export default function Dashboard(): JSX.Element {
       {/* Greeting + quick actions */}
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
         <div>
-          <Title order={2}>
+          <Title order={2} className="page-title">
             {greeting}
             {rtl ? '، ' : ', '}
             {user?.displayName}
           </Title>
           <Text c="dimmed" size="sm">
             {dateLabel}
-            {backup?.level === 'ok' && backup.last && <span className="num"> · {t('backups.last', { date: short(backup.last) })}</span>}
+            {backup?.level === 'ok' && backup.last && <span className="num last-backup"><span> · </span>{t('backups.last', { date: short(backup.last) })}</span>}
           </Text>
         </div>
         <Group gap="xs">
@@ -425,7 +425,7 @@ export default function Dashboard(): JSX.Element {
                   </Button>
                 </Empty>
               ) : (
-                <Table highlightOnHover verticalSpacing={6}>
+                <Table highlightOnHover verticalSpacing={6} className="recent-sales">
                   <Table.Tbody>
                     {d.recentSales.map((s) => {
                       const remaining = Math.round((s.total - s.paid) * 100) / 100
@@ -439,7 +439,7 @@ export default function Dashboard(): JSX.Element {
                           <Table.Td ta="end" style={{ whiteSpace: "nowrap" }}>
                             {remaining > 0 ? (
                               <Badge size="sm" variant="light" color="red">
-                                {t('invoice.remaining')} {money(remaining, s.currency)}
+                                <span className="word">{t('invoice.remaining')} </span>{money(remaining, s.currency)}
                               </Badge>
                             ) : (
                               <Badge size="sm" variant="light" color="teal">

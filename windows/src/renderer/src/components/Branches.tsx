@@ -10,6 +10,7 @@ import { pulse } from '../pulse'
 import { useSession } from '../session'
 import { confirmAction } from './common'
 import { L } from './FieldLabel'
+import { ListSkeleton } from './Loading'
 
 /*
  * Branches: places where stock is kept. Each has its own boxes, and only the products
@@ -75,7 +76,8 @@ export function BranchSelect({ b, value, onChange, all, label, w, not }: {
 /** Choose from the products the clinic already has: the ones this branch keeps too. They come without stock. */
 export function AddProducts({ opened, branch, name, onClose, onAdded }: { opened: boolean; branch: number | null; name: string; onClose: () => void; onAdded: () => void }): JSX.Element {
   const { t } = useTranslation()
-  const [rows, setRows] = useState<ProductWithStock[]>([])
+  const [found, setRows] = useState<ProductWithStock[] | null>(null)
+  const rows = found ?? []
   const [on, setOn] = useState<number[]>([])
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
@@ -83,6 +85,7 @@ export function AddProducts({ opened, branch, name, onClose, onAdded }: { opened
     if (!opened || branch === null) return
     setOn([])
     setQ('')
+    setRows(null)
     call<ProductWithStock[]>('products:list').then((r) => setRows(r.filter((p) => !p.branch_ids.includes(branch)))).catch(showError)
   }, [opened, branch])
   const shown = rows.filter((p) => `${p.name} ${p.brand ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
@@ -107,7 +110,8 @@ export function AddProducts({ opened, branch, name, onClose, onAdded }: { opened
         }}
       >
         <Stack gap="sm">
-          <Text size="sm" c="dimmed">{t(rows.length ? 'branches.pickHint' : 'branches.hasAll')}</Text>
+          <Text size="sm" c="dimmed">{t(!found || rows.length ? 'branches.pickHint' : 'branches.hasAll')}</Text>
+          {!found && <ListSkeleton rows={4} />}
           {rows.length > 0 && (
             <>
               <TextInput leftSection={<Search size={16} />} placeholder={t('common.search')} aria-label={t('common.search')} value={q} onChange={(e) => setQ(e.currentTarget.value)} />
@@ -273,6 +277,7 @@ export function BranchesTab({ b, onOpen, onAdded }: { b: Branches; onOpen: (id: 
           ))}
         </Table.Tbody>
       </Table>
+      {b.list.length === 0 && <ListSkeleton rows={2} />}
       <BranchModal branch={editing} onClose={() => setEditing(null)} onAdded={onAdded} />
     </Card>
   )

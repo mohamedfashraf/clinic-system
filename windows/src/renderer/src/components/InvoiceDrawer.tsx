@@ -1,6 +1,6 @@
 import { Amount } from './Amount'
 import { pulse } from '../pulse'
-import { ListSkeleton, PageLoader } from './Loading'
+import { InvoiceSkeleton, ReceiptSkeleton } from './Loading'
 import { L } from './FieldLabel'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -74,7 +74,7 @@ export function ReceiptView({ receiptId, fit = 'width', maxHeight }: { receiptId
   return (
     <div ref={box} style={{ background: 'var(--mantine-color-gray-light)', padding: 16, borderRadius: "var(--mantine-radius-sm)", display: 'flex', justifyContent: 'center' }}>
       <div style={{ position: 'relative', width: paper.w * scale, height: pageH * scale, background: '#fff', boxShadow: '0 2px 12px rgba(0,0,0,.18)' }}>
-        {!html && <PageLoader py={Math.max(40, (pageH * scale) / 2 - 20)} />}
+        {!html && <ReceiptSkeleton />}
         {html && (
           <iframe
             title="receipt"
@@ -110,8 +110,8 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
     }
   }
   return (
-    <Group gap={6} wrap="nowrap">
-      <Button size="xs" leftSection={<IconEye size={14} />} onClick={() => setViewing(true)}>
+    <Group gap={6} wrap="nowrap" className="receipt-actions">
+      <Button size="xs" aria-label={t('invoice.viewReceipt')} leftSection={<IconEye size={14} />} onClick={() => setViewing(true)}>
         {t('invoice.viewReceipt')}
       </Button>
       <Modal opened={viewing} onClose={() => setViewing(false)} size={Math.min(820, window.innerWidth - 60)} title={t('invoice.viewReceipt')} centered>
@@ -290,7 +290,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
   return (
     <Drawer opened={!!invoiceId} onClose={onClose} size="xl" position="right" title={inv ? `${t('invoice.invoice')} ${docNo(inv.number)}` : ''}>
       {!d || !inv ? (
-        <PageLoader />
+        <InvoiceSkeleton />
       ) : (
         <Stack>
           {inv.status === 'void' && (

@@ -35,6 +35,7 @@ import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { confirmAction } from './common'
 import { L } from './FieldLabel'
+import { ListSkeleton } from './Loading'
 import { BranchSelect, MoveBoxes, useMyBranch, type Branches } from './Branches'
 
 const CATEGORIES = ['filler', 'botox', 'thread', 'implant', 'skincare', 'consumable', 'medicine', 'other']
@@ -462,10 +463,11 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
   const { t } = useTranslation()
   const { isAdmin, canStock } = useSession()
   const product = useKept(open)
-  const [everywhere, setBatches] = useState<Batch[]>([])
+  const [found, setBatches] = useState<Batch[] | null>(null)
+  const everywhere = found ?? []
   const batches = branch === null ? everywhere : everywhere.filter((b) => b.branch_id === branch)
   const [moving, setMoving] = useState<Batch[] | null>(null)
-  const [moves, setMoves] = useState<StockMovement[]>([])
+  const [moves, setMoves] = useState<StockMovement[] | null>(null)
   const [showClosed, setShowClosed] = useState(false)
   const inFront = useModals().modals.length > 0 || covered || !!moving
   const tick = useLiveTick()
@@ -477,8 +479,8 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
   }, [product?.id, !!open, tick])
   useEffect(load, [load])
   useEffect(() => {
-    setBatches([])
-    setMoves([])
+    setBatches(null)
+    setMoves(null)
     setShowClosed(false)
   }, [product?.id])
 
@@ -593,7 +595,7 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
             badge={low && <Badge size="sm" variant="light" color="orange">{t('dashboard.lowStock')}</Badge>}
           />
           {usual && <Stat value={patientsFor(product.usable, usual)} label={t('inventory.patientsApprox')} />}
-          <Stat value={sealed.length} label={t('inventory.sealedBoxes')} />
+          <Stat value={found ? sealed.length : product.sealed_boxes} label={t('inventory.sealedBoxes')} />
         </SimpleGrid>
         <Tabs defaultValue="boxes">
           <Tabs.List>
@@ -601,6 +603,8 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
             <Tabs.Tab value="history">{t('inventory.movements')}</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="boxes" pt="sm">
+            {!found ? <ListSkeleton rows={4} /> : (
+            <>
             <Text size="sm" fw={600} mb={6}>{t('inventory.inUse')}</Text>
             <Stack gap="xs">
               {opened.length === 0 && (
@@ -648,7 +652,7 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
                           {place(b)}
                           {lotText(b)}
                           {expiryText(b.expiry_date)}
-                          <Text size="xs" c="dimmed">{t('inventory.received')} {b.received_at.slice(0, 10)}</Text>
+                          <Text size="xs" c="dimmed">{t('inventory.received')} <span className="num">{b.received_at.slice(0, 10)}</span></Text>
                         </Group>
                       </div>
                       {canStock('any') && (
@@ -682,14 +686,17 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
                 </Collapse>
               </>
             )}
+            </>
+            )}
           </Tabs.Panel>
           <Tabs.Panel value="history" pt="sm">
+            {!moves && <ListSkeleton />}
             <Table.ScrollContainer minWidth={520}>
               <Table striped>
                 <Table.Tbody>
-                  {moves.map((m) => (
+                  {moves?.map((m) => (
                     <Table.Tr key={m.id}>
-                      <Table.Td className="num" w={140}>{short(m.at)}</Table.Td>
+                      <Table.Td className="num" w={160}>{short(m.at)}</Table.Td>
                       <Table.Td>{t(`inventory.move.${m.type}`, m.type)}</Table.Td>
                       <Table.Td className="num" c={m.qty < 0 ? 'red' : m.qty > 0 ? 'teal' : undefined}>{m.qty > 0 ? '+' : ''}{qty(m.qty)}</Table.Td>
                       <Table.Td className="ltr">{m.lot_number}</Table.Td>

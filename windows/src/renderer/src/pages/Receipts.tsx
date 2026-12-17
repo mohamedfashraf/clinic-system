@@ -1,5 +1,5 @@
-import { ListSkeleton, PageLoader } from '../components/Loading'
-import { useEffect, useState } from 'react'
+import { ListSkeleton } from '../components/Loading'
+import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Anchor, Badge, Button, Card, Group, Pagination, Table, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
@@ -58,7 +58,7 @@ export default function Receipts(): JSX.Element {
       <Card withBorder className="fill">
         <Group mb="md" align="flex-end">
           <TextInput
-            style={{ flex: 1 }}
+            style={{ flex: '1 1 220px' }}
             leftSection={<Search size={16} />}
             placeholder={t('receipts.searchPlaceholder')}
             value={q}
@@ -69,7 +69,7 @@ export default function Receipts(): JSX.Element {
           />
           <DatePickerInput
             type="range"
-            w={260}
+            w={{ base: '100%', sm: 260 }}
             clearable
             placeholder={`${t('common.from')} – ${t('common.to')}`}
             valueFormat="YYYY-MM-DD"
@@ -81,7 +81,7 @@ export default function Receipts(): JSX.Element {
             }}
           />
         </Group>
-        <Table highlightOnHover verticalSpacing={8}>
+        <Table highlightOnHover verticalSpacing={8} className="receipts">
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t('invoice.patient')}</Table.Th>
@@ -109,7 +109,7 @@ export default function Receipts(): JSX.Element {
                     </Badge>
                   )}
                 </Table.Td>
-                <Table.Td className="num">{short(r.created_at)}</Table.Td>
+                <Table.Td className="num"><span>{short(r.created_at).split(/ (.+)/).filter(Boolean).map((x, i) => <Fragment key={x}>{i > 0 && ' '}<span style={{ whiteSpace: 'nowrap' }}>{x}</span></Fragment>)}</span></Table.Td>
                 <Table.Td className="num">
                   {r.amount != null ? (
                     <>

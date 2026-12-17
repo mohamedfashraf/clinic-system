@@ -3,6 +3,10 @@ import type { Messages } from './en'
 const ar: Messages = {
   app: { name: 'إدارة العيادة', built: 'تاريخ الإصدار' },
   common: {
+    hour: 'الساعة',
+    minute: 'الدقيقة',
+    am: 'ص',
+    pm: 'م',
     save: 'حفظ',
     cancel: 'إلغاء',
     close: 'إغلاق',
@@ -206,6 +210,8 @@ const ar: Messages = {
     currency: 'العملة',
     typePrices: 'اكتب الأسعار بالـ {{currency}}',
     catalogPrice: 'سعر القائمة {{price}}',
+    backToDefault: 'رجوع للسعر الأساسي {{price}}',
+    priceHint: 'يمكنك كتابة سعر آخر، أعلى أو أقل، لهذا البيع فقط.',
     total: 'الإجمالي',
     paidNow: 'المدفوع الآن',
     method: 'طريقة الدفع',

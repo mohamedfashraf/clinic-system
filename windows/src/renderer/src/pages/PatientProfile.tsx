@@ -1,6 +1,6 @@
 import { useKept } from '../kept'
 import { Amount } from '../components/Amount'
-import { ListSkeleton, PageLoader } from '../components/Loading'
+import { PatientSkeleton } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -19,14 +19,15 @@ import {
   Tabs,
   UnstyledButton,
   Text,
-  Title
+  Title,
+  Skeleton
 } from '@mantine/core'
 import { Lock as IconLock, CalendarDays as IconCal, Package as IconPack, FileText as IconDoc, TriangleAlert as IconAlertTriangle, MessageCircle as IconBrandWhatsapp, Pencil as IconEdit, ImagePlus as IconPhoto, Plus as IconPlus, Trash2 as IconTrash } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { DocNo } from '../components/DocNo'
 import type { Photo, PatientProfile as Profile } from '@shared/types'
 import { call, showError } from '../api'
-import { age, money, qty, fileNo, patientLine } from '../format'
+import { age, clock, money, qty, fileNo, patientLine } from '../format'
 import { useSession } from '../session'
 import PatientForm from '../components/PatientForm'
 import InvoiceDrawer from '../components/InvoiceDrawer'
@@ -41,7 +42,7 @@ function PhotoThumb({ photo, onOpen, onDelete }: { photo: Photo; onOpen: (src: s
   return (
     <Card withBorder padding={4}>
       <Card.Section>
-        {src ? <Image src={src} h={150} fit="cover" style={{ cursor: 'zoom-in' }} onClick={() => onOpen(src)} /> : <div style={{ height: 150 }} />}
+        {src ? <Image src={src} h={150} fit="cover" style={{ cursor: 'zoom-in' }} onClick={() => onOpen(src)} /> : <Skeleton height={150} radius={0} />}
       </Card.Section>
       <Group justify="space-between" mt={4} wrap="nowrap">
         <Text size="xs" lineClamp={1}>
@@ -148,7 +149,8 @@ export default function PatientProfile(): JSX.Element {
   }, [id, tick])
   useEffect(load, [load])
 
-  if (!p) return <PageLoader />
+  // Going from one patient straight to another never shows the first one's data under the second.
+  if (!p || p.patient.id !== Number(id)) return <PatientSkeleton />
   const pt = p.patient
   const a = age(pt.birth_date)
 
@@ -165,7 +167,7 @@ export default function PatientProfile(): JSX.Element {
   ]
 
   return (
-    <Stack className="fill">
+    <Stack className="fill dash-page">
       <Card withBorder>
         <Group justify="space-between" align="flex-start">
           <div>
@@ -299,7 +301,7 @@ export default function PatientProfile(): JSX.Element {
               <Table.Tbody>
                 {p.appointments.map((ap) => (
                   <Table.Tr key={ap.id}>
-                    <Table.Td className="num">{ap.start_at}</Table.Td>
+                    <Table.Td className="num">{clock(ap.start_at)}</Table.Td>
                     <Table.Td>{ap.type}</Table.Td>
                     <Table.Td><Badge variant="light">{t(`appointments.status.${ap.status}`)}</Badge></Table.Td>
                     <Table.Td>{ap.notes}</Table.Td>

@@ -1,5 +1,5 @@
 import { CurrencyPicker } from '../components/CurrencyPicker'
-import { PageLoader } from '../components/Loading'
+import { ReportsSkeleton } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Badge, Card, Center, Group, Progress, SegmentedControl, Stack, Table, Text } from '@mantine/core'
@@ -156,7 +156,7 @@ export default function Reports(): JSX.Element {
   const unit = (u: string): string => t(`inventory.units.${u}`, u)
 
   return (
-    <Stack gap="sm" className="fill">
+    <Stack gap="sm" className="fill dash-page">
       <PageHeader title={t('reports.title')}>
         <SegmentedControl
           value={preset}
@@ -185,7 +185,7 @@ export default function Reports(): JSX.Element {
         )}
       </PageHeader>
 
-      {!d && <PageLoader />}
+      {!d && <ReportsSkeleton />}
       {d && (
         <>
           <div className="stats">

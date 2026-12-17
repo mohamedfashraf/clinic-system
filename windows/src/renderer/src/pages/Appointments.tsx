@@ -1,18 +1,19 @@
 import { useKept } from '../kept'
 import { pulse } from '../pulse'
-import { ListSkeleton, PageLoader } from '../components/Loading'
+import { ListSkeleton } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ActionIcon, Badge, Button, Card, Group, Menu, Modal, NumberInput, SegmentedControl, Stack, Table, Text, TextInput, Textarea } from '@mantine/core'
-import { DateInput, TimeInput } from '@mantine/dates'
+import { DateInput } from '@mantine/dates'
 import { CalendarDays as IconCal, MessageCircle as IconBrandWhatsapp, ChevronLeft as IconChevronLeft, ChevronRight as IconChevronRight, Ellipsis as IconDots, Plus as IconPlus, Trash2 as IconTrash, Pencil as IconEdit } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
 import type { Appointment } from '@shared/types'
 import { call, showError } from '../api'
-import { addDays, parseYmd, today, ymd } from '../format'
+import { addDays, clock, parseYmd, timeOf, today, ymd } from '../format'
+import { TimePick } from '../components/TimePick'
 import { useSession } from '../session'
 import { PageHeader, PatientPicker, confirmAction } from '../components/common'
 import { Empty } from '../components/Empty'
@@ -96,12 +97,12 @@ export default function Appointments(): JSX.Element {
         name: a.patient_name,
         clinic: (i18n.language === 'ar' && settings?.clinicNameAr) || settings?.clinicName,
         date: a.start_at.slice(0, 10),
-        time: a.start_at.slice(11, 16)
+        time: timeOf(a.start_at)
       })
     }).catch(showError)
   }
 
-  const dayLabel = parseYmd(day)!.toLocaleDateString(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const dayLabel = parseYmd(day)!.toLocaleDateString(i18n.language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const isRtl = i18n.language === 'ar'
 
   return (
@@ -132,8 +133,8 @@ export default function Appointments(): JSX.Element {
           <Table.Tbody>
             {rows.map((a) => (
               <Table.Tr key={a.id} data-pulse={`appt-${a.id}`} style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}>
-                <Table.Td w={view === 'week' ? 150 : 80} className="num" fw={600}>
-                  {view === 'week' ? a.start_at : a.start_at.slice(11, 16)}
+                <Table.Td w={view === 'week' ? 170 : 96} className="num" fw={600}>
+                  {view === 'week' ? clock(a.start_at) : timeOf(a.start_at)}
                 </Table.Td>
                 <Table.Td className={can('patients') ? 'clickable-row' : undefined} onClick={() => can('patients') && nav(`/patients/${a.patient_id}`)}>
                   <Person name={a.patient_name} sub={a.patient_phone && <span className="ltr">{a.patient_phone}</span>} />
@@ -180,7 +181,7 @@ export default function Appointments(): JSX.Element {
                           color="red"
                           leftSection={<IconTrash size={14} />}
                           onClick={async () => {
-                            if (await confirmAction({ title: t('common.delete'), message: `${a.patient_name} — ${a.start_at}`, danger: true })) {
+                            if (await confirmAction({ title: t('common.delete'), message: `${a.patient_name} — ${clock(a.start_at)}`, danger: true })) {
                               call('appointments:delete', a.id).then(load).catch(showError)
                             }
                           }}
@@ -210,9 +211,9 @@ export default function Appointments(): JSX.Element {
               <PatientPicker label={<L k="invoice.patient" />} value={form.patient_id} onChange={(id) => setForm({ ...form, patient_id: id })} autoFocus={!form.patient_id} />
               <Group grow>
                 <DateInput label={<L k="common.date" />} value={parseYmd(form.date)} onChange={(d) => d && setForm({ ...form, date: ymd(d as Date)! })} valueFormat="YYYY-MM-DD" />
-                <TimeInput label={<L k="appointments.time" />} value={form.time} onChange={(e) => setForm({ ...form, time: e.currentTarget.value })} />
                 <NumberInput label={<L k="appointments.duration" />} value={form.duration_min} onChange={(v) => setForm({ ...form, duration_min: Number(v) || 30 })} min={5} step={15} />
               </Group>
+              <TimePick label={<L k="appointments.time" />} value={form.time} onChange={(time) => setForm({ ...form, time })} />
               <TextInput label={<L k="appointments.type" />} value={form.type} onChange={(e) => setForm({ ...form, type: e.currentTarget.value })} />
               <Textarea label={<L k="common.notes" />} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.currentTarget.value })} autosize minRows={2} />
               <Button type="submit" disabled={!form.patient_id}>{t('common.save')}</Button>

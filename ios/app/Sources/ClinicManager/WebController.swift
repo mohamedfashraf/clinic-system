@@ -86,6 +86,8 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           (document.head || root).appendChild(m);
         }
         root.classList.add('ios', kind);
+        // iOS 26 and later: Apple's own Liquid Glass for the tab bar and menus (styles.css, html.glass).
+        if (window.CSS && CSS.supports('-apple-visual-effect', '-apple-system-glass-material')) root.classList.add('glass');
         // The saved dark/light choice from the very first frame (the app sets it too, but only once it has started):
         // no white page or white bars while it starts.
         if (!root.hasAttribute('data-mantine-color-scheme')) {
@@ -94,17 +96,20 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           root.setAttribute('data-mantine-color-scheme', saved === 'dark' ? 'dark' : 'light');
         }
         // The strips around the Dynamic Island and the home bar (drawn by Swift) take the colour of the page's own top and
-        // bottom edge, on every screen (setup, login, the app, dark mode). See-through layers (pop-up dimming) are skipped.
-        // A see-through bar (the frosted header) is mixed with what is under it, as the screen shows it, so the strip
-        // next to it has exactly the same colour.
+        // bottom edge, on every screen (setup, login, the app, dark mode). See-through layers (the frosted header, the dimming
+        // behind a pop-up) are mixed with what is under them, as the screen shows it, so the strip has exactly that colour.
+        // A side panel is skipped unless it is as wide as the screen: the strip belongs to the page behind it, and dims with it.
+        const gone = (el) => el.style.opacity === '0'; // an overlay on its way out (or not in yet)
+        const dimmed = () => [...document.querySelectorAll('.mantine-Drawer-overlay, .mantine-Modal-overlay')].some((o) => !gone(o));
         const rgba = (c) => { const n = (c || '').match(/[0-9.]+/g); return n && n.length >= 3 ? [+n[0], +n[1], +n[2], n.length > 3 ? +n[3] : 1] : null; };
         const edge = (y) => {
-          let el = document.elementFromPoint(innerWidth / 2, y);
           const layers = [];
-          while (el) {
+          for (const el of document.elementsFromPoint(innerWidth / 2, y)) {
+            const panel = el.closest('.mantine-Drawer-content');
+            if (panel && panel.offsetWidth < innerWidth - 1) continue;
+            if (/mantine-(Drawer|Modal)-overlay/.test(el.className) && gone(el)) continue;
             const p = rgba(getComputedStyle(el).backgroundColor);
             if (p && p[3] >= 0.5) { layers.push(p); if (p[3] >= 1) break; }
-            el = el.parentElement;
           }
           if (!layers.length) return '';
           const dark = root.getAttribute('data-mantine-color-scheme') === 'dark';
@@ -112,20 +117,21 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           while (layers.length) { const l = layers.pop(); c = c.map((v, i) => l[i] * l[3] + v * (1 - l[3])); }
           return 'rgb(' + c.map(Math.round).join(', ') + ')';
         };
-        let pending = 0, last = '', lastDark = null;
+        let pending = 0, last = '', lastDark = null, lastDim = false;
         const send = () => {
-          const m = { dark: root.getAttribute('data-mantine-color-scheme') === 'dark', top: edge(1), bottom: edge(innerHeight - 1) };
+          const m = { dark: root.getAttribute('data-mantine-color-scheme') === 'dark', top: edge(1), bottom: edge(innerHeight - 1), dim: dimmed() };
           // Nothing drawn yet (styles still loading): keep the bars as they are rather than guess.
           if (!m.top) return;
           lastDark = m.dark;
+          lastDim = m.dim;
           const k = JSON.stringify(m);
           if (k === last) return;
           last = k;
           try { Promise.resolve(post({ look: m })).catch(() => {}) } catch {}
         };
         const look = () => {
-          // Dark/light switched: the strips change at once, with the page (no waiting).
-          if ((root.getAttribute('data-mantine-color-scheme') === 'dark') !== lastDark) {
+          // Dark/light switched, or a pop-up or panel opens or closes: the strips change at once, with the page (no waiting).
+          if ((root.getAttribute('data-mantine-color-scheme') === 'dark') !== lastDark || dimmed() !== lastDim) {
             if (pending) { clearTimeout(pending); pending = 0; }
             return send();
           }
@@ -162,6 +168,11 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         cfg.userContentController = ucc
         cfg.dataDetectorTypes = []
         cfg.allowsInlineMediaPlayback = true
+        // Lets the page use the system's real glass (CSS -apple-visual-effect). Not public API, so it is asked for first;
+        // without it the page simply has solid bars.
+        if #available(iOS 26.0, *), cfg.preferences.responds(to: NSSelectorFromString("_setUseSystemAppearance:")) {
+            cfg.preferences.setValue(true, forKey: "useSystemAppearance")
+        }
         web = WKWebView(frame: view.bounds, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -230,8 +241,10 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "app",
               let body = message.body as? [String: Any] else { return replyHandler(nil, "forbidden") }
         if let look = body["look"] as? [String: Any] {
-            setLook(dark: look["dark"] as? Bool ?? false, top: Self.cssColor(look["top"] as? String), bottom: Self.cssColor(look["bottom"] as? String))
-            UserDefaults.standard.set(look, forKey: "look")
+            let dim = look["dim"] as? Bool ?? false
+            setLook(dark: look["dark"] as? Bool ?? false, dim: dim, top: Self.cssColor(look["top"] as? String), bottom: Self.cssColor(look["bottom"] as? String))
+            // Not the dimmed colours: the app would open in them next time.
+            if !dim { UserDefaults.standard.set(look, forKey: "look") }
             return replyHandler("ok", nil)
         }
         guard let channel = body["channel"] as? String, let engine
@@ -243,12 +256,19 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
     /// page's top and bottom edge; the status bar text follows light/dark.
     private let topStrip = UIView(), bottomStrip = UIView()
 
-    private func setLook(dark: Bool, top: UIColor?, bottom: UIColor?) {
+    private var dimmed = false
+
+    private func setLook(dark: Bool, dim: Bool, top: UIColor?, bottom: UIColor?) {
         let fallback: UIColor = dark ? .black : .white
-        topStrip.backgroundColor = top ?? fallback
-        bottomStrip.backgroundColor = bottom ?? top ?? fallback
-        view.backgroundColor = bottom ?? top ?? fallback
-        web.backgroundColor = view.backgroundColor
+        let paint = { [self] in
+            topStrip.backgroundColor = top ?? fallback
+            bottomStrip.backgroundColor = bottom ?? top ?? fallback
+            view.backgroundColor = bottom ?? top ?? fallback
+            web.backgroundColor = view.backgroundColor
+        }
+        // A pop-up or side panel opens or closes: the strips dim and clear as smoothly as the page (same time as in App.tsx).
+        if dim != dimmed { UIView.animate(withDuration: 0.26, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: paint) } else { paint() }
+        dimmed = dim
         overrideUserInterfaceStyle = dark ? .dark : .light
         view.window?.overrideUserInterfaceStyle = dark ? .dark : .light
     }

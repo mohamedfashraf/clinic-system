@@ -114,7 +114,8 @@ export default function NewInvoice(): JSX.Element {
 
   const [patientId, setPatientId] = useState<number | null>(params.get('patient') ? Number(params.get('patient')) : null)
   const [patient, setPatient] = useState<PatientListRow | undefined>()
-  const [services, setServices] = useState<Service[]>([])
+  const [servicesFound, setServices] = useState<Service[] | null>(null)
+  const services = servicesFound ?? []
   const [products, setProducts] = useState<ProductWithStock[]>([])
   const [lines, setLines] = useState<Line[]>([])
   const [discount, setDiscount] = useState<number | string>(0)
@@ -309,15 +310,15 @@ export default function NewInvoice(): JSX.Element {
 
   // Column headings shown above the item rows, aligned with the inputs below.
   const linesHeader = (
-    <Group gap="xs" wrap="nowrap" px={2}>
+    <Group gap="xs" wrap="nowrap" px={2} className="sale-head">
       <Text size="xs" c="dimmed" fw={600} style={{ flex: 1 }}>
         {t('invoice.description')}
       </Text>
       <Text size="xs" c="dimmed" fw={600} w={100}>
         {t('common.qty')}
       </Text>
-      <Text size="xs" c="dimmed" fw={600} w={130}>
-        {t('invoice.unitPrice')}
+      <Text size="xs" c="dimmed" fw={600} w={130} component="div">
+        <L k="invoice.unitPrice" />
       </Text>
       <Text size="xs" c="dimmed" fw={600} w={120} ta="end">
         {t('invoice.lineTotal')}
@@ -330,10 +331,13 @@ export default function NewInvoice(): JSX.Element {
     // As it is now, in the chosen branch.
     const stock = products.find((p) => p.id === l.productId)?.stock ?? l.stock
     const over = l.kind === 'product' && stock !== undefined && Number(l.qty) > stock
+    // A typed price holds for this sale only; the default one is shown next to it, one tap away.
+    const changed = !foreign && l.basePrice != null && l.unitPrice !== l.basePrice
     return (
       <Stack key={l.key} gap={3}>
-      <Group gap="xs" wrap="nowrap" align="flex-start">
+      <Group gap="xs" wrap="nowrap" align="flex-start" className="sale-line">
         <TextInput
+          className="sale-name"
           style={{ flex: 1 }}
           value={l.description}
           onChange={(e) => update(l.key, { description: e.currentTarget.value })}
@@ -341,23 +345,30 @@ export default function NewInvoice(): JSX.Element {
           readOnly={l.kind === 'product'}
           error={over ? ' ' : undefined}
         />
-        <NumberInput w={100} aria-label={t('common.qty')} placeholder={t('common.qty')} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
-        <NumberInput w={130} aria-label={t('invoice.unitPrice')} placeholder={t('invoice.unitPrice')} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: v === '' ? '' : Number(v) || 0 })} error={l.unitPrice === '' || undefined} min={0} decimalScale={2} thousandSeparator="," />
-        <Text w={120} pt={8} ta="end" className="num" fw={500}>
+        <NumberInput w={100} className="sale-num" label={t('common.qty')} aria-label={t('common.qty')} placeholder={t('common.qty')} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
+        <NumberInput w={130} className="sale-num" label={<L k="invoice.unitPrice" />} aria-label={t('invoice.unitPrice')} placeholder={t('invoice.unitPrice')} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: v === '' ? '' : Number(v) || 0 })} error={l.unitPrice === '' || undefined} min={0} decimalScale={2} thousandSeparator="," />
+        <Text w={120} pt={8} ta="end" className="num sale-sum" fw={500}>
           {m((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}
         </Text>
-        <ActionIcon variant="subtle" color="red" mt={4} onClick={() => remove(l.key)}>
+        <ActionIcon className="sale-del" variant="subtle" color="red" mt={4} onClick={() => remove(l.key)}>
           <IconTrash size={16} />
         </ActionIcon>
       </Group>
       {/* Stock on a small line under the row, so the boxes stay aligned and the name is not cut off. */}
-      {(l.kind === 'product' || (foreign && l.basePrice != null)) && (
-        <Text size="xs" c={over ? 'orange.8' : 'dimmed'} px={4}>
+      {(l.kind === 'product' || changed || (foreign && l.basePrice != null)) && (
+        <Group gap="xs" px={4} justify="space-between">
+        <Text size="xs" c={over ? 'orange.8' : 'dimmed'}>
           {[
             l.kind === 'product' && t('invoice.inStock', { qty: fmtQty(stock ?? 0), unit: l.unit ?? '' }),
             foreign && l.basePrice != null && t('invoice.catalogPrice', { price: money(l.basePrice) })
           ].filter(Boolean).join(' · ')}
         </Text>
+        {changed && (
+          <Anchor component="button" type="button" size="xs" className="sale-default" onClick={() => update(l.key, { unitPrice: l.basePrice })}>
+            {t('invoice.backToDefault', { price: money(l.basePrice!) })}
+          </Anchor>
+        )}
+        </Group>
       )}
       </Stack>
     )
@@ -373,7 +384,7 @@ export default function NewInvoice(): JSX.Element {
         if (canSubmit) void submit()
       }}
     >
-      <Title order={2} mb={12} lh="32px">
+      <Title order={2} mb={12} className="page-title">
         {t('invoice.newTitle')}
       </Title>
       <Grid gutter="sm" className="sale fill">
@@ -448,7 +459,7 @@ export default function NewInvoice(): JSX.Element {
                   {t('invoice.addCustom')}
                 </Button>
               </Group>
-              {isAdmin && services.length === 0 && (
+              {isAdmin && servicesFound?.length === 0 && (
                 <Text size="sm" c="dimmed" mt="xs">
                   {t('invoice.noServicesHint')}{' '}
                   <Anchor size="sm" onClick={() => nav('/inventory?tab=services')}>
@@ -459,14 +470,15 @@ export default function NewInvoice(): JSX.Element {
               {lines.length === 0 ? (
                 <Empty icon={<IconCart size={30} strokeWidth={1.4} />} text={t('invoice.noItems')} />
               ) : (
-                <Stack gap="xs" mt="sm">
+                <Stack gap="xs" mt="sm" className="sale-lines">
                   {linesHeader}
                   {lines.map(lineRow)}
                 </Stack>
               )}
-              {lines.some((l) => l.kind === 'product') && (
+              {lines.length > 0 && (
                 <Text size="xs" c="dimmed" mt="auto" pt="sm">
-                  {t('invoice.autoBox')}
+                  {t('invoice.priceHint')}
+                  {lines.some((l) => l.kind === 'product') && ' ' + t('invoice.autoBox')}
                 </Text>
               )}
             </Card>
@@ -487,10 +499,10 @@ export default function NewInvoice(): JSX.Element {
                     minDate={new Date()}
                   />
                 </Grid.Col>
-                <Grid.Col span={6}>
+                <Grid.Col span={{ base: 12, sm: 6 }}>
                   <Textarea label={<L k="common.notes" />} autosize minRows={2} value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
                 </Grid.Col>
-                <Grid.Col span={6}>
+                <Grid.Col span={{ base: 12, sm: 6 }}>
                   <Textarea label={<L k="invoice.doctorNotes" />} autosize minRows={2} value={doctorNotes} onChange={(e) => setDoctorNotes(e.currentTarget.value)} />
                 </Grid.Col>
               </Grid>

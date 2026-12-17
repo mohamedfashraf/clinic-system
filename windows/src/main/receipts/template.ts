@@ -1,4 +1,5 @@
 import { docNo } from '@shared/numbers'
+import { ampm } from '@shared/time'
 import type { InvoiceDetail, Lang, Payment, Settings } from '@shared/types'
 import { shortSite } from '../services/settings'
 
@@ -163,7 +164,7 @@ export function receiptHtml(d: ReceiptData): string {
       ? `<h3>${t.payments}</h3><table class="items small"><tbody>${payments
           .map(
             (p) =>
-              `<tr><td>${esc(p.at.slice(0, 16))}</td><td>${t.methods[p.method] ?? esc(p.method)}</td><td class="num">${m(p.amount)}</td></tr>`
+              `<tr><td>${esc(ampm(p.at.slice(0, 16), d.lang))}</td><td>${t.methods[p.method] ?? esc(p.method)}</td><td class="num">${m(p.amount)}</td></tr>`
           )
           .join('')}</tbody></table>`
       : ''
@@ -235,7 +236,7 @@ footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); 
   <div class="doc">
     <div class="title">${receiptTitle(d.lang, isLater)}</div>
     <div class="no">${t.no}: <bdi>${esc(receiptNo)}</bdi>${isLater ? ` · ${t.invoiceNo}: <bdi>${docNo(invoice.number)}</bdi>` : ''}</div>
-    <div class="date">${t.date}: <bdi>${esc((d.payment?.at ?? invoice.created_at).slice(0, 16))}</bdi></div>
+    <div class="date">${t.date}: <bdi>${esc(ampm((d.payment?.at ?? invoice.created_at).slice(0, 16), d.lang))}</bdi></div>
   </div>
 </header>
 <div class="party">

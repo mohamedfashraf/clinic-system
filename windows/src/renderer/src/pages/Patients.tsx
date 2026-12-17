@@ -1,11 +1,12 @@
 import { useSession } from '../session'
-import { ListSkeleton, PageLoader } from '../components/Loading'
+import { ListSkeleton } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge, Button, Card, Group, Pagination, Table, Text, TextInput, SegmentedControl, ActionIcon, Tooltip } from '@mantine/core'
 import { Users as IconPeople, Plus as IconPlus, Search as IconSearch, MessageCircle as IconWhatsapp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { IS_IOS } from '../components/AppFooter'
 import { Person } from '../components/Person'
 import type { Amounts, PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
@@ -79,7 +80,7 @@ export default function Patients(): JSX.Element {
             setQ(e.currentTarget.value)
             setPage(1)
           }}
-          autoFocus
+          autoFocus={!IS_IOS}
         />
         <Table highlightOnHover>
           <Table.Thead>

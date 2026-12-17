@@ -52,6 +52,9 @@ function useAutoLock(minutes: number, onLock: () => void): void {
   }, [minutes, onLock])
 }
 
+/** iPhone/iPad have no Ctrl+K to mention. */
+const searchText = (s: string): string => (IS_IOS ? s.replace(' (Ctrl+K)', '') : s)
+
 export function LangSwitch(): JSX.Element {
   const { i18n } = useTranslation()
   return (
@@ -90,7 +93,7 @@ function GlobalSearch(): JSX.Element {
       // A light dim instead of the default full-screen blur (the blur made the app stutter).
       overlayProps={{ blur: 0, backgroundOpacity: 0.3 }}
       transitionProps={{ transition: 'fade', duration: 100 }}
-      searchProps={{ leftSection: <IconSearch size={18} />, placeholder: t('nav.searchPlaceholder') }}
+      searchProps={{ leftSection: <IconSearch size={18} />, placeholder: searchText(t('nav.searchPlaceholder')) }}
       filter={(_query, actions) => actions}
       actions={rows.map((p) => ({
         id: String(p.id),
@@ -133,15 +136,37 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
           ;[...tr.children].forEach((td, i) => {
             const l = heads[i] ?? ''
             if ((td as HTMLElement).dataset.label !== l) (td as HTMLElement).dataset.label = l
+            // A name without a value says nothing: the cell is left out of the row.
+            td.toggleAttribute('data-empty', !td.textContent?.trim() && !td.querySelector('button, svg, img, input, a'))
           })
         }
       }
     }
     label()
     const mo = new MutationObserver(label)
-    mo.observe(box, { childList: true, subtree: true })
+    mo.observe(box, { childList: true, characterData: true, subtree: true })
     return () => mo.disconnect()
   }, [phone])
+
+  // iPhone/iPad: a row of tabs that does not fit scrolls sideways; the chosen tab is always brought into view.
+  useEffect(() => {
+    const box = scroller.current
+    if (!IS_IOS || !box) return
+    const show = (tab: Element | null | undefined, behavior: ScrollBehavior): void => {
+      const list = tab?.closest('.mantine-Tabs-list')
+      if (!tab || !list) return
+      const a = tab.getBoundingClientRect()
+      const b = list.getBoundingClientRect()
+      list.scrollBy({ left: a.left + a.width / 2 - b.left - b.width / 2, behavior })
+    }
+    const click = (e: Event): void => show((e.target as Element).closest?.('.mantine-Tabs-tab'), 'smooth')
+    const first = setTimeout(() => box.querySelectorAll('.mantine-Tabs-tab[data-active]').forEach((x) => show(x, 'instant')), 150)
+    box.addEventListener('click', click)
+    return () => {
+      clearTimeout(first)
+      box.removeEventListener('click', click)
+    }
+  }, [loc.pathname, loc.search])
 
   // Every page opens at the top instead of keeping the previous page's scroll position.
   useEffect(() => {
@@ -200,7 +225,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             mx="sm"
             readOnly
             leftSection={<IconSearch size={16} />}
-            placeholder={t('nav.searchPlaceholder')}
+            placeholder={searchText(t('nav.searchPlaceholder'))}
             onClick={() => spotlight.open()}
             styles={{ input: { cursor: 'pointer' } }}
           />}

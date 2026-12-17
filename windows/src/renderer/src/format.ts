@@ -1,4 +1,5 @@
 import { docNo } from '@shared/numbers'
+import { ampm } from '@shared/time'
 import type { Amounts } from '@shared/types'
 import i18n from './i18n'
 
@@ -61,8 +62,19 @@ export function addDays(s: string, days: number): string {
   return ymd(d)!
 }
 
+/** Date and time without the seconds: "2026-12-17 2:05 PM". */
 export function short(dt: string | null | undefined): string {
-  return dt ? dt.slice(0, 16) : '—'
+  return dt ? clock(dt.slice(0, 16)) : '—'
+}
+
+/** Any stored date-time or time, shown with AM / PM. */
+export function clock(dt: string): string {
+  return ampm(dt, i18n.language === 'ar' ? 'ar' : 'en')
+}
+
+/** Only the time of a stored date-time: "2:05 PM". */
+export function timeOf(dt: string): string {
+  return clock(dt.slice(11, 16))
 }
 
 export function daysUntil(s: string): number {

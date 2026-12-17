@@ -185,6 +185,14 @@ try {
   const lineQty = page.getByRole('textbox', { name: 'الكمية' }).last()
   if ((await lineQty.inputValue()) !== '0.5') throw new Error('per-patient amount not prefilled: ' + (await lineQty.inputValue()))
   await lineQty.fill('1')
+  // Another price for this sale only: more, less, then back to the default one.
+  const linePrice = page.getByRole('textbox', { name: 'سعر الوحدة' }).last()
+  if (await page.locator('.sale-default').count()) throw new Error('a default price is shown as changed')
+  await linePrice.fill('6500')
+  await page.locator('.sale-default').waitFor()
+  await shot('07c-own-price')
+  await page.locator('.sale-default').click()
+  if ((await linePrice.inputValue()) !== '6,000') throw new Error('not back to the default price: ' + (await linePrice.inputValue()))
   await page.getByLabel('المنطقة المعالجة').fill('الخدود')
   // 10% discount via the % switch, then back to amount
   await page.getByText('%', { exact: true }).click()
@@ -254,6 +262,23 @@ try {
   await page.waitForSelector('text=إجمالي المستحق')
   await shot('10c-owing')
 
+  step('appointment with AM / PM')
+  await page.getByRole('link', { name: 'المواعيد' }).click()
+  await page.getByRole('button', { name: 'موعد جديد' }).first().click()
+  await page.getByRole('dialog').getByPlaceholder('ابحث واختر المريض').click()
+  await page.getByRole('option', { name: /منى محمد/ }).click()
+  await page.getByRole('textbox', { name: 'الساعة' }).click()
+  await page.getByRole('option', { name: '2', exact: true }).click()
+  await page.getByRole('textbox', { name: 'الدقيقة' }).click()
+  await page.getByRole('option', { name: '30', exact: true }).click()
+  await page.getByRole('dialog').getByText('م', { exact: true }).click()
+  await shot('10e-appointment-time')
+  await page.getByRole('dialog').getByRole('button', { name: 'حفظ' }).click()
+  await page.getByRole('cell', { name: /^2:30\sم$/ }).waitFor()
+  await shot('10f-appointments')
+  const appts = await page.evaluate(async () => (await window.api.invoke('appointments:list', { from: '2000-01-01', to: '2999-01-01' })).data.map((a) => a.start_at.slice(11)))
+  if (appts.join() !== '14:30') throw new Error('appointment saved at ' + appts)
+
   step('receipts page')
   await page.getByRole('link', { name: 'الإيصالات' }).click()
   await page.waitForSelector('text=A-0001')
@@ -288,6 +313,56 @@ try {
   await page.getByRole('link', { name: 'New Visit / Sale' }).click()
   await page.waitForTimeout(800)
   await shot('14-narrow-new-sale')
+
+  step('every page shows its shape while it loads')
+  await app.evaluate(({ ipcMain, BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0].setSize(1180, 900)
+    globalThis.__held = []
+    for (const [c, real] of ipcMain._invokeHandlers) {
+      if (/^(app:status|auth:|settings:|sync:(status|newer))/.test(c)) continue
+      ipcMain._invokeHandlers.set(c, async (...a) => {
+        if (globalThis.__hold) await new Promise((go) => globalThis.__held.push(go))
+        return real(...a)
+      })
+    }
+  })
+  const hold = (on) => app.evaluate((_e, v) => { globalThis.__hold = v; if (!v) globalThis.__held.splice(0).forEach((go) => go()) }, on)
+  const shape = page.locator('[aria-busy=true]:visible')
+  const loading = async (name) => {
+    await shape.first().waitFor({ timeout: 5000 }).catch(() => { throw new Error(name + ': nothing shows that it is loading') })
+    if (await page.locator('.mantine-Loader-root:visible').count()) throw new Error(name + ': a spinner')
+    if (await page.locator('.empty:visible').count()) throw new Error(name + ': says it is empty while loading')
+    await shot('30-loading-' + name)
+  }
+  const arrived = async (name) => {
+    await hold(false)
+    await page.waitForFunction(() => ![...document.querySelectorAll('[aria-busy=true]')].some((e) => e.checkVisibility()), null, { timeout: 10000 }).catch(() => { throw new Error(name + ': still loading') })
+  }
+  const patientId = await page.evaluate(() => window.api.invoke('patients:search', { q: '' }).then((r) => r.data.rows[0].id))
+  const productId = await page.evaluate(() => window.api.invoke('products:list').then((r) => r.data[0].id))
+  for (const [name, hash] of [['insights', '#/reports'], ['patient', '#/patients/' + patientId], ['patients', '#/patients'], ['invoices', '#/invoices'], ['receipts', '#/receipts'], ['inventory', '#/inventory'], ['appointments', '#/appointments'], ['dashboard', '#/']]) {
+    await hold(true)
+    await page.evaluate((h) => (location.hash = h), hash)
+    await loading(name)
+    await arrived(name)
+  }
+  await page.evaluate(() => (location.hash = '#/invoices'))
+  await page.locator('tbody tr').first().waitFor()
+  await hold(true)
+  await page.locator('tbody tr').first().click()
+  await loading('invoice')
+  await arrived('invoice')
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => (location.hash = '#/inventory'))
+  await page.locator('tbody tr').first().waitFor()
+  await hold(true)
+  await page.evaluate((id) => (location.hash = '#/inventory?product=' + id), productId)
+  await loading('product')
+  await arrived('product')
+  await hold(true)
+  await page.evaluate(() => (location.hash = '#/settings?tab=users'))
+  await loading('users')
+  await arrived('users')
 
   step('staff: inventory is view-only, sales subtract stock')
   const api = (channel, payload) => page.evaluate(([c, p]) => window.api.invoke(c, p), [channel, payload])

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Select, Stack, Switch, Table, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Select, Skeleton, Stack, Switch, Table, Text, TextInput } from '@mantine/core'
 import { Ban, Check, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncOverview, User } from '@shared/types'
@@ -9,6 +9,7 @@ import { askPassword, confirmAction } from '../components/common'
 import { L } from '../components/FieldLabel'
 import { WhoPicker } from '../components/WhoPicker'
 import { Swap } from '../components/Swap'
+import { ListSkeleton } from '../components/Loading'
 import { useSession } from '../session'
 import { localTime, useSync } from '../components/SyncBadge'
 
@@ -16,7 +17,7 @@ import { localTime, useSync } from '../components/SyncBadge'
 export default function LaptopsTab(): JSX.Element {
   const { t } = useTranslation()
   const s = useSync()
-  if (!s) return <Stack />
+  if (!s) return <ListSkeleton />
   return s.on ? <Connected /> : (
     <Stack gap="lg">
       <TurnOn name={s.hostname} ready={s.ready} detached={s.reason === 'detached'} />
@@ -174,7 +175,7 @@ function Connected(): JSX.Element {
       {d?.rows.some(old) && <Alert color="orange" variant="light" icon={<Info size={18} />}>{t('sync.away')}</Alert>}
       <Group justify="space-between">
         <div>
-          {d?.online
+          {!d ? <Skeleton height={14} width={130} my={5} radius="sm" /> : d.online
             ? <Group gap={8} wrap="nowrap"><span className="live-dot on" /><Text size="sm" fw={600}>{t('sync.connectedCount', { n: live, of: d.rows.filter((x) => !x.blocked && !x.pending).length })}</Text></Group>
             : <Text size="sm" fw={600}>{t('sync.cantSee')}</Text>}
           <Text size="sm" c="dimmed">{t('sync.about')}</Text>
@@ -240,6 +241,7 @@ function Connected(): JSX.Element {
           ))}
         </Table.Tbody>
       </Table>
+      {!d && <ListSkeleton rows={3} />}
       {d?.online && (
         <Card withBorder padding="md">
           <Text fw={600} size="sm" mb="sm"><L k="sync.limits" /></Text>

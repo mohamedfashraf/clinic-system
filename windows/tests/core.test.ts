@@ -29,6 +29,7 @@ import { hidePaths } from '../src/main/devlog'
 import { loadKeystore, saveKeystore } from '../src/main/keystore'
 import { copyPhotos, decryptBackupTo, exportBackup, mirror, photoFiles, pruneBackups, reconcileUsers, readBackupHeader, restoreAutoOnFreshInstall, snapshot } from '../src/main/services/backup'
 import { receiptHtml } from '../src/main/receipts/template'
+import { ampm } from '../src/shared/time'
 import { listAudit } from '../src/main/audit'
 import { addPhotos, deletePhoto, exportCsv, getPhotoDataUrl } from '../src/main/services/misc'
 import { dashboard, profit, report } from '../src/main/services/reports'
@@ -353,6 +354,17 @@ describe('inventory & invoices', () => {
     expect(site).toContain('<bdi>0100</bdi> · <bdi>www.clinic.com</bdi>')
     expect(html).toContain('<div class="sub"></div>') // nothing filled in: no separators
     expect(html).toContain('سارة أحمد')
+    // Times on the receipt have AM / PM (ص / م).
+    expect(html).toMatch(/<div class="date">[^<]*<bdi>\d{4}-\d\d-\d\d \d{1,2}:\d\d\u00a0[صم]<\/bdi>/)
+    expect(site).toMatch(/<div class="date">[^<]*<bdi>\d{4}-\d\d-\d\d \d{1,2}:\d\d\u00a0[AP]M<\/bdi>/)
+  })
+
+  it('times are shown with AM / PM', () => {
+    const en = (s: string): string => ampm(s, 'en').replace('\u00a0', ' ')
+    expect(['00:05', '09:30', '11:59', '12:00', '13:07', '23:59'].map(en)).toEqual(['12:05 AM', '9:30 AM', '11:59 AM', '12:00 PM', '1:07 PM', '11:59 PM'])
+    expect(en('2026-12-17 14:05:33')).toBe('2026-12-17 2:05:33 PM')
+    expect(en('2026-12-17')).toBe('2026-12-17')
+    expect(ampm('14:05', 'ar')).toBe('2:05\u00a0م')
   })
 })
 

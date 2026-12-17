@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Swap } from './Swap'
+import { ListSkeleton } from './Loading'
 import { Badge, Button, Group, Popover, Stack, Text, UnstyledButton } from '@mantine/core'
 import { Cloud, CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncStatus } from '@shared/types'
 import { call, showError } from '../api'
+import { clock } from '../format'
 import { useSession } from '../session'
 import { UpdateCheck } from './AppFooter'
 
@@ -45,12 +47,13 @@ const local = (iso: string | null): string => {
   const p = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
-export { local as localTime }
+/** On screen: with AM / PM. */
+export const localTime = (iso: string | null): string => clock(local(iso))
 
 /** Short: only the time when it was today. */
 const when = (iso: string | null): string => {
   const full = local(iso)
-  return full.startsWith(local(new Date().toISOString()).slice(0, 10)) ? full.slice(11) : full
+  return full.startsWith(local(new Date().toISOString()).slice(0, 10)) ? clock(full.slice(11)) : clock(full)
 }
 
 /** In the header of every page: Online, Offline, Sending..., or what is wrong. */
@@ -58,7 +61,8 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
   const { t } = useTranslation()
   const { isAdmin } = useSession()
   const [open, setOpen] = useState(false)
-  const [list, setList] = useState<SyncDevice[]>([])
+  const [found, setList] = useState<SyncDevice[] | null>(null)
+  const list = found ?? []
   useEffect(() => {
     if (!open || !isAdmin) return
     const load = (): void => void call<{ rows: SyncDevice[] }>('sync:devices').then((r) => setList(r.rows)).catch(() => {})
@@ -93,6 +97,7 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
           {s.reason === 'update_needed' && <NeedUpdate />}
           {s.waiting > 0 && <Text size="xs" c="dimmed" className="num">{t('sync.waiting', { n: s.waiting })}</Text>}
           {s.missingPhotos > 0 && <Text size="xs" c="dimmed">{t('sync.photosComing', { n: s.missingPhotos })}</Text>}
+          {isAdmin && !found && <ListSkeleton rows={2} />}
           {devices.length > 0 && (
             <div className="who-list">
               {devices.map((d) => (
