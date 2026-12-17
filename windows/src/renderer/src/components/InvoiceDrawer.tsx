@@ -1,4 +1,5 @@
 import { Amount } from './Amount'
+import { pulse } from '../pulse'
 import { ListSkeleton, PageLoader } from './Loading'
 import { L } from './FieldLabel'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -210,6 +211,7 @@ function AddPayment({ d, onDone }: { d: InvoiceDetail; onDone: () => void }): JS
                   emailDoctor: email
                 })
                 showOk(t('invoice.paymentAdded'))
+                pulse('payments')
                 if (r.receiptError) showError(new Error(r.receiptError))
                 onDone()
               } catch (e) {
@@ -371,7 +373,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
           {d.payments.length === 0 ? (
             <Text size="sm" c="dimmed">{t('common.none')}</Text>
           ) : (
-            <Table>
+            <Table data-pulse="payments">
               <Table.Tbody>
                 {d.payments.map((p) => (
                   <Table.Tr key={p.id}>

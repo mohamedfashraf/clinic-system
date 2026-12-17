@@ -1,8 +1,9 @@
 import { PreAuthFooter } from '../components/AppFooter'
+import { Swap } from '../components/Swap'
 import { L } from '../components/FieldLabel'
 import { useState } from 'react'
 import { Anchor, Button, Card, Center, CopyButton, Group, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
-import { Copy, Lock as IconLock, Stethoscope as IconStethoscope } from 'lucide-react'
+import { Check, Copy, Lock as IconLock, Stethoscope as IconStethoscope } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { call, errorText, showOk } from '../api'
 import { useSession } from '../session'
@@ -117,7 +118,7 @@ export default function Login(): JSX.Element {
                         </Text>
                         <CopyButton value={devRequest}>
                           {({ copied, copy }) => (
-                            <Button size="xs" variant="default" leftSection={<Copy size={14} />} onClick={copy}>
+                            <Button size="xs" variant="default" leftSection={<Swap k={copied}>{copied ? <Check size={14} /> : <Copy size={14} />}</Swap>} onClick={copy}>
                               {copied ? t('common.copied') : t('auth.copyRequest')}
                             </Button>
                           )}

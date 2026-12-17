@@ -48,7 +48,7 @@ import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { Empty } from '../components/Empty'
 import { OkText } from '../components/OkText'
-import { PageLoader } from '../components/Loading'
+import { DashboardSkeleton } from '../components/Loading'
 import PatientForm from '../components/PatientForm'
 import InvoiceDrawer from '../components/InvoiceDrawer'
 
@@ -123,7 +123,7 @@ export default function Dashboard(): JSX.Element {
 
   const backup = useBackupStatus(isAdmin)
 
-  if (!d) return <PageLoader />
+  if (!d) return <DashboardSkeleton />
 
   const rtl = i18n.language === 'ar'
   const Chevron = rtl ? ChevronLeft : ChevronRight
@@ -293,7 +293,7 @@ export default function Dashboard(): JSX.Element {
   )
 
   return (
-    <Stack gap="sm" className="fill">
+    <Stack gap="sm" className="fill dash-page">
       {/* Greeting + quick actions */}
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
         <div>

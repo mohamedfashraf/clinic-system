@@ -1,4 +1,5 @@
 import { useKept } from '../kept'
+import { pulse } from '../pulse'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
@@ -75,6 +76,7 @@ export default function Appointments(): JSX.Element {
         notes: form.notes,
         status: form.status
       })
+      if (form.id) pulse(`appt-${form.id}`)
       setForm(null)
       load()
     } catch (e) {
@@ -129,7 +131,7 @@ export default function Appointments(): JSX.Element {
         <Table highlightOnHover>
           <Table.Tbody>
             {rows.map((a) => (
-              <Table.Tr key={a.id} style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}>
+              <Table.Tr key={a.id} data-pulse={`appt-${a.id}`} style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}>
                 <Table.Td w={view === 'week' ? 150 : 80} className="num" fw={600}>
                   {view === 'week' ? a.start_at : a.start_at.slice(11, 16)}
                 </Table.Td>

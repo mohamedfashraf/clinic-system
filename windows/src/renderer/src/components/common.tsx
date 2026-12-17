@@ -1,8 +1,9 @@
 import { L } from './FieldLabel'
+import { Swap } from './Swap'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Button, Group, Modal, PasswordInput, Select, Stack, Text, Title, CopyButton } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { TriangleAlert as IconAlertTriangle, Copy as IconCopy, Printer as IconPrinter } from 'lucide-react'
+import { Check, TriangleAlert as IconAlertTriangle, Copy as IconCopy, Printer as IconPrinter } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Person } from './Person'
 import type { PatientListRow } from '@shared/types'
@@ -174,7 +175,7 @@ export function RecoveryCodeBox({ code, clinic }: { code: string; clinic: string
       <Group justify="center">
         <CopyButton value={code}>
           {({ copied, copy }) => (
-            <Button variant="light" leftSection={<IconCopy size={16} />} onClick={copy}>
+            <Button variant="light" leftSection={<Swap k={copied}>{copied ? <Check size={16} /> : <IconCopy size={16} />}</Swap>} onClick={copy}>
               {copied ? t('common.copied') : t('common.copy')}
             </Button>
           )}

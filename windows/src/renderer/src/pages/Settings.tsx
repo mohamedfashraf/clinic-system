@@ -1,4 +1,5 @@
 import { useSync } from '../components/SyncBadge'
+import { pulse } from '../pulse'
 import LaptopsTab from './Laptops'
 import { useKept } from '../kept'
 import { ListSkeleton, PageLoader } from '../components/Loading'
@@ -273,7 +274,7 @@ function UsersTab(): JSX.Element {
         </Table.Thead>
         <Table.Tbody>
           {users.map((u) => (
-            <Table.Tr key={u.id} className="clickable-row" onClick={() => edit(u)} style={{ opacity: u.active ? 1 : 0.5 }}>
+            <Table.Tr key={u.id} data-pulse={`user-${u.id}`} className="clickable-row" onClick={() => edit(u)} style={{ opacity: u.active ? 1 : 0.5 }}>
               <Table.Td className="ltr">{u.username}</Table.Td>
               <Table.Td>{u.display_name} {!u.active && <Badge size="xs" color="gray">{t('settings.disabled')}</Badge>}</Table.Td>
               <Table.Td><Badge variant={u.role === 'admin' ? 'filled' : 'light'} color={u.role === 'admin' ? 'dark' : 'gray'}>{u.role === 'admin' ? t('settings.admin') : u.dev ? t('settings.dev') : u.pages ? t('settings.custom') : t('settings.staff')}</Badge>{u.pages && <Text size="xs" c="dimmed" mt={2}>{u.pages.map((x) => t(`settings.page.${x}`)).join(rtlComma)}</Text>}</Table.Td>
@@ -306,6 +307,7 @@ function UsersTab(): JSX.Element {
                   if (self) await refresh() // the name in the header
                 }
                 showOk(t('common.saved'))
+                if (form.id) pulse(`user-${form.id}`)
                 setForm(null)
                 load()
               } catch (err) {
@@ -501,12 +503,16 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
         <Group mt="sm">
           <Button
             variant="light"
+            data-pulse="backup-now"
             onClick={async () => {
               try {
                 await saveFirst()
                 const r = await call<BackupStatus>('backup:runNow')
                 if (r.copyError) showError(new Error(t('backups.copyFailed', { error: backupReason(r.copyError) })))
-                else showOk(t('backups.done'))
+                else {
+                  showOk(t('backups.done'))
+                  pulse('backup-now')
+                }
                 loadAutos()
               } catch (e) {
                 showBackupError(e)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Select, Stack, Switch, Table, Text, TextInput } from '@mantine/core'
-import { Ban, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck, X } from 'lucide-react'
+import { Ban, Check, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncOverview, User } from '@shared/types'
 import { isNewer } from '@shared/version'
@@ -8,6 +8,7 @@ import { call, showError, showOk } from '../api'
 import { askPassword, confirmAction } from '../components/common'
 import { L } from '../components/FieldLabel'
 import { WhoPicker } from '../components/WhoPicker'
+import { Swap } from '../components/Swap'
 import { useSession } from '../session'
 import { localTime, useSync } from '../components/SyncBadge'
 
@@ -282,6 +283,7 @@ function Invite({ opened, onClose, people }: { opened: boolean; onClose: () => v
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [made, setMade] = useState<{ link: string; until: string } | null>(null)
+  const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!opened) return
     setUser(null)
@@ -318,7 +320,12 @@ function Invite({ opened, onClose, people }: { opened: boolean; onClose: () => v
           <Text size="xs" c="dimmed">{t('sync.inviteHint', { date: localTime(made.until) })}</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>{t('common.close')}</Button>
-            <Button leftSection={<Copy size={16} />} onClick={() => void navigator.clipboard.writeText(text).then(() => showOk(t('sync.copied')))}>{t('sync.copyInvite')}</Button>
+            <Button
+              leftSection={<Swap k={copied}>{copied ? <Check size={16} /> : <Copy size={16} />}</Swap>}
+              onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); showOk(t('sync.copied')) })}
+            >
+              {t('sync.copyInvite')}
+            </Button>
           </Group>
         </Stack>
       )}

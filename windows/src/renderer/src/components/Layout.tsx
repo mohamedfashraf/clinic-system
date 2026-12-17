@@ -1,4 +1,5 @@
 import { AppCredit, IS_IOS, UpdateCheck } from './AppFooter'
+import { Swap } from './Swap'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -214,7 +215,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             {!phone && (
               <Tooltip label={t('common.darkMode')}>
                 <ActionIcon variant="default" onClick={toggleColorScheme}>
-                  {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
+                  <Swap k={colorScheme}>{colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}</Swap>
                 </ActionIcon>
               </Tooltip>
             )}
@@ -232,7 +233,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                     <Box px="sm" pb={6}>
                       <LangSwitch />
                     </Box>
-                    <Menu.Item leftSection={colorScheme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />} onClick={toggleColorScheme}>
+                    <Menu.Item leftSection={<Swap k={colorScheme}>{colorScheme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />}</Swap>} onClick={toggleColorScheme}>
                       {t('common.darkMode')}
                     </Menu.Item>
                     <Menu.Divider />

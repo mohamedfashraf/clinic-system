@@ -1411,3 +1411,90 @@ html.ios[data-mantine-color-scheme='dark'] .mantine-Modal-body .mantine-Input-in
 html.ios .versions .mantine-Accordion-control {
   min-height: 46px;
 }
+
+/* ---------- Motion: short, quiet, and only where it explains something ---------- */
+/* An icon that changes (sun/moon, copy/check, online/offline) fades in from a soft blur (components/Swap.tsx). */
+.swap {
+  display: inline-flex;
+}
+.swap-in {
+  animation: swap-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+/* "It worked": the row or block just saved pulses once (pulse.ts). */
+.pulse {
+  animation: pulse-ring 0.9s ease-out;
+}
+tr.pulse {
+  animation: none;
+}
+tr.pulse > td {
+  animation: pulse-fill 0.9s ease-out;
+}
+@keyframes pulse-ring {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mantine-color-teal-6) 45%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+@keyframes pulse-fill {
+  from {
+    background-color: var(--mantine-color-teal-light);
+  }
+}
+/* The dashboard comes in in quick steps (greeting, numbers, then the panels) when it has loaded. */
+.dash-page > * {
+  animation: rise 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.dash-page > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.dash-page > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+.dash-page > *:nth-child(n + 4) {
+  animation-delay: 120ms;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* Fitts: on iPhone/iPad the Save/Cancel row of a pop-up form stays at the bottom, always in reach. */
+html.ios .mantine-Modal-body form > .mantine-Stack-root > .mantine-Group-root:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-inline: calc(-1 * var(--mb-padding, 16px));
+  margin-bottom: calc(-1 * var(--mb-padding, 16px));
+  padding: 12px var(--mb-padding, 16px);
+  background: var(--ios-card);
+  border-top: 0.5px solid var(--ios-line);
+}
+/* Fitts: small icon buttons in lists (menus, remove, cancel) get finger-sized on touch screens. */
+html.ios .mantine-Table-td .mantine-ActionIcon-root {
+  --ai-size: 36px;
+}
+/* Anyone who asked the device for less motion gets none of the above. */
+@media (prefers-reduced-motion: reduce) {
+  .swap-in,
+  .pulse,
+  tr.pulse > td,
+  .dash-page > * {
+    animation: none !important;
+  }
+}

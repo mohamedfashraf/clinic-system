@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { pulse } from '../pulse'
 import { Alert, Button, Group, Text } from '@mantine/core'
 import { ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -52,7 +53,10 @@ export function BackupStatusBox({ s, quiet, noButton }: { s: Status | null; quie
       }
       const r = await call<Status>('backup:runNow')
       if (r.copyError) showError(new Error(t('backups.copyFailed', { error: backupReason(r.copyError) })))
-      else showOk(t('backups.done'))
+      else {
+        showOk(t('backups.done'))
+        pulse('backup-now')
+      }
     } catch (e) {
       showBackupError(e)
     } finally {
@@ -86,7 +90,7 @@ export function BackupStatusBox({ s, quiet, noButton }: { s: Status | null; quie
           {!s.offDisk && s.oneDrive && (
             <Button size="xs" loading={busy} onClick={() => void run(s.oneDrive!)}>{t('backups.useOneDrive')}</Button>
           )}
-          {!noButton && <Button size="xs" variant="default" loading={busy} onClick={() => void run()}>{t('settings.backupNow')}</Button>}
+          {!noButton && <Button size="xs" variant="default" data-pulse="backup-now" loading={busy} onClick={() => void run()}>{t('settings.backupNow')}</Button>}
         </Group>
       </Group>
     </Alert>

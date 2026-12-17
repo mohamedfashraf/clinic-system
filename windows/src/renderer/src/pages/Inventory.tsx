@@ -1,4 +1,5 @@
 import { useKept } from '../kept'
+import { pulse } from '../pulse'
 import { ListSkeleton, PageLoader } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
@@ -232,7 +233,7 @@ export default function Inventory(): JSX.Element {
                   const low = p.min_stock_alert > 0 && p.stock <= p.min_stock_alert
                   const exp = p.next_expiry ? daysUntil(p.next_expiry) : null
                   return (
-                    <Table.Tr key={p.id} className="clickable-row" onClick={() => setParams({ product: String(p.id) })} style={{ opacity: p.active ? 1 : 0.5 }}>
+                    <Table.Tr key={p.id} data-pulse={`product-${p.id}`} className="clickable-row" onClick={() => setParams({ product: String(p.id) })} style={{ opacity: p.active ? 1 : 0.5 }}>
                       <Table.Td fw={500}>
                         {p.name} {p.brand && <Text span size="xs" c="dimmed">· {p.brand}</Text>}
                       </Table.Td>
@@ -276,8 +277,8 @@ export default function Inventory(): JSX.Element {
         </Tabs.Panel>
       </Tabs>
 
-      <ProductForm opened={formOpen} onClose={() => setFormOpen(false)} product={editing} onSaved={load} />
-      {isAdmin && <ReceiveForm product={receiving} onClose={() => setReceiving(null)} onSaved={load} />}
+      <ProductForm opened={formOpen} onClose={() => setFormOpen(false)} product={editing} onSaved={() => { load(); if (editing) pulse(`product-${editing.id}`) }} />
+      {isAdmin && <ReceiveForm product={receiving} onClose={() => setReceiving(null)} onSaved={() => { load(); if (receiving) pulse(`product-${receiving.id}`) }} />}
       <ProductDrawer
         product={selected}
         onClose={() => setParams({})}

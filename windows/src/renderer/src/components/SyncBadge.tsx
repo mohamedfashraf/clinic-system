@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Swap } from './Swap'
 import { Badge, Button, Group, Popover, Stack, Text, UnstyledButton } from '@mantine/core'
 import { Cloud, CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -68,7 +69,7 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
     <Popover opened={open} onChange={setOpen} position="bottom-end" width={300} shadow="md" radius="sm">
       <Popover.Target>
         <UnstyledButton onClick={() => setOpen((o) => !o)} aria-label={text} className="sync-badge">
-          <Badge size="lg" color={color} variant="light" leftSection={<Icon size={14} className={s.state === 'connecting' ? 'cm-spin' : undefined} />}>
+          <Badge size="lg" color={color} variant="light" leftSection={<Swap k={s.state === 'connecting' || busy ? 'busy' : s.state}><Icon size={14} className={s.state === 'connecting' ? 'cm-spin' : undefined} /></Swap>}>
             {tiny ? null : text}
           </Badge>
         </UnstyledButton>

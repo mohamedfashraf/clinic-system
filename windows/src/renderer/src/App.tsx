@@ -85,7 +85,7 @@ const theme = createTheme({
     Card: Card.extend({ defaultProps: { padding: 'sm', radius: 'sm' } }),
     // Every pop-up opens in the middle of the window.
     // iPhone/iPad: they slide up like iOS sheets.
-    Modal: Modal.extend({ defaultProps: { radius: 'sm', centered: true, zIndex: 250, transitionProps: IS_IOS ? { transition: 'slide-up', duration: 260, timingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)' } : { transition: 'fade', duration: 120 } } }),
+    Modal: Modal.extend({ defaultProps: { radius: 'sm', centered: true, zIndex: 250, transitionProps: IS_IOS ? { transition: 'slide-up', duration: 260, timingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)' } : { transition: 'pop', duration: 150, timingFunction: 'cubic-bezier(0.2, 0.7, 0.2, 1)' } } }),
     Drawer: Drawer.extend({ defaultProps: { transitionProps: { transition: 'fade', duration: 120 } } }),
     Tooltip: Tooltip.extend({ defaultProps: { radius: 'sm' } }),
     Notification: Notification.extend({ defaultProps: { radius: 'sm' } }),
