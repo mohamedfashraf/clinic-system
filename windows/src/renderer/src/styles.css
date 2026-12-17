@@ -344,7 +344,11 @@ form.fill,
   top: calc(-1 * var(--mantine-spacing-sm));
   z-index: 5;
   background: var(--mantine-color-body);
-  border-radius: var(--mantine-radius-sm) var(--mantine-radius-sm) 0 0;
+  /* Exactly the inside of the card's own corner (this card does not clip): its radius less its 1px line. */
+  border-radius: 11px 11px 0 0;
+}
+html.ios .mantine-Card-root > .navbar {
+  border-radius: 15px 15px 0 0;
 }
 :root[data-mantine-color-scheme='dark'] .navbar {
   background: var(--mantine-color-dark-6);
