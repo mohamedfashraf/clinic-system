@@ -20,6 +20,8 @@ export interface SessionUser {
   access: Page[] | null
   /** Developer: sees only the app's health, no clinic data (shared/access.ts). */
   dev?: boolean
+  /** Staff: may add (1) and/or remove (2) stock (shared/access.ts). */
+  stock?: number
 }
 
 export interface ApiOk<T> {
@@ -50,6 +52,8 @@ export interface User {
   pages?: Page[] | null
   /** Developer (stored as staff with access ["dev"]). */
   dev?: boolean
+  /** Staff: may add (1) and/or remove (2) stock. */
+  stock: number
   active: number
   created_at: string
   last_login: string | null
@@ -108,12 +112,28 @@ export interface ProductWithStock extends Product {
   sealed_boxes: number
   opened_boxes: number
   next_expiry: string | null
+  /** Where it is (branches that have some), whatever branch was asked for. */
+  branches: { branch_id: number; stock: number }[]
+  /** The branches it is kept in, also without stock. */
+  branch_ids: number[]
+}
+
+/** A place where stock is kept. The main one has no name until the clinic gives it one. */
+export interface Branch {
+  id: number
+  name: string
+  active: number
+  created_at: string
+  /** Sealed and opened boxes in it. */
+  boxes: number
 }
 
 export type ProductInput = Omit<Product, 'id' | 'created_at' | 'active'> & {
   active?: number
   /** Edit only: also set the new box size on full sealed boxes received with another size. */
   resizeSealed?: boolean
+  /** The branches it is kept in. Missing: a new product goes to the main one, an old one stays where it is. */
+  branchIds?: number[]
 }
 
 export interface StockNotice {
@@ -155,6 +175,7 @@ export interface Batch {
   opened_by_name?: string | null
   closed_at: string | null
   note: string | null
+  branch_id: number
 }
 
 export interface StockMovement {
@@ -171,6 +192,9 @@ export interface StockMovement {
   user_name?: string | null
   lot_number?: string | null
   note: string | null
+  /** type 'transfer': between which branches. */
+  from_branch: number | null
+  to_branch: number | null
   at: string
 }
 
@@ -183,6 +207,8 @@ export interface ReceiveStockInput {
   costPerBox?: number
   unitsPerBox?: number
   note?: string
+  /** Default: the main branch. */
+  branchId?: number
 }
 
 export interface Service {
@@ -204,6 +230,8 @@ export interface InvoiceItemInput {
 }
 
 export interface CreateInvoiceInput {
+  /** Take products only from this branch. Default: from any. */
+  branchId?: number
   patientId: number
   date?: string
   items: InvoiceItemInput[]
@@ -363,8 +391,9 @@ export interface DashboardData {
   newPatientsMonth: number
   todayAppointments: Appointment[]
   lowStock: ProductWithStock[]
-  expiring: (Batch & { product_name: string; unit: string })[]
-  openedExpiring: (Batch & { product_name: string; unit: string; open_expiry: string })[]
+  /** branch_name: null = there is only one branch, '' = the main one without a name. */
+  expiring: (Batch & { product_name: string; unit: string; branch_name: string | null })[]
+  openedExpiring: (Batch & { product_name: string; unit: string; open_expiry: string; branch_name: string | null })[]
   followups: { invoice_id: number; patient_id: number; patient_name: string; phone: string | null; next_followup: string }[]
   monthly: { month: string; revenue: number }[]
   /** Collected in the same period of last month (1st to today's day-of-month), for the comparison. */
@@ -526,6 +555,7 @@ export interface SyncDevice {
   connected: boolean
   /** Who is logged in (connected) or was last (not connected), and its app version. Null = it never said. */
   user: number | null
+  userName: string | null
   version: string | null
   /** Messages it has not received yet. */
   behind: number

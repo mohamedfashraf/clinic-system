@@ -7,7 +7,7 @@ import { AUTHOR, IS_IOS, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState, type ReactNode } from 'react'
-import { PAGES, type Page } from '@shared/access'
+import { PAGES, STOCK_ADD, STOCK_REMOVE, type Page } from '@shared/access'
 import { backupReason, showBackupError, BackupStatusBox, useBackupStatus } from '../components/BackupStatus'
 import { Accordion, ActionIcon, Checkbox, CloseButton, Pagination, Tooltip, UnstyledButton } from '@mantine/core'
 import { CHANGELOG } from '../changelog'
@@ -42,7 +42,7 @@ import {
 } from '@mantine/core'
 import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Laptop as IconLaptop, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, BackupStatus, Role, Settings, UpdaterStatus, User } from '@shared/types'
+import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, BackupStatus, Role, Settings, SyncDevice, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { useSession, type PublicSettings } from '../session'
 import { askPassword, confirmAction, RecoveryCodeBox } from '../components/common'
@@ -242,23 +242,32 @@ function UsersTab(): JSX.Element {
   const { t } = useTranslation()
   const { user: me, refresh } = useSession()
   const [users, setUsers] = useState<User[]>([])
-  const [openForm, setForm] = useState<{ id?: number; username: string; displayName: string; role: Role; pages: Page[] | null; dev: boolean; active: boolean; password: string } | null>(null)
+  const [openForm, setForm] = useState<{ id?: number; username: string; displayName: string; role: Role; pages: Page[] | null; dev: boolean; stock: number; active: boolean; password: string } | null>(null)
   const form = useKept(openForm)
   const rtlComma = document.documentElement.dir === 'rtl' ? '، ' : ', '
   const load = (): void => void call<User[]>('users:list').then(setUsers).catch(showError)
-  useEffect(load, [])
+  // Live: a login or logout on any device shows here by itself.
+  const tick = useLiveTick()
+  const synced = !!useSync()?.on
+  const [devices, setDevices] = useState<SyncDevice[]>([])
+  useEffect(load, [tick])
+  useEffect(() => {
+    if (!synced) return setDevices([])
+    call<{ rows: SyncDevice[] }>('sync:devices').then((r) => setDevices(r.rows)).catch(() => {})
+  }, [tick, synced])
+  const onlineOn = (id: number): string[] => devices.filter((d) => (d.connected || d.me) && d.user === id).map((d) => d.name)
 
   const resetPw = async (u: User): Promise<void> => {
     const pw = await askPassword({ title: `${t('settings.resetPassword')} — ${u.username}`, label: t('auth.newPassword'), description: t('auth.weakPassword'), run: (password) => call('users:resetPassword', { id: u.id, password }) })
     if (pw) showOk(t('auth.passwordChanged'))
   }
-  const edit = (u: User): void => setForm({ id: u.id, username: u.username, displayName: u.display_name, role: u.role, pages: u.pages ?? null, dev: !!u.dev, active: !!u.active, password: '' })
+  const edit = (u: User): void => setForm({ id: u.id, username: u.username, displayName: u.display_name, role: u.role, pages: u.pages ?? null, dev: !!u.dev, stock: u.stock, active: !!u.active, password: '' })
 
   return (
     <Stack>
       <Alert color="gray" variant="light" icon={<IconShieldLock />}>{t('settings.staffLimits')}</Alert>
       <Group justify="flex-end">
-        <Button leftSection={<IconUserPlus size={16} />} onClick={() => setForm({ username: '', displayName: '', role: 'staff', pages: null, dev: false, active: true, password: '' })}>
+        <Button leftSection={<IconUserPlus size={16} />} onClick={() => setForm({ username: '', displayName: '', role: 'staff', pages: null, dev: false, stock: 0, active: true, password: '' })}>
           {t('settings.addUser')}
         </Button>
       </Group>
@@ -273,12 +282,18 @@ function UsersTab(): JSX.Element {
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {users.map((u) => (
+          {users.map((u) => {
+            const on = onlineOn(u.id)
+            const online = on.length > 0 || u.id === me?.id
+            return (
             <Table.Tr key={u.id} data-pulse={`user-${u.id}`} className="clickable-row" onClick={() => edit(u)} style={{ opacity: u.active ? 1 : 0.5 }}>
               <Table.Td className="ltr">{u.username}</Table.Td>
               <Table.Td>{u.display_name} {!u.active && <Badge size="xs" color="gray">{t('settings.disabled')}</Badge>}</Table.Td>
-              <Table.Td><Badge variant={u.role === 'admin' ? 'filled' : 'light'} color={u.role === 'admin' ? 'dark' : 'gray'}>{u.role === 'admin' ? t('settings.admin') : u.dev ? t('settings.dev') : u.pages ? t('settings.custom') : t('settings.staff')}</Badge>{u.pages && <Text size="xs" c="dimmed" mt={2}>{u.pages.map((x) => t(`settings.page.${x}`)).join(rtlComma)}</Text>}</Table.Td>
-              <Table.Td className="num">{u.last_login?.slice(0, 16) ?? '—'}</Table.Td>
+              <Table.Td><Badge variant={u.role === 'admin' ? 'filled' : 'light'} color={u.role === 'admin' ? 'dark' : 'gray'}>{u.role === 'admin' ? t('settings.admin') : u.dev ? t('settings.dev') : u.pages ? t('settings.custom') : t('settings.staff')}</Badge>{u.pages && <Text size="xs" c="dimmed" mt={2}>{u.pages.map((x) => t(`settings.page.${x}`)).join(rtlComma)}</Text>}{!!u.stock && <Text size="xs" c="dimmed" mt={2}>{[u.stock & STOCK_ADD && t('settings.stockAdd'), u.stock & STOCK_REMOVE && t('settings.stockRemove')].filter(Boolean).join(rtlComma)}</Text>}</Table.Td>
+              <Table.Td>
+                {online && <Group gap={6} wrap="nowrap"><span className="live-dot on" /><Text size="sm">{[t('sync.onlineNow'), ...on].join(' · ')}</Text></Group>}
+                <Text size={online ? 'xs' : 'sm'} c={online ? 'dimmed' : undefined} className="num">{u.last_login?.slice(0, 16) ?? '—'}</Text>
+              </Table.Td>
               <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
                 <Menu>
                   <Menu.Target>
@@ -291,7 +306,8 @@ function UsersTab(): JSX.Element {
                 </Menu>
               </Table.Td>
             </Table.Tr>
-          ))}
+            )
+          })}
         </Table.Tbody>
       </Table>
       <Modal opened={!!openForm} onClose={() => setForm(null)} title={t(form?.id ? 'settings.editUser' : 'settings.addUser')}>
@@ -303,7 +319,7 @@ function UsersTab(): JSX.Element {
                 if (!form.id) await call('users:create', { ...form, access: form.dev ? null : form.pages })
                 else {
                   const self = form.id === me?.id
-                  await call('users:update', { id: form.id, username: form.username, displayName: form.displayName, ...(!self && { role: form.role, access: form.dev ? null : form.pages, dev: form.dev, active: form.active }) })
+                  await call('users:update', { id: form.id, username: form.username, displayName: form.displayName, ...(!self && { role: form.role, access: form.dev ? null : form.pages, dev: form.dev, stock: form.stock, active: form.active }) })
                   if (self) await refresh() // the name in the header
                 }
                 showOk(t('common.saved'))
@@ -334,6 +350,12 @@ function UsersTab(): JSX.Element {
                       {PAGES.map((x) => <Checkbox key={x} value={x} label={t(`settings.page.${x}`)} />)}
                     </div>
                   </Checkbox.Group>
+                )}
+                {form.role !== 'admin' && !form.dev && (!form.pages || form.pages.includes('inventory')) && (
+                  <>
+                    <Switch label={<L k="settings.stockAdd" />} checked={!!(form.stock & STOCK_ADD)} onChange={() => setForm({ ...form, stock: form.stock ^ STOCK_ADD })} />
+                    <Switch label={<L k="settings.stockRemove" />} checked={!!(form.stock & STOCK_REMOVE)} onChange={() => setForm({ ...form, stock: form.stock ^ STOCK_REMOVE })} />
+                  </>
                 )}
               </>
               )}
@@ -626,7 +648,7 @@ function UpdatesTab(): JSX.Element {
           </Anchor>
         )}
         <Group mt="md" wrap="nowrap">
-          <UpdateCheck />
+          <UpdateCheck steady />
         </Group>
       </Card>
 
@@ -697,7 +719,7 @@ function auditDetails(r: AuditEntry, t: (k: string, d: string) => string): strin
 const AUDIT_GROUPS: Record<string, string[]> = {
   sales: ['invoice_created', 'payment_added', 'invoice_voided'],
   patients: ['patient_created', 'patient_updated', 'patient_deleted', 'photos_added', 'photo_deleted'],
-  stock: ['stock_received', 'box_opened', 'stock_adjusted', 'box_discarded', 'product_created', 'product_updated', 'service_created', 'service_updated', 'service_deleted'],
+  stock: ['stock_received', 'box_opened', 'stock_adjusted', 'box_discarded', 'stock_moved', 'branch_created', 'branch_updated', 'branch_deleted', 'branch_products_added', 'product_created', 'product_updated', 'service_created', 'service_updated', 'service_deleted'],
   appointments: ['appointment_created', 'appointment_updated', 'appointment_deleted'],
   users: ['login', 'logout', 'user_created', 'user_updated', 'user_password_reset', 'password_changed', 'password_recovered', 'password_recovered_by_developer', 'recovery_code_regenerated'],
   backup: ['backup_exported', 'backup_import_started', 'backup_imported', 'auto_backup_restored', 'backup_restored_fresh', 'csv_exported', 'setup'],

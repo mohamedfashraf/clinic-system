@@ -44,6 +44,7 @@ import { useSession } from '../session'
 import { PatientPicker } from '../components/common'
 import { Amount } from '../components/Amount'
 import { Empty } from '../components/Empty'
+import { BranchSelect, useBranches, useMyBranch } from '../components/Branches'
 import PatientForm from '../components/PatientForm'
 import { METHODS, ReceiptActions, ReceiptView } from '../components/InvoiceDrawer'
 
@@ -133,6 +134,10 @@ export default function NewInvoice(): JSX.Element {
   const [performedBy, setPerformedBy] = useState(user?.displayName ?? '')
   const [staffNames, setStaffNames] = useState<string[]>([])
   const tick = useLiveTick()
+  // Products come out of the branch this device works in.
+  const branches = useBranches()
+  const [branch, setBranch] = useMyBranch(branches)
+  const branchId = branches.many ? branch : undefined
   const [newPatient, setNewPatient] = useState(false)
   const [result, setResult] = useState<CreateInvoiceResult | null>(null)
 
@@ -148,8 +153,15 @@ export default function NewInvoice(): JSX.Element {
   useEffect(() => {
     call<Service[]>('services:list').then(setServices).catch(showError)
     call<string[]>('users:names').then(setStaffNames).catch(() => {})
-    call<ProductWithStock[]>('products:list').then(setProducts).catch(showError)
   }, [tick])
+  useEffect(() => {
+    // Two branches picked quickly: only the last answer counts.
+    let old = false
+    call<ProductWithStock[]>('products:list', { branchId }).then((r) => !old && setProducts(r)).catch(showError)
+    return () => {
+      old = true
+    }
+  }, [tick, branchId])
 
   const subtotal = useMemo(() => lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0), [lines])
   const discountValue = Math.max(0, Number(discount) || 0)
@@ -206,7 +218,7 @@ export default function NewInvoice(): JSX.Element {
     setPatientId(null)
     setPatient(undefined)
     setCurrency(base)
-    call<ProductWithStock[]>('products:list').then(setProducts).catch(showError)
+    call<ProductWithStock[]>('products:list', { branchId }).then(setProducts).catch(showError)
   }
 
   const submit = async (): Promise<void> => {
@@ -215,6 +227,7 @@ export default function NewInvoice(): JSX.Element {
     try {
       const r = await call<CreateInvoiceResult>('invoices:create', {
         patientId,
+        branchId,
         items: lines.map(({ kind, serviceId, productId, description, qty, unitPrice }) => ({ kind, serviceId, productId, description, qty: Number(qty), unitPrice: Number(unitPrice) })),
         discount: disc,
         payment: { amount: paidNum, method },
@@ -314,7 +327,9 @@ export default function NewInvoice(): JSX.Element {
   )
 
   const lineRow = (l: Line): JSX.Element => {
-    const over = l.kind === 'product' && l.stock !== undefined && Number(l.qty) > l.stock
+    // As it is now, in the chosen branch.
+    const stock = products.find((p) => p.id === l.productId)?.stock ?? l.stock
+    const over = l.kind === 'product' && stock !== undefined && Number(l.qty) > stock
     return (
       <Stack key={l.key} gap={3}>
       <Group gap="xs" wrap="nowrap" align="flex-start">
@@ -339,7 +354,7 @@ export default function NewInvoice(): JSX.Element {
       {(l.kind === 'product' || (foreign && l.basePrice != null)) && (
         <Text size="xs" c={over ? 'orange.8' : 'dimmed'} px={4}>
           {[
-            l.kind === 'product' && t('invoice.inStock', { qty: fmtQty(l.stock ?? 0), unit: l.unit ?? '' }),
+            l.kind === 'product' && t('invoice.inStock', { qty: fmtQty(stock ?? 0), unit: l.unit ?? '' }),
             foreign && l.basePrice != null && t('invoice.catalogPrice', { price: money(l.basePrice) })
           ].filter(Boolean).join(' · ')}
         </Text>
@@ -395,7 +410,15 @@ export default function NewInvoice(): JSX.Element {
 
             {/* What was done and used: one list; it takes the free space of the window. */}
             <Card withBorder className="fill">
-              <Text fw={600} mb="xs">{t('invoice.items')}</Text>
+              <Group justify="space-between" mb="xs" gap="xs">
+                <Text fw={600}>{t('invoice.items')}</Text>
+                {branches.many && (
+                  <Group gap={8} wrap="nowrap">
+                    <Text size="xs" c="dimmed">{t('branches.takeFrom')}</Text>
+                    <BranchSelect b={branches} value={branch} onChange={(v) => setBranch(v ?? 1)} w={190} />
+                  </Group>
+                )}
+              </Group>
               <Group gap="xs">
                 <AddPicker
                   icon={<IconStethoscope size={16} />}

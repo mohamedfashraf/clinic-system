@@ -96,6 +96,11 @@ await ok('invoices:create', {
   discount: 0, payment: { amount: 3000, method: 'cash' }, receiptLang: LANG, emailDoctor: false
 })
 
+// A second branch, so its choices are on the pictures.
+const br = await ok('branches:save', { name: LANG === 'ar' ? 'فرع زايد' : 'Zayed' })
+await ok('products:receive', { productId: p0.id, boxes: 2, branchId: br })
+await ok('products:create', { name: 'Botox', unit: 'unit', units_per_box: 100, container: 'bottle', sell_price: 60, cost_price: 3000 })
+
 const routes = [['02-dashboard', '#/'], ['03-patients', '#/patients'], ['04-sale', '#/new'], ['05-inventory', '#/inventory'], ['06-invoices', '#/invoices'], ['07-appointments', '#/appointments'], ['08-settings', '#/settings']]
 for (const { name, page } of pages) {
   await page.reload()
@@ -119,6 +124,26 @@ for (const { name, page } of pages) {
 }
 
 for (const { name, page } of pages) {
+  // Branches: the product with its boxes, the branches, choosing products for one, users.
+  await page.evaluate((id) => (location.hash = '#/inventory?product=' + id), p0.id)
+  await page.waitForTimeout(700)
+  await shot(page, `${name}-14-product`)
+  await page.evaluate(() => (location.hash = '#/'))
+  await page.waitForTimeout(300)
+  await page.evaluate(() => (location.hash = '#/inventory?tab=branches'))
+  await page.waitForTimeout(500)
+  await shot(page, `${name}-15-branches`)
+  await page.locator('tr.clickable-row').last().click()
+  await page.waitForTimeout(500)
+  await page.getByRole('button', { name: /إضافة من منتجاتي|Add from my products/ }).first().click()
+  await page.waitForTimeout(400)
+  await shot(page, `${name}-16-choose-products`)
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => (location.hash = '#/settings?tab=users'))
+  await page.waitForTimeout(700)
+  await shot(page, `${name}-17-users`)
+  await page.evaluate(() => (location.hash = '#/'))
+  await page.waitForTimeout(300)
   // Settings > About with the update button; on the iPhone also the user menu.
   await page.evaluate(() => window.api.invoke('updater:check'))
   await page.evaluate(() => (location.hash = '#/settings?tab=updates'))

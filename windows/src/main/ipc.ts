@@ -1,13 +1,13 @@
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { ApiResult, Role, SessionUser } from '@shared/types'
-import { canCall, DEV_CHANNELS } from '@shared/access'
+import { canCall, DEV_CHANNELS, STOCK_CHANNELS } from '@shared/access'
 import { AppError } from './errors'
 import { currentUser } from './session'
 
-type Access = 'public' | 'user' | Role | 'dev'
+type Access = 'public' | 'user' | Role | 'dev' | 'stock'
 
 // Channels that change data. After one succeeds, every window is told to reload (live data, no refresh button).
-const MUTATION = /:(create|update|delete|save|receive|openBox|discard|adjust|addPayment|void|import|restoreAuto|restoreFresh|generate|resetPassword|runNow|add)$/
+const MUTATION = /:(create|update|delete|save|receive|openBox|moveBoxes|addProducts|discard|adjust|addPayment|void|import|restoreAuto|restoreFresh|generate|resetPassword|runNow|add)$/
 
 let listener: (channel: string) => void = () => {}
 /** Told about every change made on this laptop (the sync sends it). */
@@ -43,6 +43,7 @@ export function handle<P = unknown, R = unknown>(
         if (!user) throw new AppError('not_logged_in')
         if (access === 'admin' && (user.role !== 'admin' || user.dev)) throw new AppError('forbidden')
         if ((access === 'dev') !== DEV_CHANNELS.includes(channel) || (access === 'dev' && !user.dev)) throw new AppError('forbidden')
+        if ((access === 'stock') !== Object.prototype.hasOwnProperty.call(STOCK_CHANNELS, channel)) throw new AppError('forbidden')
         if (!canCall(user, channel)) throw new AppError('forbidden')
       }
       const data = await fn(payload, user as SessionUser, event)

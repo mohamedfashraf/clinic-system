@@ -1,7 +1,7 @@
 import { ID } from '../ids'
 import { attachSync } from '../sync/log'
 import { existsSync } from 'fs'
-import { DEV_ACCESS, isDevAccess } from '@shared/access'
+import { DEV_ACCESS, isDevAccess, STOCK_ADD, STOCK_REMOVE } from '@shared/access'
 import type { Lang, Role, SessionUser, User } from '@shared/types'
 import { generateRecoveryCode, normalizeRecoveryCode, passwordIsStrong, randomKey, unwrapKey, wrapKey } from '../crypto'
 import { migrate, MIGRATIONS, openEncrypted, type DB } from '../db'
@@ -34,7 +34,7 @@ function validUsername(u: string): boolean {
 }
 
 function toSessionUser(row: User): SessionUser {
-  return { id: row.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access), ...(isDevAccess(row.role, row.access) && { dev: true }) }
+  return { id: row.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access), ...(isDevAccess(row.role, row.access) && { dev: true }), ...(row.stock && { stock: row.stock }) }
 }
 
 export interface SetupInput {
@@ -276,8 +276,20 @@ export async function regenerateRecoveryCode(password: string): Promise<string> 
 
 // ---------- User management (admin) ----------
 
+/** "Last login" on ANY laptop: each one keeps only its own in users.last_login, but the activity log is shared. */
 export function listUsers(): User[] {
-  return (getDb().prepare('SELECT * FROM users ORDER BY role, username').all() as User[]).map((u) => (isDevAccess(u.role, u.access) ? { ...u, pages: null, dev: true } : { ...u, pages: parseAccess(u.role, u.access) }))
+  const rows = getDb()
+    .prepare(
+      `SELECT u.*, (SELECT MAX(a.at) FROM audit_log a WHERE a.user_id = u.id
+         AND a.action IN ('login', 'setup', 'password_recovered', 'password_recovered_by_developer')) AS any_login
+       FROM users u ORDER BY role, username`
+    )
+    .all() as (User & { any_login?: string | null })[]
+  for (const r of rows) {
+    if (r.any_login && r.any_login > (r.last_login ?? '')) r.last_login = r.any_login
+    delete r.any_login
+  }
+  return rows.map((u) => (isDevAccess(u.role, u.access) ? { ...u, pages: null, dev: true } : { ...u, pages: parseAccess(u.role, u.access) }))
 }
 
 export interface UserInput {
@@ -288,8 +300,15 @@ export interface UserInput {
   access?: Page[] | null
   /** Developer: sees only the app's health. */
   dev?: boolean
+  /** Staff: may add (1) and/or remove (2) stock. */
+  stock?: number
   password: string
 }
+
+/** Only for staff who can open the Inventory page. */
+const stockToStore = (role: Role, access: string | null, stock: number | undefined): number =>
+  role === 'staff' && (!access || parseAccess(role, access)!.includes('inventory')) ? (stock ?? 0) & (STOCK_ADD | STOCK_REMOVE) : 0
+const stockWords = (stock: number): string => [stock & STOCK_ADD && 'add', stock & STOCK_REMOVE && 'remove'].filter(Boolean).join(' + ') || 'no'
 
 export async function createUser(input: UserInput): Promise<number> {
   const db = getDb()
@@ -299,15 +318,16 @@ export async function createUser(input: UserInput): Promise<number> {
   assert(['admin', 'staff'].includes(input.role), 'invalid_role')
   if (input.dev) input.role = 'staff'
   const access = input.dev ? DEV_ACCESS : accessToStore(input.role, input.access)
+  const stock = stockToStore(input.role, access, input.stock)
   const exists = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(username)
   assert(!exists && !nameBelongsToOther(requireKeystore(), username), 'username_taken')
   const id = Number(
     db
-      .prepare(`INSERT INTO users(id, username, display_name, role, access, active, created_at) VALUES (${ID('users')},?,?,?,?,1,?)`)
-      .run(username, input.displayName.trim() || username, input.role, access, nowLocal()).lastInsertRowid
+      .prepare(`INSERT INTO users(id, username, display_name, role, access, stock, active, created_at) VALUES (${ID('users')},?,?,?,?,?,1,?)`)
+      .run(username, input.displayName.trim() || username, input.role, access, stock, nowLocal()).lastInsertRowid
   )
   await setUserPassword(id, username, input.password)
-  audit(db, currentUser(), 'user_created', 'user', id, { username, role: input.dev ? 'dev' : input.role, ...(access && !input.dev && { pages: JSON.parse(access).join(', ') }) })
+  audit(db, currentUser(), 'user_created', 'user', id, { username, role: input.dev ? 'dev' : input.role, ...(access && !input.dev && { pages: JSON.parse(access).join(', ') }), ...(stock && { stock: stockWords(stock) }) })
   return id
 }
 
@@ -320,7 +340,7 @@ function activeAdminCount(db: DB, excludeId?: number): number {
 }
 
 /** Edit a user. The password stays the same: it belongs to the user's id, so even the username can change. */
-export function updateUser(id: number, patch: { username?: string; displayName?: string; role?: Role; access?: Page[] | null; active?: boolean; dev?: boolean }): void {
+export function updateUser(id: number, patch: { username?: string; displayName?: string; role?: Role; access?: Page[] | null; active?: boolean; dev?: boolean; stock?: number }): void {
   const db = getDb()
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined
   assert(row, 'user_not_found')
@@ -331,6 +351,7 @@ export function updateUser(id: number, patch: { username?: string; displayName?:
   const active = patch.active === undefined ? row.active : patch.active ? 1 : 0
   assert(['admin', 'staff'].includes(role), 'invalid_role')
   const access = dev ? DEV_ACCESS : accessToStore(role, patch.access === undefined && !isDevAccess(row.role, row.access) ? parseAccess(row.role, row.access) : patch.access)
+  const stock = stockToStore(role, access, patch.stock ?? row.stock)
   if (username !== row.username) {
     assert(validUsername(username), 'invalid_username')
     const taken = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id != ?').get(username, id)
@@ -344,7 +365,7 @@ export function updateUser(id: number, patch: { username?: string; displayName?:
   }
   // The login name lives in the database and in the key file: both change, or neither.
   db.transaction(() => {
-    db.prepare('UPDATE users SET username = ?, display_name = ?, role = ?, access = ?, active = ? WHERE id = ?').run(username, displayName, role, access, active, id)
+    db.prepare('UPDATE users SET username = ?, display_name = ?, role = ?, access = ?, stock = ?, active = ? WHERE id = ?').run(username, displayName, role, access, stock, active, id)
     if (username !== row.username) {
       const ks = requireKeystore()
       const entry = ks.users.find((u) => u.id === id)
@@ -360,6 +381,7 @@ export function updateUser(id: number, patch: { username?: string; displayName?:
     ...(displayName !== row.display_name && { name: displayName }),
     ...(role !== row.role && { role }),
     ...(access !== (row.access ?? null) && { pages: dev ? 'dev' : access ? (JSON.parse(access) as Page[]).join(', ') : 'all' }),
+    ...(stock !== row.stock && { stock: stockWords(stock) }),
     ...(active !== row.active && { active: active ? 'yes' : 'no' })
   })
   if (me && me.id === id) Object.assign(me, { username, displayName })

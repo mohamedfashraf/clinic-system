@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3-multiple-ciphers'
-import { ID_TABLES, ID_TRIGGERS } from './ids'
+import { BLOCK, FIRST_ID_TABLES, idTrigger } from './ids'
 import { STOCK_SET } from './sync/merge'
 
 export type DB = Database.Database
@@ -237,8 +237,8 @@ export const MIGRATIONS: string[] = [
   BEGIN UPDATE batches SET qty_remaining = ROUND((SELECT SUM(qty) FROM stock_movements WHERE batch_id = NEW.batch_id), 2) + 0.0 WHERE id = NEW.batch_id; END;
 
   CREATE TABLE id_seq(tbl TEXT PRIMARY KEY, next INTEGER NOT NULL);
-  ${ID_TABLES.map((t) => `INSERT INTO id_seq(tbl, next) SELECT '${t}', COALESCE(MAX(id), 0) + 1 FROM ${t};`).join('\n  ')}
-  ${ID_TRIGGERS}
+  ${FIRST_ID_TABLES.map((t) => `INSERT INTO id_seq(tbl, next) SELECT '${t}', COALESCE(MAX(id), 0) + 1 FROM ${t};`).join('\n  ')}
+  ${FIRST_ID_TABLES.map(idTrigger).join('\n')}
   `,
   /* 8: sync between laptops: what changed, when, and what was deleted (off until it is turned on) */ `
   ALTER TABLE device ADD COLUMN sync INTEGER NOT NULL DEFAULT 0;
@@ -250,6 +250,24 @@ export const MIGRATIONS: string[] = [
   DROP TRIGGER stock_sum;
   CREATE TRIGGER stock_sum AFTER INSERT ON stock_movements WHEN NEW.batch_id IS NOT NULL
   BEGIN UPDATE batches SET ${STOCK_SET('NEW.batch_id')} WHERE id = NEW.batch_id; END;
+  `,
+  /* 9: branches. Every box is in one. Branch 1 (the main one, no name until the clinic gives it one) is the same row on
+        every laptop, so nothing has to be sent for it. A product is kept in the main one (products.in_main) and/or in others
+        (product_branches; the same pair twice, from two laptops, means the same). And: each user's logins are found fast, and
+        users.stock = what staff may do with stock: add (1), remove (2), both (3). */ `
+  CREATE TABLE branches(id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT '');
+  INSERT INTO branches(id) VALUES (1);
+  INSERT INTO id_seq(tbl, next) SELECT 'branches', no * ${BLOCK} + 2 FROM device;
+  ${idTrigger('branches')}
+  CREATE TABLE product_branches(id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, branch_id INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+  INSERT INTO id_seq(tbl, next) SELECT 'product_branches', no * ${BLOCK} + 1 FROM device;
+  ${idTrigger('product_branches')}
+  ALTER TABLE products ADD COLUMN in_main INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE batches ADD COLUMN branch_id INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE stock_movements ADD COLUMN from_branch INTEGER;
+  ALTER TABLE stock_movements ADD COLUMN to_branch INTEGER;
+  CREATE INDEX idx_audit_user ON audit_log(user_id, action, at);
+  ALTER TABLE users ADD COLUMN stock INTEGER NOT NULL DEFAULT 0;
   `
 ]
 

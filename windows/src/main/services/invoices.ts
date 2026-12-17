@@ -15,7 +15,7 @@ import { AppError, assert } from '../errors'
 import { audit } from '../audit'
 import { nowLocal, num, round2, todayLocal, trimOrNull } from '../util'
 import { baseCurrency } from './money'
-import { consumeStock, getProduct, returnStock } from './inventory'
+import { activeBranch, consumeStock, getProduct, returnStock } from './inventory'
 import { FILE_IS, NO, NO_IS, noParams } from '../numbers'
 import { deviceLetter } from '../db'
 import { getPatient, INVOICE_SELECT, patientBalance, withRemaining } from './patients'
@@ -41,6 +41,7 @@ export function createInvoice(
   assert(Array.isArray(input.items) && input.items.length > 0, 'no_items')
   const method = input.payment?.method ?? 'cash'
   assert(METHODS.includes(method), 'invalid_method')
+  const branchId = input.branchId ? activeBranch(db, input.branchId).id : null
 
   // Sale currency: null = the clinic's main currency. Other currencies are kept as they are, never converted:
   // rate is 0 (older sales stored the exchange rate of the day).
@@ -90,7 +91,7 @@ export function createInvoice(
         const p = getProduct(db, item.productId)
         const desc = trimOrNull(item.description) ?? [p.name, p.brand].filter(Boolean).join(' - ')
         // A product line may come from more than one box: one row per box keeps lot traceability.
-        for (const a of consumeStock(db, user, p.id, qty, { invoiceId, patientId: input.patientId })) {
+        for (const a of consumeStock(db, user, p.id, qty, { invoiceId, patientId: input.patientId, branchId })) {
           const line = round2(a.qty * price)
           subtotal += line
           insertItem.run(invoiceId, 'product', null, p.id, a.batchId, desc, a.qty, p.unit, price, line, a.lotNumber)

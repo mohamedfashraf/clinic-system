@@ -256,11 +256,11 @@ export function syncStatus(): SyncStatus {
 function refreshUser(): void {
   const u = currentUser()
   if (!u || !alive()) return
-  const row = db!.prepare('SELECT * FROM users WHERE id = ?').get(u.id) as { username: string; display_name: string; role: 'admin' | 'staff'; access: string | null; active: number } | undefined
+  const row = db!.prepare('SELECT * FROM users WHERE id = ?').get(u.id) as { username: string; display_name: string; role: 'admin' | 'staff'; access: string | null; stock: number; active: number } | undefined
   if (!row || !row.active) {
     stopSync()
     clearSession()
-  } else setUser({ id: u.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access), ...(isDevAccess(row.role, row.access) && { dev: true }) })
+  } else setUser({ id: u.id, username: row.username, displayName: row.display_name, role: row.role, access: parseAccess(row.role, row.access), ...(isDevAccess(row.role, row.access) && { dev: true }), ...(row.stock && { stock: row.stock }) })
   broadcastChange('session:changed')
 }
 
@@ -340,13 +340,15 @@ export async function devices(): Promise<SyncOverview> {
   const c = need()
   const known = roster(db!)
   const s = await c.status().catch(() => null)
+  const name = (id: number | null): string | null =>
+    id === null ? null : ((db!.prepare('SELECT display_name FROM users WHERE id = ?').get(id) as { display_name: string } | undefined)?.display_name ?? null)
   return {
     // Invitations nobody used in time are not shown.
     rows: known.filter((d) => !d.pending || waits(d)).map((d) => {
       const x = s?.devices.find((y) => y.id === d.id)
       const mine = d.id === me!.id
       const note = mine ? { user: currentUser()?.id ?? null, version: app.getVersion() } : c.readNote(d.id, x?.note ?? null)
-      return { pending: d.pending ? new Date(d.exp!).toISOString() : null, id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: mine, connected: !!s && !d.blocked && (mine || !!x?.connected), user: note?.user ?? null, version: note?.version ?? null, users: d.users ?? null, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0 }
+      return { pending: d.pending ? new Date(d.exp!).toISOString() : null, id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: mine, connected: !!s && !d.blocked && (mine || !!x?.connected), user: note?.user ?? null, userName: name(note?.user ?? null), version: note?.version ?? null, users: d.users ?? null, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0 }
     }),
     used: s?.used ?? 0,
     limit: s?.limit ?? 0,

@@ -47,6 +47,12 @@ const local = (iso: string | null): string => {
 }
 export { local as localTime }
 
+/** Short: only the time when it was today. */
+const when = (iso: string | null): string => {
+  const full = local(iso)
+  return full.startsWith(local(new Date().toISOString()).slice(0, 10)) ? full.slice(11) : full
+}
+
 /** In the header of every page: Online, Offline, Sending..., or what is wrong. */
 export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null }): JSX.Element | null {
   const { t } = useTranslation()
@@ -60,6 +66,9 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
     return window.api.on('data:changed', load)
   }, [open, isAdmin, s?.last])
   if (!s || !s.on) return null
+  // Who is logged in where: this device, then the connected ones, then the last seen.
+  const rank = (d: SyncDevice): number => (d.me ? 0 : d.connected ? 1 : 2)
+  const devices = list.filter((d) => !d.blocked && !d.pending).sort((a, b) => rank(a) - rank(b) || (b.seen ?? '').localeCompare(a.seen ?? ''))
 
   const busy = s.state === 'online' && s.waiting > 0
   const color = s.state === 'online' ? 'teal' : s.state === 'problem' ? 'red' : 'gray'
@@ -76,17 +85,28 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
       </Popover.Target>
       <Popover.Dropdown p="sm">
         <Stack gap={8}>
-          <Text size="sm" fw={600}>{text}</Text>
-          <Text size="xs" c="dimmed">{s.state === 'problem' ? t(`sync.problem.${s.reason}`, t('sync.problem.other', { code: s.reason })) : t(`sync.hint.${s.state}`)}</Text>
+          <Group justify="space-between" wrap="nowrap" gap="xs">
+            <Text size="sm" fw={600}>{text}</Text>
+            <Text size="xs" c="dimmed" className="num" ta="end">{t('sync.lastSync', { date: when(s.last) })}</Text>
+          </Group>
+          {s.state !== 'online' && <Text size="xs" c="dimmed">{s.state === 'problem' ? t(`sync.problem.${s.reason}`, t('sync.problem.other', { code: s.reason })) : t(`sync.hint.${s.state}`)}</Text>}
           {s.reason === 'update_needed' && <NeedUpdate />}
-          <Text size="xs" c="dimmed" className="num">{t('sync.lastSync', { date: local(s.last) })}{s.waiting > 0 ? ` · ${t('sync.waiting', { n: s.waiting })}` : ''}</Text>
+          {s.waiting > 0 && <Text size="xs" c="dimmed" className="num">{t('sync.waiting', { n: s.waiting })}</Text>}
           {s.missingPhotos > 0 && <Text size="xs" c="dimmed">{t('sync.photosComing', { n: s.missingPhotos })}</Text>}
-          {list.filter((d) => !d.blocked).map((d) => (
-            <Group key={d.id} justify="space-between" wrap="nowrap" gap="xs">
-              <Text size="sm" truncate><span className={d.connected ? 'live-dot on' : 'live-dot'} /> <b>{d.letter}</b> · {d.name}{d.me ? ` (${t('sync.this')})` : ''}</Text>
-              <Text size="xs" c="dimmed" className="num" style={{ flexShrink: 0 }}>{d.me ? '' : d.connected ? t('sync.connectedNow') : local(d.seen)}</Text>
-            </Group>
-          ))}
+          {devices.length > 0 && (
+            <div className="who-list">
+              {devices.map((d) => (
+                <div key={d.id} className="who-row" data-on={d.connected || d.me || undefined}>
+                  <span className={d.connected || d.me ? 'live-dot on' : 'live-dot'} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <Text size="sm" fw={600} truncate lh={1.3}>{d.userName ?? t('sync.nobodyYet')}</Text>
+                    <Text size="xs" c="dimmed" truncate lh={1.3}>{d.letter} · {d.name}</Text>
+                  </div>
+                  <Text size="xs" c="dimmed" className="num" style={{ flexShrink: 0 }}>{d.me ? t('sync.this') : d.connected ? t('sync.onlineNow') : d.seen ? when(d.seen) : t('sync.never')}</Text>
+                </div>
+              ))}
+            </div>
+          )}
           <Button size="xs" variant="default" leftSection={<RefreshCw size={14} />} onClick={() => call('sync:now').catch(showError)}>{t('sync.now')}</Button>
         </Stack>
       </Popover.Dropdown>

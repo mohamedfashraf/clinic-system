@@ -48,9 +48,10 @@ export const hasUpdate = (u: UpdaterStatus): boolean => u.state === 'available' 
  * The one update control. It keeps the same size in every step and only moves on when clicked:
  * Check for updates -> Update to X -> (fills up while downloading) -> Restart to update.
  * iPhone/iPad: Update to X -> SideStore opens and installs it.
+ * `steady` (About page): "You have the latest version" stays, also after the silent check.
  * `onlyNews`: show nothing unless there is an update (sidebar). `icon`: icon-only sidebar.
  */
-export function UpdateCheck({ onlyNews, icon }: { onlyNews?: boolean; icon?: boolean }): JSX.Element | null {
+export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; icon?: boolean; steady?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
   const [u, setU] = useUpdater()
   // "Up to date" and errors answer a click; they never appear by themselves.
@@ -65,7 +66,7 @@ export function UpdateCheck({ onlyNews, icon }: { onlyNews?: boolean; icon?: boo
   const news = hasUpdate(u)
   if (onlyNews && !news) return null
 
-  const ok = asked && u.state === 'not-available'
+  const ok = (asked || steady) && u.state === 'not-available'
   const busy = u.state === 'checking' || u.state === 'downloading'
   const pct = u.state === 'downloading' ? Math.max(0, Math.min(100, u.percent)) : 0
   const text =
@@ -95,7 +96,9 @@ export function UpdateCheck({ onlyNews, icon }: { onlyNews?: boolean; icon?: boo
       <Tooltip label={text} disabled={!icon} position="right" withArrow>
         <Button
           size="xs"
-          w={icon ? '100%' : onlyNews ? '100%' : 210}
+          // As wide as its words: never cut off.
+          w={icon || onlyNews ? '100%' : 'auto'}
+          miw={icon || onlyNews ? undefined : 210}
           px={icon ? 0 : 8}
           variant={filled ? 'filled' : 'default'}
           aria-label={text}

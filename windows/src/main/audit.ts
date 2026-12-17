@@ -32,6 +32,7 @@ const SUBJECT = `CASE a.entity
   WHEN 'appointment' THEN (SELECT p.full_name FROM appointments x JOIN patients p ON p.id = x.patient_id WHERE x.id = a.entity_id)
   WHEN 'product' THEN (SELECT name FROM products WHERE id = a.entity_id)
   WHEN 'batch' THEN (SELECT pr.name FROM batches b JOIN products pr ON pr.id = b.product_id WHERE b.id = a.entity_id)
+  WHEN 'branch' THEN (SELECT name FROM branches WHERE id = a.entity_id)
   WHEN 'service' THEN (SELECT name FROM services WHERE id = a.entity_id)
   WHEN 'user' THEN (SELECT display_name FROM users WHERE id = a.entity_id)
 END`

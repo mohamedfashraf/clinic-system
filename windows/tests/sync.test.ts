@@ -20,7 +20,7 @@ import { attachSync, LOCAL_COLUMNS, LOCAL_TABLES, pending, sent, sharedColumns, 
 import { applyOps, attention, recalcBatch } from '../src/main/sync/merge'
 import { observe, tick } from '../src/main/sync/clock'
 import { createPatient, deletePatient, patientBalance, updatePatient } from '../src/main/services/patients'
-import { adjustBatch, createProduct, deleteService, discardBatch, getProduct, listBatches, listProducts, openBox, receiveStock, saveService, updateProduct } from '../src/main/services/inventory'
+import { addToBranch, adjustBatch, createProduct, deleteBranch, deleteService, discardBatch, getProduct, listBatches, listBranches, listProducts, moveBoxes, openBox, receiveStock, saveBranch, saveService, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoice, voidInvoice } from '../src/main/services/invoices'
 import { deleteAppointment, saveAppointment } from '../src/main/services/misc'
 import { getSettings, saveSettings } from '../src/main/services/settings'
@@ -133,6 +133,50 @@ describe('recording', () => {
 })
 
 describe('merging', () => {
+  it('branches: made and renamed anywhere, boxes moved on two laptops end in one place, and a removed branch with boxes comes back', () => {
+    const ls = laptops(2)
+    const [a, b] = ls
+    const za = saveBranch(a.db, user, { name: 'Zayed' })
+    const zb = saveBranch(b.db, user, { name: 'Tagamoa' })
+    expect(za).not.toBe(zb)
+    saveBranch(b.db, user, { id: 1, name: 'Maadi' })
+    syncAll(ls)
+    same(ls)
+    expect(listBranches(a.db).map((x) => x.name).sort()).toEqual(['Maadi', 'Tagamoa', 'Zayed'])
+    moveBoxes(a.db, user, { ids: [1], to: za })
+    moveBoxes(b.db, user, { ids: [1, 2], to: zb })
+    syncAll(ls)
+    same(ls)
+    expect(listProducts(a.db)[0].stock).toBe(8)
+    // The same product put in the same branch on both: one thing, and taking it out works for both.
+    const p2 = createProduct(a.db, user, { name: 'Botox', unit: 'unit', units_per_box: 100 } as never)
+    syncAll(ls)
+    for (const l of ls) addToBranch(l.db, user, { branchId: za, productIds: [p2] })
+    syncAll(ls)
+    same(ls)
+    expect(listProducts(b.db, { branchId: za }).filter((x) => x.id === p2).length).toBe(1)
+    updateProduct(b.db, user, p2, { ...getProduct(b.db, p2), branchIds: [1] } as never)
+    syncAll(ls)
+    same(ls)
+    expect(listProducts(a.db, { branchId: za }).some((x) => x.id === p2)).toBe(false)
+    moveBoxes(a.db, user, { ids: listBatches(a.db, 1).map((x) => x.id), to: 1 })
+    syncAll(ls)
+    deleteBranch(a.db, user, zb)
+    moveBoxes(b.db, user, { ids: [3], to: zb })
+    syncAll(ls)
+    same(ls)
+    expect(listBranches(a.db).find((x) => x.id === zb)?.boxes).toBe(1)
+  })
+
+  it('a change from before the branches still arrives: its boxes are in the main one', () => {
+    const [a, b] = laptops(2)
+    receiveStock(a.db, user, { productId: 1, boxes: 1 } as never)
+    const ops = take(a.db)
+    for (const o of ops) for (const k of ['branch_id', 'from_branch', 'to_branch']) delete o.d[k]
+    applyOps(b.db, ops)
+    expect(listProducts(b.db, { branchId: 1 })[0].stock).toBe(10)
+  })
+
   it('a sale on one laptop appears on the other: numbers, stock, money', () => {
     const ls = laptops(2)
     const [a, b] = ls
@@ -297,7 +341,10 @@ describe('many random offline actions', () => {
         else if (r < 0.9) createProduct(db, user, { name: 'X' + Math.floor(rand() * 999), unit: 'ml', units_per_box: 2, sell_price: 5, cost_price: 1 } as never)
         else if (r < 0.93) { const id = pick(prods); updateProduct(db, user, id, { ...getProduct(db, id), sell_price: Math.floor(rand() * 500), units_per_box: pick([2, 3]), resizeSealed: rand() < 0.4 } as never) }
         else if (r < 0.96) { const ap = ids(db, 'appointments'); rand() < 0.6 || !ap.length ? saveAppointment(db, user, { patient_id: pick(pts), start_at: '2026-12-01 10:00', duration_min: 30, type: 't', status: 'scheduled', notes: '' } as never) : deleteAppointment(db, user, pick(ap)) }
-        else if (r < 0.98) rand() < 0.6 ? saveService(db, user, { name: 'S' + Math.floor(rand() * 99), price: 10 }) : deleteService(db, user, pick(ids(db, 'services')))
+        else if (r < 0.97) moveBoxes(db, user, { ids: [pick(ids(db, 'batches', "status IN ('sealed','opened')"))], to: pick(listBranches(db)).id })
+        else if (r < 0.973) addToBranch(db, user, { branchId: pick(listBranches(db)).id, productIds: [pick(prods)] })
+        else if (r < 0.978) rand() < 0.7 ? saveBranch(db, user, { id: rand() < 0.3 ? pick(listBranches(db)).id : undefined, name: 'B' + Math.floor(rand() * 99) }) : deleteBranch(db, user, pick(listBranches(db)).id)
+        else if (r < 0.985) rand() < 0.6 ? saveService(db, user, { name: 'S' + Math.floor(rand() * 99), price: 10 }) : deleteService(db, user, pick(ids(db, 'services')))
         else saveSettings(db, { receiptFooter: 'f' + Math.floor(rand() * 99) })
       }
       let done = 0
@@ -308,7 +355,7 @@ describe('many random offline actions', () => {
           action(ls[k].db)
           done++
         } catch (e) {
-          if (!/^(insufficient_stock|payment_exceeds|patient_has_invoices|batch_|invoice_void|patient_not_found|invoice_not_found|product_not_found|service_not_found)/.test((e as Error).message) && !/toString|undefined/.test((e as Error).message)) throw e
+          if (!/^(insufficient_stock|payment_exceeds|insufficient_branch|patient_has_invoices|batch_|branch_|invoice_void|patient_not_found|invoice_not_found|product_not_found|service_not_found)/.test((e as Error).message) && !/toString|undefined/.test((e as Error).message)) throw e
         }
         if (rand() < 0.06) {
           const ops = take(ls[k].db)

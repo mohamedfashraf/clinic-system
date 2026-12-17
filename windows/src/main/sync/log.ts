@@ -14,6 +14,8 @@ export const LOCAL_COLUMNS: Record<string, string[]> = {
   batches: ['qty_remaining', 'status'],
   stock_movements: [],
   services: [],
+  branches: [],
+  product_branches: [],
   invoices: [],
   invoice_items: [],
   payments: [],

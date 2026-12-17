@@ -152,8 +152,9 @@ export function exportCsv(db: DB, kind: 'patients' | 'inventory' | 'invoices', f
     rows = db
       .prepare(
         `SELECT pr.name AS product, pr.brand, pr.category, pr.unit, b.lot_number, b.expiry_date, b.supplier, b.received_at,
-           b.status, b.qty_total, b.qty_remaining, b.cost, b.opened_at
-         FROM batches b JOIN products pr ON pr.id = b.product_id ORDER BY pr.name, b.id`
+           b.status, b.qty_total, b.qty_remaining, b.cost, b.opened_at,
+           COALESCE(NULLIF(br.name, ''), 'Main') AS branch
+         FROM batches b JOIN products pr ON pr.id = b.product_id LEFT JOIN branches br ON br.id = b.branch_id ORDER BY pr.name, b.id`
       )
       .all() as Record<string, unknown>[]
   } else {

@@ -691,6 +691,15 @@ form.fill,
   background: var(--mantine-color-teal-6);
 }
 
+/* Choosing products for a branch */
+.pick-list { display: flex; flex-direction: column; gap: 12px; max-height: 320px; overflow-y: auto; padding: 12px; border: 1px solid var(--mantine-color-default-border); border-radius: var(--mantine-radius-sm); }
+
+/* Online badge: who is logged in on each device */
+.who-list { border-block: 1px solid var(--mantine-color-default-border); max-height: 260px; overflow-y: auto; }
+.who-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+.who-row + .who-row { border-top: 1px solid var(--mantine-color-default-border); }
+.who-row:not([data-on]) { opacity: 0.65; }
+
 /* Developer screens (pages/DevConsole.tsx) */
 .dev-console { min-height: 100vh; background: var(--mantine-color-body); }
 .dev-console > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--mantine-color-default-border); }

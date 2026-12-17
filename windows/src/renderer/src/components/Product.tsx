@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Card,
+  Chip,
   Collapse,
   Drawer,
   Group,
@@ -25,7 +26,7 @@ import {
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { modals, useModals } from '@mantine/modals'
-import { Droplet, Hash, LayoutGrid, Milk, PenLine, Syringe, TestTube, User, Users, type LucideIcon, Box as IconBox, ChevronDown, ChevronRight, ChevronUp, Ellipsis as IconDots, Pencil as IconEdit, PackagePlus as IconPackageImport, SlidersHorizontal as IconAdjustments, Trash2 as IconTrash } from 'lucide-react'
+import { ArrowLeftRight, Droplet, Hash, MapPin, LayoutGrid, Milk, PenLine, Syringe, TestTube, User, Users, type LucideIcon, Box as IconBox, ChevronDown, ChevronRight, ChevronUp, Ellipsis as IconDots, Pencil as IconEdit, PackagePlus as IconPackageImport, SlidersHorizontal as IconAdjustments, Trash2 as IconTrash } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Batch, Product, ProductInput, ProductWithStock, StockMovement } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -34,6 +35,7 @@ import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { confirmAction } from './common'
 import { L } from './FieldLabel'
+import { BranchSelect, MoveBoxes, useMyBranch, type Branches } from './Branches'
 
 const CATEGORIES = ['filler', 'botox', 'thread', 'implant', 'skincare', 'consumable', 'medicine', 'other']
 const UNITS = ['ml', 'unit']
@@ -205,8 +207,18 @@ const EMPTY: ProductInput = {
   barcode: ''
 }
 
-export function ProductForm({ opened, onClose, product, onSaved }: { opened: boolean; onClose: () => void; product: Product | null; onSaved: () => void }): JSX.Element {
+export function ProductForm({ opened, branches, branch, onClose, product, onSaved }: {
+  opened: boolean
+  branches: Branches
+  /** The one shown on the page: a new product starts there. */
+  branch: number | null
+  onClose: () => void
+  product: Product | null
+  onSaved: () => void
+}): JSX.Element {
   const { t } = useTranslation()
+  const [mine] = useMyBranch(branches)
+  const [inside, setInside] = useState<number[]>([1])
   const [f, setF] = useState<ProductInput>(EMPTY)
   const [perBottle, setPerBottle] = useState(1)
   const [more, setMore] = useState(false)
@@ -214,6 +226,7 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
   useEffect(() => {
     if (!opened) return
     setF(product ? { ...product, resizeSealed: false } : EMPTY)
+    setInside(product ? ((product as ProductWithStock).branch_ids ?? [1]) : [branch ?? mine])
     setPerBottle(product ? r2(product.units_per_box / product.bottles_per_box) : 1)
     setMore(false)
     setSealed([])
@@ -222,6 +235,7 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
         .then((b) => setSealed(b.filter((x) => x.status === 'sealed' && x.qty_remaining === x.qty_total)))
         .catch(showError)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, product])
   const set = <K extends keyof ProductInput>(k: K, v: ProductInput[K]): void => setF((p) => ({ ...p, [k]: v }))
 
@@ -235,7 +249,7 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
   const perPatient = f.usual_qty ?? 0
 
   const save = async (): Promise<void> => {
-    const data: ProductInput = { ...f, bottles_per_box: bottles, units_per_box: total, resizeSealed: !!f.resizeSealed && wrongSize > 0 }
+    const data: ProductInput = { ...f, bottles_per_box: bottles, units_per_box: total, resizeSealed: !!f.resizeSealed && wrongSize > 0, ...(branches.many && { branchIds: inside }) }
     try {
       if (product) await call('products:update', { id: product.id, data })
       else await call('products:create', data)
@@ -256,6 +270,19 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
             <TextInput label={<L k="inventory.brand" />} value={f.brand ?? ''} onChange={(e) => set('brand', e.currentTarget.value)} />
             <FreePick label={<L k="inventory.category" />} group="categories" keys={CATEGORIES} value={f.category ?? ''} onChange={(v) => set('category', v)} />
           </SimpleGrid>
+          {branches.many && (
+            <Input.Wrapper label={<L k="branches.keptIn" />} labelProps={{ mb: 4 }}>
+              <Chip.Group multiple value={inside.map(String)} onChange={(v) => setInside(v.map(Number))}>
+                <Group gap={6}>
+                  {branches.list.map((b) => {
+                    // Where it still has boxes it can't be taken away.
+                    const has = !!(product as ProductWithStock | null)?.branches?.some((x) => x.branch_id === b.id)
+                    return <Chip key={b.id} value={String(b.id)} size="xs" radius="sm" disabled={has && inside.includes(b.id)}>{branches.name(b.id)}</Chip>
+                  })}
+                </Group>
+              </Chip.Group>
+            </Input.Wrapper>
+          )}
 
           <ChoicePick k="inventory.inside" group="containers" keys={CONTAINERS} none={t('inventory.pick.none')} value={f.container ?? ''} onChange={(v) => set('container', v)} />
           <ChoicePick k="inventory.measuredIn" group="units" keys={UNITS} value={f.unit} onChange={(v) => set('unit', v)} />
@@ -312,7 +339,7 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
             </Button>
             <Group gap="xs">
               <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-              <Button type="submit" disabled={!f.name.trim() || !f.unit.trim() || total <= 0}>{t('common.save')}</Button>
+              <Button type="submit" disabled={!f.name.trim() || !f.unit.trim() || total <= 0 || (branches.many && inside.length === 0)}>{t('common.save')}</Button>
             </Group>
           </Group>
         </Stack>
@@ -321,8 +348,18 @@ export function ProductForm({ opened, onClose, product, onSaved }: { opened: boo
   )
 }
 
-export function ReceiveForm({ product: open, onClose, onSaved }: { product: ProductWithStock | null; onClose: () => void; onSaved: () => void }): JSX.Element {
+export function ReceiveForm({ product: open, branches, branch, onClose, onSaved }: {
+  product: ProductWithStock | null
+  branches: Branches
+  /** The one shown on the page: the boxes go there. */
+  branch: number | null
+  onClose: () => void
+  onSaved: () => void
+}): JSX.Element {
   const { t } = useTranslation()
+  const { isAdmin } = useSession()
+  const [mine] = useMyBranch(branches)
+  const [into, setInto] = useState<number | null>(1)
   const product = useKept(open)
   const [boxes, setBoxes] = useState<number | string>(1)
   const [lot, setLot] = useState('')
@@ -334,6 +371,7 @@ export function ReceiveForm({ product: open, onClose, onSaved }: { product: Prod
   useEffect(() => {
     const product = open
     if (product) {
+      setInto(branch ?? mine)
       setBoxes(1)
       setLot('')
       setExpiry(null)
@@ -341,6 +379,7 @@ export function ReceiveForm({ product: open, onClose, onSaved }: { product: Prod
       setCost(product.cost_price)
       setPer(r2(product.units_per_box / (product.container ? product.bottles_per_box : 1)))
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   const unit = product ? t(`inventory.units.${product.unit}`, product.unit) : ''
   const bottles = product?.container ? product.bottles_per_box : 1
@@ -358,7 +397,8 @@ export function ReceiveForm({ product: open, onClose, onSaved }: { product: Prod
         expiryDate: expiry,
         supplier,
         costPerBox: Number(cost),
-        unitsPerBox: units
+        unitsPerBox: units,
+        branchId: into ?? undefined
       })
       showOk(t('common.saved'))
       onSaved()
@@ -371,13 +411,14 @@ export function ReceiveForm({ product: open, onClose, onSaved }: { product: Prod
     <Modal opened={!!open} onClose={onClose} title={`${t('inventory.receiveTitle')} — ${product?.name ?? ''}`}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <Stack>
+          {branches.many && <BranchSelect b={branches} label={<L k="branches.into" />} value={into} onChange={setInto} />}
           <SimpleGrid cols={2}>
             <NumberInput label={<L k="inventory.numBoxes" />} value={boxes} onChange={setBoxes} min={1} max={500} data-autofocus />
             <NumberInput label={item ? <L k="inventory.perBottle" v={{ item, unit }} /> : <L k="inventory.perBox" v={{ unit }} />} value={per} onChange={setPer} min={0.01} decimalScale={2} />
             <TextInput label={<L k="inventory.lot" />} value={lot} onChange={(e) => setLot(e.currentTarget.value)} classNames={{ input: 'ltr' }} />
             <DateInput label={<L k="inventory.expiry" />} value={parseYmd(expiry)} onChange={(d) => setExpiry(ymd(d as Date | null))} valueFormat="YYYY-MM-DD" clearable />
             <TextInput label={<L k="inventory.supplier" />} value={supplier} onChange={(e) => setSupplier(e.currentTarget.value)} />
-            <NumberInput label={<L k="inventory.costPerBox" />} value={cost} onChange={setCost} min={0} decimalScale={2} thousandSeparator="," />
+            {isAdmin && <NumberInput label={<L k="inventory.costPerBox" />} value={cost} onChange={setCost} min={0} decimalScale={2} thousandSeparator="," />}
           </SimpleGrid>
           <Flow
             items={[
@@ -406,8 +447,11 @@ function Stat({ value, label, badge }: { value: ReactNode; label: string; badge?
   )
 }
 
-export function ProductDrawer({ product: open, covered, onClose, onChanged, onReceive, onEdit }: {
+export function ProductDrawer({ product: open, branches, branch, covered, onClose, onChanged, onReceive, onEdit }: {
   product: ProductWithStock | null
+  branches: Branches
+  /** Show only what is in this one (null = everything). */
+  branch: number | null
   /** A pop-up is open in front: Escape and focus belong to it, not to this panel. */
   covered: boolean
   onClose: () => void
@@ -416,12 +460,14 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
   onEdit: () => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const { isAdmin } = useSession()
+  const { isAdmin, canStock } = useSession()
   const product = useKept(open)
-  const [batches, setBatches] = useState<Batch[]>([])
+  const [everywhere, setBatches] = useState<Batch[]>([])
+  const batches = branch === null ? everywhere : everywhere.filter((b) => b.branch_id === branch)
+  const [moving, setMoving] = useState<Batch[] | null>(null)
   const [moves, setMoves] = useState<StockMovement[]>([])
   const [showClosed, setShowClosed] = useState(false)
-  const inFront = useModals().modals.length > 0 || covered
+  const inFront = useModals().modals.length > 0 || covered || !!moving
   const tick = useLiveTick()
   const load = useCallback(() => {
     if (!product) return
@@ -469,7 +515,7 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
       title: t('inventory.adjust'),
       children: (
         <Stack>
-          <NumberInput label={<L k="inventory.newQty" />} defaultValue={q} min={0} decimalScale={2} onChange={(v) => (q = Number(v))} data-autofocus />
+          <NumberInput label={<L k="inventory.newQty" />} defaultValue={q} min={canStock('remove') ? 0 : q} max={canStock('add') ? undefined : q} decimalScale={2} onChange={(v) => (q = Number(v))} data-autofocus />
           <TextInput label={<L k="common.notes" />} onChange={(e) => (note = e.currentTarget.value)} />
         </Stack>
       ),
@@ -485,12 +531,12 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
   const opened = batches.filter((b) => b.status === 'opened')
   const sealed = batches.filter((b) => b.status === 'sealed')
   const closed = batches.filter((b) => b.status === 'finished' || b.status === 'discarded')
-  const low = product.min_stock_alert > 0 && product.stock <= product.min_stock_alert
+  const low = branch === null && product.min_stock_alert > 0 && product.stock <= product.min_stock_alert
 
   // Identical sealed boxes are one row ("5 ×"), in the order they will be used.
   const groups = new Map<string, Batch[]>()
   for (const b of sealed) {
-    const k = [b.lot_number, b.expiry_date, b.qty_remaining, b.qty_total, b.received_at.slice(0, 10)].join('|')
+    const k = [b.branch_id, b.lot_number, b.expiry_date, b.qty_remaining, b.qty_total, b.received_at.slice(0, 10)].join('|')
     groups.set(k, [...(groups.get(k) ?? []), b])
   }
 
@@ -506,14 +552,18 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
   const lotText = (b: Batch): JSX.Element => (
     <Text size="xs" c="dimmed">{b.lot_number ? <span className="ltr">{b.lot_number}</span> : t('inventory.noLot')}</Text>
   )
-  const menu = (b: Batch, one: boolean): JSX.Element => (
+  const place = (b: Batch): JSX.Element | false => branches.many && (
+    <Text size="xs" c="dimmed"><MapPin size={12} style={{ verticalAlign: '-2px' }} /> {branches.name(b.branch_id)}</Text>
+  )
+  const menu = (b: Batch, one: boolean, all: Batch[] = [b]): JSX.Element => (
     <Menu>
       <Menu.Target>
         <ActionIcon variant="subtle" color="gray" aria-label={t('inventory.adjust')}><IconDots size={16} /></ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
+        {branches.many && canStock('both') && <Menu.Item leftSection={<ArrowLeftRight size={14} />} onClick={() => setMoving(all)}>{t('branches.move')}</Menu.Item>}
         <Menu.Item leftSection={<IconAdjustments size={14} />} onClick={() => adjust(b)}>{t(one ? 'inventory.adjustOne' : 'inventory.adjust')}</Menu.Item>
-        <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => discard(b)}>{t(one ? 'inventory.discardOne' : 'inventory.discard')}</Menu.Item>
+        {canStock('remove') && <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => discard(b)}>{t(one ? 'inventory.discardOne' : 'inventory.discard')}</Menu.Item>}
       </Menu.Dropdown>
     </Menu>
   )
@@ -530,10 +580,10 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
       }
     >
       <Stack>
-        {isAdmin && (
+        {canStock('add') && (
           <Group gap="xs" grow>
             <Button leftSection={<IconPackageImport size={16} />} onClick={onReceive}>{t('inventory.receive')}</Button>
-            <Button variant="default" leftSection={<IconEdit size={16} />} onClick={onEdit}>{t('common.edit')}</Button>
+            {isAdmin && <Button variant="default" leftSection={<IconEdit size={16} />} onClick={onEdit}>{t('common.edit')}</Button>}
           </Group>
         )}
         <SimpleGrid cols={usual ? 3 : 2} spacing="xs">
@@ -567,13 +617,14 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
                         {usual && <Badge size="sm" variant="light" color="gray">{t('inventory.enoughFor', { n: patientsFor(b.qty_remaining, usual) })}</Badge>}
                       </Group>
                       <Group gap={10}>
+                        {place(b)}
                         {lotText(b)}
                         {expiryText(b.expiry_date)}
                         {product.expires_after_opening_days != null && b.opened_at && expiryText(addDays(b.opened_at, product.expires_after_opening_days), 'inventory.useBy')}
                         <Text size="xs" c="dimmed">{t('inventory.openedAt')} {short(b.opened_at)}{b.opened_by_name ? ` · ${b.opened_by_name}` : ''}</Text>
                       </Group>
                     </div>
-                    {isAdmin && menu(b, false)}
+                    {canStock('any') && menu(b, false)}
                   </Group>
                 </Card>
               ))}
@@ -594,15 +645,16 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <Text size="sm" fw={500}>{t('inventory.inEach', { size: `${qty(b.qty_remaining)} ${unit}` })}</Text>
                         <Group gap={10}>
+                          {place(b)}
                           {lotText(b)}
                           {expiryText(b.expiry_date)}
                           <Text size="xs" c="dimmed">{t('inventory.received')} {b.received_at.slice(0, 10)}</Text>
                         </Group>
                       </div>
-                      {isAdmin && (
+                      {canStock('any') && (
                         <Group gap={4} wrap="nowrap">
                           <Button size="xs" variant="default" onClick={() => void openBox(b)}>{t('inventory.openBox')}</Button>
-                          {menu(b, g.length > 1)}
+                          {menu(b, g.length > 1, g)}
                         </Group>
                       )}
                     </Group>
@@ -643,7 +695,7 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
                       <Table.Td className="ltr">{m.lot_number}</Table.Td>
                       <Table.Td>{m.patient_name}{m.invoice_number ? ` (#${m.invoice_number})` : ''}</Table.Td>
                       <Table.Td c="dimmed">{m.user_name}</Table.Td>
-                      <Table.Td c="dimmed">{m.note}</Table.Td>
+                      <Table.Td c="dimmed">{m.type === 'transfer' ? t('branches.fromTo', { from: branches.name(m.from_branch), to: branches.name(m.to_branch) }) : m.note}</Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>
@@ -652,6 +704,7 @@ export function ProductDrawer({ product: open, covered, onClose, onChanged, onRe
           </Tabs.Panel>
         </Tabs>
       </Stack>
+      <MoveBoxes boxes={moving} product={product} b={branches} onClose={() => setMoving(null)} onMoved={after} />
     </Drawer>
   )
 }

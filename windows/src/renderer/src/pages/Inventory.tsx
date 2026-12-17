@@ -15,6 +15,7 @@ import { patientsFor, ProductDrawer, ProductForm, ReceiveForm } from '../compone
 import { useSession } from '../session'
 import { PageHeader, confirmAction } from '../components/common'
 import { Empty } from '../components/Empty'
+import { AddProducts, BranchesTab, BranchSelect, useBranches } from '../components/Branches'
 
 function ServiceModal({ service: open, onClose }: { service: Partial<Service> | null; onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
@@ -152,7 +153,7 @@ function ServicesTab(): JSX.Element {
 
 export default function Inventory(): JSX.Element {
   const { t } = useTranslation()
-  const { isAdmin } = useSession()
+  const { isAdmin, canStock } = useSession()
   const [params, setParams] = useSearchParams()
   const [rows, setRows] = useState<ProductWithStock[]>([])
   const [q, setQ] = useState('')
@@ -161,18 +162,24 @@ export default function Inventory(): JSX.Element {
   const [receiving, setReceiving] = useState<ProductWithStock | null>(null)
   const [loaded, setLoaded] = useState(false)
   const tick = useLiveTick()
+  const branches = useBranches()
+  // null = all branches together.
+  const [picked, setBranch] = useState<number | null>(null)
+  const branch = branches.many && branches.list.some((b) => b.id === picked) ? picked : null
+  const [adding, setAdding] = useState(false)
+  const [tab, setTab] = useState(['services', 'branches'].find((x) => x === params.get('tab')) ?? 'products')
   const selectedId = params.get('product') ? Number(params.get('product')) : null
   const selected = rows.find((r) => r.id === selectedId) ?? null
 
   const load = useCallback(() => {
-    call<ProductWithStock[]>('products:list', { includeInactive: isAdmin })
+    call<ProductWithStock[]>('products:list', { includeInactive: isAdmin, branchId: branch })
       .then((r) => {
         setRows(r)
         setLoaded(true)
       })
       .catch(showError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAdmin, tick])
+  }, [isAdmin, tick, branch])
   useEffect(load, [load])
 
   const filtered = rows.filter((r) => !q || `${r.name} ${r.brand ?? ''} ${r.barcode ?? ''}`.toLowerCase().includes(q.toLowerCase()))
@@ -186,21 +193,23 @@ export default function Inventory(): JSX.Element {
           </Button>
         )}
       </PageHeader>
-      {!isAdmin && (
+      {!canStock('any') && (
         <Group gap={6} mb="sm" wrap="nowrap" c="dimmed">
           <IconEye size={16} style={{ flexShrink: 0 }} />
           <Text size="sm">{t('inventory.viewOnly')}</Text>
         </Group>
       )}
-      <Tabs className="fill" defaultValue={params.get('tab') === 'services' ? 'services' : 'products'}>
+      <Tabs className="fill" value={tab} onChange={(v) => setTab(v ?? 'products')}>
         <Tabs.List mb="md">
           <Tabs.Tab value="products">{t('inventory.products')}</Tabs.Tab>
           <Tabs.Tab value="services">{t('inventory.services')}</Tabs.Tab>
+          {(isAdmin || branches.many) && <Tabs.Tab value="branches">{t('branches.title')}</Tabs.Tab>}
         </Tabs.List>
         <Tabs.Panel value="products">
           <Card withBorder className="fill">
+            <Group mb="md" gap="xs">
             <TextInput
-              mb="md"
+              style={{ flex: '1 1 220px' }}
               leftSection={<IconSearch size={16} />}
               placeholder={`${t('common.search')} / ${t('inventory.scan')}`}
               value={q}
@@ -216,6 +225,9 @@ export default function Inventory(): JSX.Element {
                 }
               }}
             />
+            {branches.many && <BranchSelect b={branches} all value={branch} onChange={setBranch} w={200} />}
+              {isAdmin && branch !== null && <Button variant="default" leftSection={<IconPackageImport size={16} />} onClick={() => setAdding(true)}>{t('branches.addProducts')}</Button>}
+            </Group>
             <Table highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
@@ -225,12 +237,13 @@ export default function Inventory(): JSX.Element {
                   <Table.Th>{t('inventory.boxes')}</Table.Th>
                   <Table.Th>{t('inventory.nextExpiry')}</Table.Th>
                   <Table.Th>{t('inventory.unitPrice')}</Table.Th>
-                  {isAdmin && <Table.Th />}
+                  {canStock('add') && <Table.Th />}
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {filtered.map((p) => {
-                  const low = p.min_stock_alert > 0 && p.stock <= p.min_stock_alert
+                  // The alert level is for all branches together.
+                  const low = branch === null && p.min_stock_alert > 0 && p.stock <= p.min_stock_alert
                   const exp = p.next_expiry ? daysUntil(p.next_expiry) : null
                   return (
                     <Table.Tr key={p.id} data-pulse={`product-${p.id}`} className="clickable-row" onClick={() => setParams({ product: String(p.id) })} style={{ opacity: p.active ? 1 : 0.5 }}>
@@ -243,6 +256,9 @@ export default function Inventory(): JSX.Element {
                           {qty(p.stock)} {t(`inventory.units.${p.unit}`, p.unit)}
                         </Badge>
                         {p.usual_qty ? <Text size="xs" c="dimmed" mt={2}>{t('inventory.enoughFor', { n: patientsFor(p.usable, p.usual_qty) })}</Text> : null}
+                        {branches.many && branch === null && p.branches.length > 0 && (
+                          <Text size="xs" c="dimmed" mt={2}>{p.branches.map((x) => `${branches.name(x.branch_id)}: ${qty(x.stock)}`).join(' · ')}</Text>
+                        )}
                       </Table.Td>
                       <Table.Td>
                         <Group gap={4}>
@@ -254,7 +270,7 @@ export default function Inventory(): JSX.Element {
                         {p.next_expiry ? <Text size="sm" c={exp! < 0 ? 'red' : exp! < 60 ? 'orange' : undefined}>{p.next_expiry}</Text> : '—'}
                       </Table.Td>
                       <Table.Td className="num">{money(p.sell_price)}</Table.Td>
-                      {isAdmin && <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
+                      {canStock('add') && <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
                         <Button size="xs" variant="light" leftSection={<IconPackageImport size={14} />} onClick={() => setReceiving(p)}>
                           {t('inventory.receive')}
                         </Button>
@@ -266,7 +282,8 @@ export default function Inventory(): JSX.Element {
             </Table>
             {!loaded && <ListSkeleton />}
             {loaded && rows.length === 0 && (
-              <Empty icon={<IconBox size={34} strokeWidth={1.4} />} text={t('common.none')}>
+              <Empty icon={<IconBox size={34} strokeWidth={1.4} />} text={t(branch === null ? 'common.none' : 'branches.emptyHint')}>
+                {isAdmin && branch !== null && <Button size="xs" leftSection={<IconPackageImport size={14} />} onClick={() => setAdding(true)}>{t('branches.addProducts')}</Button>}
                 {isAdmin && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setEditing(null); setFormOpen(true) }}>{t('inventory.addProduct')}</Button>}
               </Empty>
             )}
@@ -275,14 +292,20 @@ export default function Inventory(): JSX.Element {
         <Tabs.Panel value="services">
           <ServicesTab />
         </Tabs.Panel>
+        <Tabs.Panel value="branches">
+          <BranchesTab b={branches} onOpen={(id) => { setBranch(id); setTab('products') }} onAdded={(id) => { setBranch(id); setTab('products'); setAdding(true) }} />
+        </Tabs.Panel>
       </Tabs>
 
-      <ProductForm opened={formOpen} onClose={() => setFormOpen(false)} product={editing} onSaved={() => { load(); if (editing) pulse(`product-${editing.id}`) }} />
-      {isAdmin && <ReceiveForm product={receiving} onClose={() => setReceiving(null)} onSaved={() => { load(); if (receiving) pulse(`product-${receiving.id}`) }} />}
+      <AddProducts opened={adding && branch !== null} branch={branch} name={branches.name(branch)} onClose={() => setAdding(false)} onAdded={load} />
+      <ProductForm branches={branches} branch={branch} opened={formOpen} onClose={() => setFormOpen(false)} product={editing} onSaved={() => { load(); if (editing) pulse(`product-${editing.id}`) }} />
+      {canStock('add') && <ReceiveForm product={receiving} branches={branches} branch={branch} onClose={() => setReceiving(null)} onSaved={() => { load(); if (receiving) pulse(`product-${receiving.id}`) }} />}
       <ProductDrawer
         product={selected}
+        branches={branches}
+        branch={branch}
         onClose={() => setParams({})}
-        covered={formOpen || !!receiving}
+        covered={formOpen || !!receiving || adding}
         onChanged={load}
         onReceive={() => setReceiving(selected)}
         onEdit={() => { setEditing(selected); setFormOpen(true) }}

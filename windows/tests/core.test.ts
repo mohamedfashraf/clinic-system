@@ -22,7 +22,7 @@ import { docNo, parseNo } from '../src/shared/numbers'
 import { BLOCK, ID_TABLES } from '../src/main/ids'
 import { createPatient, deletePatient, getPatientProfile, searchPatients } from '../src/main/services/patients'
 import { listNotices, markNoticesRead } from '../src/main/services/notices'
-import { adjustBatch, createProduct, discardBatch, listMovements, getProduct, listBatches, listProducts, openBox, receiveStock, updateProduct } from '../src/main/services/inventory'
+import { addToBranch, adjustBatch, createProduct, deleteBranch, discardBatch, expiringBatches, listBranches, listMovements, getProduct, listBatches, listProducts, moveBoxes, openBox, receiveStock, saveBranch, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoiceDetail, listInvoices, listReceipts, voidInvoice } from '../src/main/services/invoices'
 import { getDb } from '../src/main/session'
 import { hidePaths } from '../src/main/devlog'
@@ -34,7 +34,7 @@ import { addPhotos, deletePhoto, exportCsv, getPhotoDataUrl } from '../src/main/
 import { dashboard, profit, report } from '../src/main/services/reports'
 import { patientBalance } from '../src/main/services/patients'
 import { defaultSettings } from '../src/main/services/settings'
-import { can, canCall, CHANNEL_PAGES, DEV_CHANNELS, PAGES, type Page } from '../src/shared/access'
+import { can, canCall, canStock, CHANNEL_PAGES, DEV_CHANNELS, PAGES, STOCK_CHANNELS, type Page } from '../src/shared/access'
 import { accessToStore, cutDashboard, cutPatientRow, cutProfile, parseAccess } from '../src/main/access'
 import type { SessionUser } from '../src/shared/types'
 
@@ -56,6 +56,112 @@ function oldDb(version: number): DB {
   db.pragma(`user_version = ${version}`)
   return db
 }
+
+describe('branches', () => {
+  const setup = (): { db: DB; p: number; patientId: number; sell: (qty: number, branchId?: number) => number } => {
+    const { db } = freshDb()
+    const p = createProduct(db, user, { name: 'Filler', unit: 'ml', units_per_box: 2, sell_price: 10, cost_price: 5, min_stock_alert: 3 } as never)
+    const made = createPatient(db, user, { full_name: 'Mona', phone: '01011112222' } as never) as unknown as number | { id: number }
+    const patientId = typeof made === 'number' ? made : made.id
+    const sell = (qty: number, branchId?: number): number =>
+      createInvoice(db, user, { patientId, branchId, items: [{ kind: 'product', productId: p, qty, unitPrice: 10 }], discount: 0, payment: { amount: 0, method: 'cash' }, receiptLang: 'en', emailDoctor: false }).invoiceId
+    return { db, p, patientId, sell }
+  }
+  const stock = (db: DB, branchId?: number): number => listProducts(db, { branchId })[0].stock
+
+  it('old stock is in the main branch; a new one gets only the products chosen for it, without stock', () => {
+    const { db, p } = setup()
+    receiveStock(db, user, { productId: p, boxes: 2 } as never)
+    expect(listBranches(db).map((b) => [b.id, b.name, b.boxes])).toEqual([[1, '', 2]])
+    const z = saveBranch(db, user, { name: ' Zayed ' })
+    createProduct(db, user, { name: 'Only main', unit: 'ml', units_per_box: 1 } as never)
+    expect(listProducts(db, { branchId: z })).toEqual([])
+    addToBranch(db, user, { branchId: z, productIds: [p] })
+    addToBranch(db, user, { branchId: z, productIds: [p] })
+    expect((db.prepare('SELECT count(*) AS c FROM product_branches').get() as { c: number }).c).toBe(1)
+    expect(listProducts(db, { branchId: z }).map((x) => [x.name, x.stock, x.sealed_boxes, x.next_expiry])).toEqual([['Filler', 0, 0, null]])
+    receiveStock(db, user, { productId: p, boxes: 3, branchId: z, expiryDate: '2026-01-01' })
+    expect([stock(db), stock(db, 1), stock(db, z)]).toEqual([10, 4, 6])
+    expect(listProducts(db)[0].branches).toEqual([{ branch_id: 1, stock: 4 }, { branch_id: z, stock: 6 }])
+    expect(expiringBatches(db)[0].branch_name).toBe('Zayed')
+    expect(() => receiveStock(db, user, { productId: p, boxes: 1, branchId: 99 })).toThrow('branch_not_found')
+  })
+
+  it('a product is kept in the branches chosen for it, and wherever its boxes go', () => {
+    const { db, p } = setup()
+    const z = saveBranch(db, user, { name: 'Zayed' })
+    const names = (b?: number): string[] => listProducts(db, { branchId: b }).map((x) => x.name).sort()
+    const only = createProduct(db, user, { name: 'Only Zayed', unit: 'ml', units_per_box: 1, branchIds: [z] } as never)
+    expect([names(), names(1), names(z)]).toEqual([['Filler', 'Only Zayed'], ['Filler'], ['Only Zayed']])
+    updateProduct(db, user, only, { ...getProduct(db, only), branchIds: [1] } as never)
+    expect([names(1), names(z)]).toEqual([['Filler', 'Only Zayed'], []])
+    expect(() => updateProduct(db, user, only, { ...getProduct(db, only), branchIds: [] } as never)).toThrow('branch_needed')
+    // Editing without saying where changes nothing about it.
+    updateProduct(db, user, only, getProduct(db, only) as never)
+    expect(names(1)).toContain('Only Zayed')
+    const [box] = receiveStock(db, user, { productId: p, boxes: 1 } as never)
+    moveBoxes(db, user, { ids: [box], to: z })
+    expect(names(z)).toEqual(['Filler'])
+    // It stays listed there when the box is gone.
+    discardBatch(db, user, box, 'x')
+    expect(names(z)).toEqual(['Filler'])
+  })
+
+  it('a sale takes only from its branch, and says when another one has it', () => {
+    const { db, p, sell } = setup()
+    const z = saveBranch(db, user, { name: 'Zayed' })
+    receiveStock(db, user, { productId: p, boxes: 2 } as never)
+    receiveStock(db, user, { productId: p, boxes: 1, branchId: z })
+    const id = sell(1.5, z)
+    expect([stock(db, 1), stock(db, z)]).toEqual([4, 0.5])
+    let err: { code?: string; params?: object } = {}
+    try { sell(1, z) } catch (e) { err = e as never }
+    expect([err.code, err.params]).toEqual(['insufficient_branch', { product: 'Filler', available: 0.5, other: 4, unit: 'ml' }])
+    expect(() => sell(9, z)).toThrow('insufficient_branch')
+    // The alert counts all branches: 4.5 left, alert at 3.
+    expect(listNotices(db, user).rows.some((x) => x.type === 'low_stock' || x.type === 'out_of_stock')).toBe(false)
+    voidInvoice(db, user, id, 'x')
+    expect(stock(db, z)).toBe(2)
+    // Without a branch: from anywhere, as before.
+    sell(6)
+    expect(stock(db)).toBe(0)
+  })
+
+  it('boxes move with what is left in them; nothing is gained or lost', () => {
+    const { db, p, sell } = setup()
+    const z = saveBranch(db, user, { name: 'Zayed' })
+    receiveStock(db, user, { productId: p, boxes: 3 } as never)
+    sell(0.5)
+    const [opened, sealed] = listBatches(db, p)
+    moveBoxes(db, user, { ids: [opened.id, sealed.id], to: z })
+    expect([stock(db), stock(db, 1), stock(db, z)]).toEqual([5.5, 2, 3.5])
+    expect(listBatches(db, p).find((b) => b.id === sealed.id)!.status).toBe('sealed')
+    const m = listMovements(db, p).filter((x) => x.type === 'transfer')
+    expect(m.map((x) => [x.qty, x.from_branch, x.to_branch])).toEqual([[0, 1, z], [0, 1, z]])
+    sell(2, z)
+    expect(stock(db, z)).toBe(1.5)
+    const done = listBatches(db, p).find((b) => b.status === 'finished')!
+    expect(() => moveBoxes(db, user, { ids: [done.id], to: 1 })).toThrow('batch_closed')
+    expect(() => moveBoxes(db, user, { ids: [], to: 1 })).toThrow('invalid_quantity')
+    expect(listAudit(db, { q: 'Zayed' } as never).rows.map((r) => r.action)).toContain('stock_moved')
+  })
+
+  it('names are unique, the main one stays, only an empty one can be removed, and it can come back', () => {
+    const { db, p } = setup()
+    const z = saveBranch(db, user, { name: 'Zayed' })
+    expect(() => saveBranch(db, user, { name: 'zayed' })).toThrow('branch_exists')
+    expect(() => saveBranch(db, user, { name: ' ' })).toThrow('name_required')
+    saveBranch(db, user, { id: 1, name: 'Maadi' })
+    expect(() => deleteBranch(db, user, 1)).toThrow('branch_main')
+    const [box] = receiveStock(db, user, { productId: p, boxes: 1, branchId: z })
+    expect(() => deleteBranch(db, user, z)).toThrow('branch_not_empty')
+    moveBoxes(db, user, { ids: [box], to: 1 })
+    deleteBranch(db, user, z)
+    expect(listBranches(db).map((b) => b.name)).toEqual(['Maadi'])
+    expect(() => moveBoxes(db, user, { ids: [box], to: z })).toThrow('branch_not_found')
+    expect(saveBranch(db, user, { name: 'Zayed' })).toBe(z)
+  })
+})
 
 describe('crypto', () => {
   it('wraps and unwraps the master key; wrong secret fails', async () => {
@@ -267,6 +373,34 @@ describe('custom access', () => {
     expect(user.every((c) => canCall({ role: 'staff', access: null }, c))).toBe(true)
   })
 
+  it('staff add and remove stock only when it was turned on for them', () => {
+    const src = readFileSync(join(process.cwd(), 'src/main/index.ts'), 'utf8')
+    const marked = [...src.matchAll(/handle(?:<[^()]*?(?:\([^()]*\))?[^()]*?>)?\(\s*'([a-zA-Z]+:[a-zA-Z]+)',\s*'stock'/g)].map((m) => m[1])
+    expect(marked.sort()).toEqual(Object.keys(STOCK_CHANNELS).sort())
+    const may = (u: Partial<SessionUser>): string => Object.keys(STOCK_CHANNELS).filter((c) => canCall({ role: 'staff', access: null, ...u }, c)).map((c) => c.slice(9)).sort().join()
+    const all = (v: boolean): string => (v ? 'adjust,discard,moveBoxes,openBox,receive' : '')
+    expect(may({ stock: 1 })).toBe('adjust,openBox,receive')
+    expect(may({ stock: 2 })).toBe('adjust,discard,openBox')
+    expect(may({})).toEqual(all(false))
+    expect(may({ stock: 3 })).toEqual(all(true))
+    expect(may({ role: 'admin' })).toEqual(all(true))
+    expect(may({ access: ['inventory'] })).toEqual(all(false))
+    expect(may({ access: ['inventory'], stock: 3 })).toEqual(all(true))
+    expect(may({ access: ['patients'], stock: 3 })).toEqual(all(false)) // no Inventory page, no stock
+    expect(may({ access: [], dev: true, stock: 3 })).toEqual(all(false))
+    expect(canStock(null, 'any')).toBe(false)
+    // A correction goes only the way that was allowed.
+    const { db } = freshDb()
+    const p = createProduct(db, user, { name: 'F', unit: 'ml', units_per_box: 5, sell_price: 1 } as never)
+    const [box] = receiveStock(db, user, { productId: p, boxes: 1 })
+    const staff = (stock: number): SessionUser => ({ ...user, role: 'staff', stock })
+    expect(() => adjustBatch(db, staff(1), box, 4, '')).toThrow('forbidden')
+    expect(() => adjustBatch(db, staff(2), box, 6, '')).toThrow('forbidden')
+    adjustBatch(db, staff(1), box, 6, '')
+    adjustBatch(db, staff(2), box, 4, '')
+    expect(listBatches(db, p)[0].qty_remaining).toBe(4)
+  })
+
   it('the developer reaches only the health screens, and nobody else reaches those', () => {
     const src = readFileSync(join(process.cwd(), 'src/main/index.ts'), 'utf8')
     const devOnes = [...src.matchAll(/handle(?:<[^()]*?>)?\(\s*'([a-zA-Z]+:[a-zA-Z]+)',\s*'dev'/g)].map((m) => m[1])
@@ -431,7 +565,7 @@ describe('several laptops: numbers, ids and stock', () => {
     const db = v6()
     const tables = ['users', 'patients', 'products', 'batches', 'services', 'invoices', 'invoice_items', 'payments', 'receipts', 'appointments', 'photos', 'audit_log', 'notices']
     const dump = (drop: string[]): unknown => tables.map((t) => (db.prepare('SELECT * FROM ' + t + ' ORDER BY id').all() as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !drop.includes(k)).sort())))
-    const drop = ['file_no', 'letter', 'notice_read']
+    const drop = ['file_no', 'letter', 'notice_read', 'branch_id', 'in_main', 'stock']
     const before = dump(drop)
     migrate(db)
     expect(dump(drop)).toEqual(before)
@@ -873,6 +1007,22 @@ describe('developer recovery', () => {
     auth.updateUser(nour, { role: 'admin' })
     expect(auth.listUsers().find((u) => u.id === nour)!.pages).toBe(null)
     auth.updateUser(nour, { role: 'staff', access: null })
+    // Adding and removing stock: off until turned on, kept by other edits, gone without the Inventory page or as an admin.
+    const stock = (): number => auth.listUsers().find((u) => u.id === nour)!.stock
+    expect(stock()).toBe(0)
+    auth.updateUser(nour, { stock: 1 })
+    auth.updateUser(nour, { displayName: 'Nour B' })
+    expect(stock()).toBe(1)
+    auth.logout()
+    expect((await auth.login('nour2', 'secret456')).stock).toBe(1)
+    auth.logout()
+    expect((await auth.login('drashraf', 'newpass123')).stock).toBeUndefined()
+    auth.updateUser(nour, { access: ['patients'] })
+    expect(stock()).toBe(0)
+    auth.updateUser(nour, { access: null, stock: 3 })
+    auth.updateUser(nour, { role: 'admin' })
+    expect(stock()).toBe(0)
+    auth.updateUser(nour, { role: 'staff', access: null, stock: 0 })
     // A developer: kept through other edits, sees no pages, and becomes normal staff again when changed.
     const devId = await auth.createUser({ username: 'devy', displayName: 'Dev', role: 'admin', dev: true, password: 'devpass123' })
     auth.updateUser(devId, { displayName: 'Dev One' })

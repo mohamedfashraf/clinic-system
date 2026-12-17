@@ -57,6 +57,8 @@ const start = async (name) => {
   delete env.ELECTRON_RUN_AS_NODE
   const app = await electron.launch({ executablePath: exe, args: process.env.SMOKE_EXE ? [] : [APP], env })
   const page = await app.firstWindow()
+  // It looks like the real app: a click by whoever is at the PC must not reach it (the test clicks another way).
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.setIgnoreMouseEvents(true)))
   page.on('pageerror', (e) => console.log('PAGE ERROR', name, e.message))
   await app.evaluate(({ BrowserWindow }) => { const b = BrowserWindow.getAllWindows()[0]; b.webContents.setBackgroundThrottling(false); b.unmaximize(); b.setContentSize(1280, 760) })
   await page.waitForTimeout(1200)
@@ -180,6 +182,22 @@ try {
   await a.page.waitForTimeout(1500)
   await a.shot('07b-left')
   await login(b)
+  await until(async () => (await dev(a, 'B')).userName === 'Dr Ashraf', 'the name of who is on B', 20000)
+  // B's login is the last one, and A knows it.
+  const lastB = (await b.call('users:list'))[0].last_login
+  await until(async () => (await a.call('users:list'))[0].last_login === lastB, "B's login time on A", 20000)
+  await a.page.locator('.sync-badge').first().click()
+  await a.page.locator('.who-row').nth(1).waitFor()
+  await a.page.waitForTimeout(400)
+  await a.shot('07d-who-is-online')
+  await a.page.keyboard.press('Escape')
+  await a.page.evaluate(() => (location.hash = '#/settings?tab=users'))
+  await a.page.reload()
+  await a.page.waitForTimeout(1500)
+  await a.shot('07e-users-online')
+  await a.page.evaluate(() => (location.hash = '#/settings?tab=laptops'))
+  await a.page.reload()
+  await a.page.waitForTimeout(1500)
   await until(async () => /Connected now: 2|متصل الآن: 2/.test(await a.page.locator('body').innerText()), 'the open screen updates by itself', 20000)
   await a.shot('07c-connected')
   step('live, both directions')

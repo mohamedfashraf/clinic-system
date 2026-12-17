@@ -2,6 +2,7 @@ import { NO } from '../numbers'
 import { ID, RETURN_IDS } from '../ids'
 import type {
   Batch,
+  Branch,
   Product,
   ProductInput,
   ProductWithStock,
@@ -10,31 +11,55 @@ import type {
   SessionUser,
   StockMovement
 } from '@shared/types'
+import { canStock } from '@shared/access'
 import type { DB } from '../db'
 import { AppError, assert } from '../errors'
 import { audit } from '../audit'
 import { addNotice } from './notices'
 import { nowLocal, num, round2, todayLocal, trimOrNull } from '../util'
 
-const STOCK_SQL = `
+/** Products with their stock, everywhere or in one branch. */
+const stockSql = (branchId?: number | null): string => {
+  const here = branchId == null ? '' : ` AND b.branch_id = ${Math.trunc(num(branchId))}`
+  return `
   SELECT p.*,
-    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND (b.status IN ('sealed','opened') OR b.qty_remaining < 0)), 0) AS stock,
-    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id AND (b.qty_remaining < 0 OR (b.status IN ('sealed','opened')
+    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id${here} AND (b.status IN ('sealed','opened') OR b.qty_remaining < 0)), 0) AS stock,
+    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id${here} AND (b.qty_remaining < 0 OR (b.status IN ('sealed','opened')
       AND (b.expiry_date IS NULL OR b.expiry_date >= date('now','localtime'))))), 0) AS usable,
-    (SELECT count(*) FROM batches b WHERE b.product_id = p.id AND b.status = 'sealed') AS sealed_boxes,
-    (SELECT count(*) FROM batches b WHERE b.product_id = p.id AND b.status = 'opened') AS opened_boxes,
-    (SELECT MIN(expiry_date) FROM batches b WHERE b.product_id = p.id AND b.status IN ('sealed','opened') AND b.expiry_date IS NOT NULL) AS next_expiry
+    (SELECT count(*) FROM batches b WHERE b.product_id = p.id${here} AND b.status = 'sealed') AS sealed_boxes,
+    (SELECT count(*) FROM batches b WHERE b.product_id = p.id${here} AND b.status = 'opened') AS opened_boxes,
+    (SELECT MIN(expiry_date) FROM batches b WHERE b.product_id = p.id${here} AND b.status IN ('sealed','opened') AND b.expiry_date IS NOT NULL) AS next_expiry
   FROM products p`
+}
 
-export function listProducts(db: DB, opts: { includeInactive?: boolean } = {}): ProductWithStock[] {
+export function listProducts(db: DB, opts: { includeInactive?: boolean; branchId?: number | null } = {}): ProductWithStock[] {
   const rows = db
-    .prepare(`${STOCK_SQL} ${opts.includeInactive ? '' : 'WHERE p.active = 1'} ORDER BY p.category, p.name`)
+    .prepare(`${stockSql(opts.branchId)} ${opts.includeInactive ? '' : 'WHERE p.active = 1'} ORDER BY p.category, p.name`)
     .all() as ProductWithStock[]
+  const parts = db
+    .prepare(
+      `SELECT product_id, branch_id, ROUND(SUM(qty_remaining), 2) AS stock FROM batches
+       WHERE status IN ('sealed','opened') OR qty_remaining < 0 GROUP BY product_id, branch_id ORDER BY branch_id`
+    )
+    .all() as { product_id: number; branch_id: number; stock: number }[]
+  const at = new Map<number, ProductWithStock['branches']>()
+  // Kept in a branch: chosen for it, or it has boxes there anyway (moved by another laptop).
+  const kept = new Map<number, Set<number>>()
+  const keep = (product: number, branch: number): void => void (kept.get(product) ?? kept.set(product, new Set()).get(product)!).add(branch)
+  for (const x of db.prepare('SELECT id FROM products WHERE in_main = 1').all() as { id: number }[]) keep(x.id, MAIN_BRANCH)
+  for (const x of db.prepare('SELECT product_id, branch_id FROM product_branches WHERE active = 1').all() as { product_id: number; branch_id: number }[]) keep(x.product_id, x.branch_id)
+  for (const { product_id, ...x } of parts) {
+    keep(product_id, x.branch_id)
+    if (x.stock !== 0) at.set(product_id, [...(at.get(product_id) ?? []), x])
+  }
   for (const r of rows) {
     r.stock = round2(r.stock)
     r.usable = round2(r.usable)
+    r.branches = at.get(r.id) ?? []
+    r.branch_ids = [...(kept.get(r.id) ?? [])]
   }
-  return rows
+  const here = opts.branchId
+  return here == null ? rows : rows.filter((r) => r.branch_ids.includes(Number(here)))
 }
 
 export function lowStock(db: DB): ProductWithStock[] {
@@ -67,6 +92,7 @@ function cleanProduct(input: ProductInput): Omit<Product, 'id' | 'created_at'> {
 
 export function createProduct(db: DB, user: SessionUser, input: ProductInput): number {
   const p = cleanProduct(input)
+  return db.transaction(() => {
   const id = Number(
     db
       .prepare(
@@ -77,8 +103,10 @@ export function createProduct(db: DB, user: SessionUser, input: ProductInput): n
       )
       .run({ ...p, created_at: nowLocal() }).lastInsertRowid
   )
+  if (input.branchIds) setProductBranches(db, id, input.branchIds)
   audit(db, user, 'product_created', 'product', id, { name: p.name })
   return id
+  })()
 }
 
 export function updateProduct(db: DB, user: SessionUser, id: number, input: ProductInput): void {
@@ -93,6 +121,7 @@ export function updateProduct(db: DB, user: SessionUser, id: number, input: Prod
     )
     .run({ ...p, id })
   assert(r.changes === 1, 'product_not_found')
+  if (input.branchIds) setProductBranches(db, id, input.branchIds)
   // Boxes received with the wrong size: only full, sealed ones are changed, each with a stock movement.
   if (input.resizeSealed) {
     const boxes = db
@@ -115,7 +144,7 @@ export function getProduct(db: DB, id: number): Product {
 }
 
 export function findByBarcode(db: DB, code: string): ProductWithStock | null {
-  return (db.prepare(`${STOCK_SQL} WHERE p.barcode = ? AND p.active = 1`).get(code.trim()) as ProductWithStock) ?? null
+  return (db.prepare(`${stockSql()} WHERE p.barcode = ? AND p.active = 1`).get(code.trim()) as ProductWithStock) ?? null
 }
 
 export function listBatches(db: DB, productId: number): Batch[] {
@@ -131,12 +160,12 @@ export function listBatches(db: DB, productId: number): Batch[] {
 
 function move(
   db: DB,
-  m: { batchId: number | null; productId: number; type: string; qty: number; invoiceId?: number | null; patientId?: number | null; userId: number | null; note?: string | null }
+  m: { batchId: number | null; productId: number; type: string; qty: number; invoiceId?: number | null; patientId?: number | null; userId: number | null; note?: string | null; from?: number; to?: number }
 ): void {
   db.prepare(
-    `INSERT INTO stock_movements(id, batch_id, product_id, type, qty, invoice_id, patient_id, user_id, note, at)
-     VALUES (${ID('stock_movements')}, ?,?,?,?,?,?,?,?,?)`
-  ).run(m.batchId, m.productId, m.type, round2(m.qty), m.invoiceId ?? null, m.patientId ?? null, m.userId, m.note ?? null, nowLocal())
+    `INSERT INTO stock_movements(id, batch_id, product_id, type, qty, invoice_id, patient_id, user_id, note, from_branch, to_branch, at)
+     VALUES (${ID('stock_movements')}, ?,?,?,?,?,?,?,?,?,?,?)`
+  ).run(m.batchId, m.productId, m.type, round2(m.qty), m.invoiceId ?? null, m.patientId ?? null, m.userId, m.note ?? null, m.from ?? null, m.to ?? null, nowLocal())
 }
 
 /** Receive N sealed boxes of a product (one batch row per box, so each box can be opened separately). */
@@ -147,11 +176,12 @@ export function receiveStock(db: DB, user: SessionUser, input: ReceiveStockInput
   const units = num(input.unitsPerBox, product.units_per_box) || product.units_per_box
   assert(units > 0, 'invalid_quantity')
   const cost = Math.max(0, num(input.costPerBox, product.cost_price))
+  const branch = activeBranch(db, input.branchId ?? MAIN_BRANCH)
   const ids: number[] = []
   db.transaction(() => {
     const stmt = db.prepare(
-      `INSERT INTO batches(id, product_id, lot_number, expiry_date, supplier, received_at, cost, qty_total, qty_remaining, status, note)
-       VALUES (${ID('batches')}, ?,?,?,?,?,?,?,?,'sealed',?)`
+      `INSERT INTO batches(id, product_id, lot_number, expiry_date, supplier, received_at, cost, qty_total, qty_remaining, status, note, branch_id)
+       VALUES (${ID('batches')}, ?,?,?,?,?,?,?,?,'sealed',?,?)`
     )
     for (let i = 0; i < boxes; i++) {
       const id = Number(
@@ -164,14 +194,16 @@ export function receiveStock(db: DB, user: SessionUser, input: ReceiveStockInput
           cost,
           units,
           units,
-          trimOrNull(input.note)
+          trimOrNull(input.note),
+          branch.id
         ).lastInsertRowid
       )
       ids.push(id)
+      if (i === 0) keepIn(db, product.id, branch.id, true)
       move(db, { batchId: id, productId: product.id, type: 'purchase', qty: units, userId: user.id, note: input.note })
     }
   })()
-  audit(db, user, 'stock_received', 'product', product.id, { boxes, lot: input.lotNumber ?? null })
+  audit(db, user, 'stock_received', 'product', product.id, { boxes, lot: input.lotNumber ?? null, ...(branch.name && { branch: branch.name }) })
   return ids
 }
 
@@ -204,6 +236,29 @@ export function discardBatch(db: DB, user: SessionUser, batchId: number, note: s
   audit(db, user, 'box_discarded', 'batch', batchId, { qty: b.qty_remaining, note })
 }
 
+/** Bring boxes to another branch. A box moves with what is left in it: the total stock doesn't change. */
+export function moveBoxes(db: DB, user: SessionUser, input: { ids: number[]; to: number }): void {
+  const to = activeBranch(db, input.to)
+  const ids = [...new Set(input.ids ?? [])]
+  assert(ids.length > 0 && ids.length <= 500, 'invalid_quantity')
+  db.transaction(() => {
+    const groups = new Map<string, { product: number; from: number; boxes: number }>()
+    for (const id of ids) {
+      const b = db.prepare('SELECT * FROM batches WHERE id = ?').get(id) as Batch | undefined
+      assert(b, 'batch_not_found')
+      assert(b.status === 'sealed' || b.status === 'opened', 'batch_closed')
+      if (b.branch_id === to.id) continue
+      db.prepare('UPDATE batches SET branch_id = ? WHERE id = ?').run(to.id, id)
+      move(db, { batchId: id, productId: b.product_id, type: 'transfer', qty: 0, userId: user.id, from: b.branch_id, to: to.id })
+      const k = `${b.product_id} ${b.branch_id}`
+      groups.set(k, { product: b.product_id, from: b.branch_id, boxes: (groups.get(k)?.boxes ?? 0) + 1 })
+    }
+    const name = (id: number): string => (db.prepare('SELECT name FROM branches WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? ''
+    for (const g of groups.values()) keepIn(db, g.product, to.id, true)
+    for (const g of groups.values()) audit(db, user, 'stock_moved', 'product', g.product, { boxes: g.boxes, ...(name(g.from) && { from: name(g.from) }), ...(to.name && { to: to.name }) })
+  })()
+}
+
 /** Correct the remaining quantity of a box after a physical count. */
 export function adjustBatch(db: DB, user: SessionUser, batchId: number, newQty: number, note: string): void {
   const b = db.prepare('SELECT * FROM batches WHERE id = ?').get(batchId) as Batch | undefined
@@ -212,6 +267,7 @@ export function adjustBatch(db: DB, user: SessionUser, batchId: number, newQty: 
   assert(q >= 0, 'invalid_quantity')
   const diff = round2(q - b.qty_remaining)
   if (diff === 0) return
+  assert(canStock(user, diff > 0 ? 'add' : 'remove'), 'forbidden')
   let status = b.status
   if (q === 0 && status === 'opened') status = 'finished'
   else if (q > 0 && status === 'finished') status = 'opened'
@@ -250,26 +306,32 @@ export interface Allocation {
 
 /**
  * Take `qty` units of a product: first from the opened box(es), then automatically open the
- * sealed box with the nearest expiry. Expired boxes are skipped. Must run inside a transaction.
+ * sealed box with the nearest expiry. Expired boxes are skipped. With a branch, only its boxes are used.
+ * Must run inside a transaction.
  */
 export function consumeStock(
   db: DB,
   user: SessionUser,
   productId: number,
   qty: number,
-  ctx: { invoiceId: number; patientId: number }
+  ctx: { invoiceId: number; patientId: number; branchId?: number | null }
 ): Allocation[] {
   const product = getProduct(db, productId)
   const today = todayLocal()
-  const batches = db
+  const everywhere = db
     .prepare(
       `SELECT * FROM batches WHERE product_id = ? AND status IN ('opened','sealed') AND qty_remaining > 0
          AND (expiry_date IS NULL OR expiry_date >= ?)
        ORDER BY CASE status WHEN 'opened' THEN 0 ELSE 1 END, opened_at, COALESCE(expiry_date, '9999-12-31'), id`
     )
     .all(productId, today) as Batch[]
-  const available = round2(batches.reduce((s, b) => s + b.qty_remaining, 0))
+  const batches = ctx.branchId == null ? everywhere : everywhere.filter((b) => b.branch_id === ctx.branchId)
+  const sum = (list: Batch[]): number => round2(list.reduce((s, b) => s + b.qty_remaining, 0))
+  const available = sum(batches)
+  // The low-stock alerts count every branch.
+  const all = sum(everywhere)
   if (available + 1e-9 < qty) {
+    if (all > available) throw new AppError('insufficient_branch', { product: product.name, available, other: round2(all - available), unit: product.unit })
     throw new AppError('insufficient_stock', { product: product.name, available, unit: product.unit })
   }
   let left = round2(qty)
@@ -302,10 +364,10 @@ export function consumeStock(
     out.push({ batchId: b.id, lotNumber: b.lot_number, qty: take })
     left = round2(left - take)
   }
-  const after = round2(available - qty)
+  const after = round2(all - qty)
   const min = product.min_stock_alert
   if (after <= 0) addNotice(db, user, productId, 'out_of_stock', { remaining: 0, invoiceId: ctx.invoiceId })
-  else if (min > 0 && after <= min && available > min) addNotice(db, user, productId, 'low_stock', { remaining: after, invoiceId: ctx.invoiceId })
+  else if (min > 0 && after <= min && all > min) addNotice(db, user, productId, 'low_stock', { remaining: after, invoiceId: ctx.invoiceId })
   return out
 }
 
@@ -325,32 +387,113 @@ export function returnStock(db: DB, user: SessionUser, batchId: number, qty: num
   ).run(RETURN_IDS + itemId, batchId, b.product_id, round2(qty), invoiceId, user.id, nowLocal())
 }
 
-export function expiringBatches(db: DB, days = 60): (Batch & { product_name: string; unit: string })[] {
+/** SQL: where a box is, when the clinic has more than one branch ('' = the main one, not named yet). */
+const BRANCH_NAME = '(SELECT br.name FROM branches br WHERE br.id = b.branch_id AND (SELECT count(*) FROM branches WHERE active = 1) > 1)'
+
+export function expiringBatches(db: DB, days = 60): (Batch & { product_name: string; unit: string; branch_name: string | null })[] {
   const limit = new Date()
   limit.setDate(limit.getDate() + days)
   return db
     .prepare(
-      `SELECT b.*, p.name AS product_name, p.unit FROM batches b JOIN products p ON p.id = b.product_id
+      `SELECT b.*, p.name AS product_name, p.unit, ${BRANCH_NAME} AS branch_name FROM batches b JOIN products p ON p.id = b.product_id
        WHERE b.status IN ('sealed','opened') AND b.qty_remaining > 0 AND b.expiry_date IS NOT NULL AND b.expiry_date <= ?
        ORDER BY b.expiry_date`
     )
-    .all(todayLocal(limit)) as (Batch & { product_name: string; unit: string })[]
+    .all(todayLocal(limit)) as (Batch & { product_name: string; unit: string; branch_name: string | null })[]
 }
 
 /** Opened boxes that must be used within N days of opening (e.g. reconstituted Botox). */
-export function openedExpiring(db: DB, withinDays = 7): (Batch & { product_name: string; unit: string; open_expiry: string })[] {
+export function openedExpiring(db: DB, withinDays = 7): (Batch & { product_name: string; unit: string; open_expiry: string; branch_name: string | null })[] {
   const limit = new Date()
   limit.setDate(limit.getDate() + withinDays)
   return db
     .prepare(
       `SELECT * FROM (
-         SELECT b.*, p.name AS product_name, p.unit,
+         SELECT b.*, p.name AS product_name, p.unit, ${BRANCH_NAME} AS branch_name,
            date(b.opened_at, '+' || p.expires_after_opening_days || ' days') AS open_expiry
          FROM batches b JOIN products p ON p.id = b.product_id
          WHERE b.status = 'opened' AND b.qty_remaining > 0 AND p.expires_after_opening_days IS NOT NULL
        ) WHERE open_expiry <= ? ORDER BY open_expiry`
     )
-    .all(todayLocal(limit)) as (Batch & { product_name: string; unit: string; open_expiry: string })[]
+    .all(todayLocal(limit)) as (Batch & { product_name: string; unit: string; open_expiry: string; branch_name: string | null })[]
+}
+
+// ---------- Branches (places where stock is kept) ----------
+
+/** The branch every clinic starts with: the same row on every laptop. It can be renamed, not removed. */
+export const MAIN_BRANCH = 1
+
+/** The branches in use, the main one first. A removed one comes back while it holds boxes (another laptop moved them there). */
+export function listBranches(db: DB): Branch[] {
+  return db
+    .prepare(
+      `SELECT * FROM (SELECT br.*, (SELECT count(*) FROM batches b WHERE b.branch_id = br.id AND b.status IN ('sealed','opened')) AS boxes FROM branches br)
+       WHERE active = 1 OR boxes > 0 ORDER BY id <> ${MAIN_BRANCH}, created_at, id`
+    )
+    .all() as Branch[]
+}
+
+export function activeBranch(db: DB, id: number): Branch {
+  const b = listBranches(db).find((x) => x.id === Number(id))
+  assert(b, 'branch_not_found')
+  return b
+}
+
+export function saveBranch(db: DB, user: SessionUser, input: { id?: number; name: string }): number {
+  const name = trimOrNull(input.name)?.slice(0, 40)
+  assert(name, 'name_required')
+  const twin = (db.prepare('SELECT id, name, active FROM branches WHERE id IS NOT ?').all(input.id ?? null) as Branch[]).filter((b) => b.name.toLowerCase() === name.toLowerCase())
+  assert(!twin.some((b) => b.active), 'branch_exists')
+  if (input.id) {
+    const r = db.prepare('UPDATE branches SET name = ?, active = 1 WHERE id = ?').run(name, input.id)
+    assert(r.changes === 1, 'branch_not_found')
+    audit(db, user, 'branch_updated', 'branch', input.id, { name })
+    return input.id
+  }
+  // The name of a removed branch: it is the same place, so it comes back.
+  if (twin[0]) db.prepare('UPDATE branches SET active = 1 WHERE id = ?').run(twin[0].id)
+  const id = twin[0]?.id ?? Number(db.prepare(`INSERT INTO branches(id, name, created_at) VALUES (${ID('branches')},?,?)`).run(name, nowLocal()).lastInsertRowid)
+  audit(db, user, 'branch_created', 'branch', id, { name })
+  return id
+}
+
+/** Is this product kept in this branch? Nothing is written when it already is as asked. */
+function keepIn(db: DB, productId: number, branchId: number, yes: boolean): void {
+  if (branchId === MAIN_BRANCH) {
+    db.prepare('UPDATE products SET in_main = ? WHERE id = ? AND in_main <> ?').run(yes ? 1 : 0, productId, yes ? 1 : 0)
+    return
+  }
+  const rows = db.prepare('SELECT id, active FROM product_branches WHERE product_id = ? AND branch_id = ? ORDER BY id').all(productId, branchId) as { id: number; active: number }[]
+  if (!yes) db.prepare('UPDATE product_branches SET active = 0 WHERE product_id = ? AND branch_id = ? AND active = 1').run(productId, branchId)
+  else if (rows.some((r) => r.active)) return
+  else if (rows[0]) db.prepare('UPDATE product_branches SET active = 1 WHERE id = ?').run(rows[0].id)
+  else db.prepare(`INSERT INTO product_branches(id, product_id, branch_id) VALUES (${ID('product_branches')},?,?)`).run(productId, branchId)
+}
+
+function setProductBranches(db: DB, productId: number, ids: number[]): void {
+  const list = listBranches(db)
+  assert(list.some((b) => ids.includes(b.id)), 'branch_needed')
+  for (const b of list) keepIn(db, productId, b.id, ids.includes(b.id))
+}
+
+/** Products the clinic already has are now kept in this branch too (without stock: that comes with the boxes). */
+export function addToBranch(db: DB, user: SessionUser, input: { branchId: number; productIds: number[] }): void {
+  const b = activeBranch(db, input.branchId)
+  const ids = [...new Set(input.productIds ?? [])]
+  assert(ids.length > 0, 'no_items')
+  db.transaction(() => {
+    for (const id of ids) keepIn(db, getProduct(db, id).id, b.id, true)
+    audit(db, user, 'branch_products_added', 'branch', b.id, { count: ids.length })
+  })()
+}
+
+/** Remove an empty branch. Its row stays, so old movements keep its name. */
+export function deleteBranch(db: DB, user: SessionUser, id: number): void {
+  const b = activeBranch(db, id)
+  assert(b.id !== MAIN_BRANCH, 'branch_main')
+  assert(b.boxes === 0, 'branch_not_empty')
+  db.prepare('UPDATE branches SET active = 0 WHERE id = ?').run(b.id)
+  audit(db, user, 'branch_deleted', 'branch', b.id, { name: b.name })
 }
 
 // ---------- Services (procedures catalog) ----------

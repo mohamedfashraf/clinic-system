@@ -108,7 +108,7 @@ interface Attention {
 export default function Dashboard(): JSX.Element {
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
-  const { isAdmin, user, settings, can } = useSession()
+  const { isAdmin, user, settings, can, canStock } = useSession()
   const tick = useLiveTick()
   const [d, setD] = useState<DashboardData | null>(null)
   // Currency of the chart (empty = the main one). The totals always show every currency.
@@ -152,6 +152,7 @@ export default function Dashboard(): JSX.Element {
     )
 
   // One "needs attention" list: low stock, expiring boxes, opened boxes, follow-ups
+  const at = (b: { branch_name: string | null }): string => (b.branch_name === null ? '' : ` · ${b.branch_name || t('branches.main')}`)
   const attention: Attention[] = [
     ...d.attention.minus.map((x) => ({
       key: `minus${x.product_id}`,
@@ -181,7 +182,7 @@ export default function Dashboard(): JSX.Element {
     ...d.openedExpiring.map((b) => ({
       key: `open${b.id}`,
       icon: <TriangleAlert size={16} color="var(--mantine-color-dimmed)" />,
-      text: `${b.product_name} (${t('inventory.opened')})`,
+      text: `${b.product_name} (${t('inventory.opened')})${at(b)}`,
       badge: (
         <Badge size="sm" variant="light" color={daysUntil(b.open_expiry) < 0 ? 'red' : 'orange'}>
           {t('dashboard.useBefore')} {b.open_expiry}
@@ -192,7 +193,7 @@ export default function Dashboard(): JSX.Element {
     ...d.expiring.map((b) => ({
       key: `exp${b.id}`,
       icon: <TriangleAlert size={16} color="var(--mantine-color-dimmed)" />,
-      text: `${b.product_name}${b.lot_number ? ` · ${b.lot_number}` : ''}`,
+      text: `${b.product_name}${b.lot_number ? ` · ${b.lot_number}` : ''}${at(b)}`,
       badge: (
         <Badge size="sm" variant="light" color={daysUntil(b.expiry_date!) < 0 ? 'red' : 'orange'}>
           {daysUntil(b.expiry_date!) < 0 ? t('inventory.expired') : `${t('inventory.expiry')} ${b.expiry_date}`}
@@ -317,7 +318,7 @@ export default function Dashboard(): JSX.Element {
           {can('appointments') && <Button variant="default" leftSection={<CalendarPlus size={16} />} onClick={() => nav('/appointments?new=1')}>
             {t('appointments.add')}
           </Button>}
-          {isAdmin && (
+          {canStock('add') && (
             <Button variant="default" leftSection={<PackagePlus size={16} />} onClick={() => nav('/inventory')}>
               {t('inventory.receive')}
             </Button>

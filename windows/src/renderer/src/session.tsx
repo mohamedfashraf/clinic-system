@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { can, type Page } from '@shared/access'
+import { can, canStock, type Page } from '@shared/access'
 import type { AppStatus, SessionUser, Settings } from '@shared/types'
 import { call } from './api'
 import { setCurrency } from './format'
@@ -12,6 +12,8 @@ interface SessionCtx {
   isAdmin: boolean
   /** May the user use this page? (custom access) */
   can: (page: Page) => boolean
+  /** May the user change stock this way? (admins, and staff for whom it was turned on) */
+  canStock: (what: 'add' | 'remove' | 'both' | 'any') => boolean
   settings: PublicSettings | null
   refresh: () => Promise<void>
   reloadSettings: () => Promise<void>
@@ -65,7 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
   const user = status?.user ?? null
   return (
     <Ctx.Provider
-      value={{ status, user, isAdmin: user?.role === 'admin', can: (p) => can(user, p), settings, refresh, reloadSettings, setSettings, logout, lastUsername }}
+      value={{ status, user, isAdmin: user?.role === 'admin', can: (p) => can(user, p), canStock: (what) => canStock(user, what), settings, refresh, reloadSettings, setSettings, logout, lastUsername }}
     >
       {children}
     </Ctx.Provider>

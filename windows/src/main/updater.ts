@@ -12,6 +12,10 @@ let beforeInstall: () => Promise<void> | void = () => {}
 // The check the app runs by itself is silent: nothing shows unless there is a new version.
 let quiet = false
 let found = ''
+/** Nothing new. A silent check only notes it (the About page shows it); it never replaces something more important. */
+function latest(version: string): void {
+  if (!quiet || ['idle', 'not-available', 'error'].includes(status.state)) send({ state: 'not-available', version })
+}
 
 function send(s: UpdaterStatus): void {
   status = s
@@ -57,9 +61,7 @@ export function initUpdater(onBeforeInstall: () => void): void {
       size: (i.files ?? []).reduce((s, f) => s + (f.size ?? 0), 0)
     })
   })
-  autoUpdater.on('update-not-available', (i) => {
-    if (!quiet) send({ state: 'not-available', version: i.version })
-  })
+  autoUpdater.on('update-not-available', (i) => latest(i.version))
   autoUpdater.on('download-progress', (p) =>
     send({ state: 'downloading', version: found, percent: p.percent, transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond })
   )
@@ -87,7 +89,7 @@ async function check(silent: boolean): Promise<void> {
       if (u) {
         found = u.version
         send({ state: 'available', version: u.version, notes: '', size: u.size })
-      } else if (!quiet) send({ state: 'not-available', version: app.getVersion() })
+      } else latest(app.getVersion())
       return
     }
     await autoUpdater.checkForUpdates()

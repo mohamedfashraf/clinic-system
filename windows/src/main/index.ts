@@ -266,7 +266,7 @@ function registerIpc(): void {
   // Names only, for the "Done by" picker on the sale screen (any logged-in user).
   handle('users:names', 'user', () => auth.listUsers().filter((x) => x.active).map((x) => x.display_name))
   handle<auth.UserInput>('users:create', 'admin', (p) => auth.createUser(p))
-  handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; access?: Page[] | null; active?: boolean; dev?: boolean }>('users:update', 'admin', (p) =>
+  handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; access?: Page[] | null; active?: boolean; dev?: boolean; stock?: number }>('users:update', 'admin', (p) =>
     auth.updateUser(p.id, p)
   )
   handle<{ id: number; password: string }>('users:resetPassword', 'admin', async (p) => {
@@ -315,7 +315,7 @@ function registerIpc(): void {
 
   // Products & stock
   // Staff only view the inventory. Their only way to change stock is a sale (invoices:create).
-  handle<{ includeInactive?: boolean }>('products:list', 'user', (p) => withoutCosts(inv.listProducts(getDb(), p ?? {})))
+  handle<{ includeInactive?: boolean; branchId?: number | null }>('products:list', 'user', (p) => withoutCosts(inv.listProducts(getDb(), p ?? {})))
   handle<Parameters<typeof inv.createProduct>[2]>('products:create', 'admin', (p, u) => inv.createProduct(getDb(), u, p))
   handle<{ id: number; data: Parameters<typeof inv.updateProduct>[3] }>('products:update', 'admin', (p, u) =>
     inv.updateProduct(getDb(), u, p.id, p.data)
@@ -326,10 +326,14 @@ function registerIpc(): void {
   })
   handle<number>('products:batches', 'user', (id) => withoutCosts(inv.listBatches(getDb(), id)))
   handle<number>('products:movements', 'user', (id, u) => cutNames(u, inv.listMovements(getDb(), id)))
-  handle<Parameters<typeof inv.receiveStock>[2]>('products:receive', 'admin', (p, u) => inv.receiveStock(getDb(), u, p))
-  handle<number>('products:openBox', 'admin', (id, u) => inv.openBox(getDb(), u, id))
-  handle<{ id: number; note: string }>('products:discard', 'admin', (p, u) => inv.discardBatch(getDb(), u, p.id, p.note))
-  handle<{ id: number; qty: number; note: string }>('products:adjust', 'admin', (p, u) => inv.adjustBatch(getDb(), u, p.id, p.qty, p.note))
+  handle<Parameters<typeof inv.receiveStock>[2]>('products:receive', 'stock', (p, u) =>
+    // Staff never see costs: theirs is the product's own.
+    inv.receiveStock(getDb(), u, u.role === 'admin' ? p : { ...p, costPerBox: undefined })
+  )
+  handle<{ ids: number[]; to: number }>('products:moveBoxes', 'stock', (p, u) => inv.moveBoxes(getDb(), u, p))
+  handle<number>('products:openBox', 'stock', (id, u) => inv.openBox(getDb(), u, id))
+  handle<{ id: number; note: string }>('products:discard', 'stock', (p, u) => inv.discardBatch(getDb(), u, p.id, p.note))
+  handle<{ id: number; qty: number; note: string }>('products:adjust', 'stock', (p, u) => inv.adjustBatch(getDb(), u, p.id, p.qty, p.note))
 
   // Stock notifications
   handle('notices:list', 'user', (_p, u) => {
@@ -339,6 +343,10 @@ function registerIpc(): void {
   handle<string>('notices:markRead', 'user', (key, u) => markNoticesRead(getDb(), u, key))
 
   // Services catalog
+  handle('branches:list', 'user', () => inv.listBranches(getDb()))
+  handle<{ id?: number; name: string }>('branches:save', 'admin', (p, u) => inv.saveBranch(getDb(), u, p))
+  handle<{ branchId: number; productIds: number[] }>('branches:addProducts', 'admin', (p, u) => inv.addToBranch(getDb(), u, p))
+  handle<number>('branches:delete', 'admin', (id, u) => inv.deleteBranch(getDb(), u, id))
   handle<{ includeInactive?: boolean }>('services:list', 'user', (p) => inv.listServices(getDb(), !!p?.includeInactive))
   handle<Parameters<typeof inv.saveService>[2]>('services:save', 'admin', (p, u) => inv.saveService(getDb(), u, p))
   handle<number>('services:delete', 'admin', (id, u) => inv.deleteService(getDb(), u, id))
