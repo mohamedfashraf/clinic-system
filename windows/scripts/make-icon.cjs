@@ -10,10 +10,10 @@ const { path } = require('../src/shared/logo.json')
 app.commandLine.appendSwitch('force-device-scale-factor', '1')
 app.disableHardwareAcceleration()
 
-/** The tile on a 512 grid; the logo takes 62% of the tile's height. */
+/** The tile on a 512 grid; the logo takes 60% of the tile's height. */
 const tile = (inset, radius) => {
   const side = 512 - 2 * inset
-  const s = (side * 0.62) / 221
+  const s = (side * 0.6) / 230
   return `<rect x="${inset}" y="${inset}" width="${side}" height="${side}" rx="${radius}" fill="#111"/>
 <path transform="translate(256 256) scale(${s}) translate(-128 -128)" d="${path}" fill="#fff"/>`
 }
