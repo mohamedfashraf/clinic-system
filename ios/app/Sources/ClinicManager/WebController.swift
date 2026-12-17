@@ -81,13 +81,11 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           const m = document.createElement('meta');
           m.name = 'viewport';
           // maximum-scale=1: iOS would otherwise zoom the whole page in whenever a small text box is tapped.
-          // iPad: the page also reaches under the home bar (it pads itself with env(safe-area-inset-bottom)).
-          m.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no' + (kind === 'ipad' ? ', viewport-fit=cover' : '');
+          // cover: the page itself also draws the area behind the clock/battery and the home bar (styles.css, --sat and --sab).
+          m.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
           (document.head || root).appendChild(m);
         }
         root.classList.add('ios', kind);
-        // iOS 26 and later: Apple's own Liquid Glass for the tab bar and menus (styles.css, html.glass).
-        if (window.CSS && CSS.supports('-apple-visual-effect', '-apple-system-glass-material')) root.classList.add('glass');
         // The saved dark/light choice from the very first frame (the app sets it too, but only once it has started):
         // no white page or white bars while it starts.
         if (!root.hasAttribute('data-mantine-color-scheme')) {
@@ -95,18 +93,16 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           try { saved = localStorage.getItem('cm.color-scheme'); } catch {}
           root.setAttribute('data-mantine-color-scheme', saved === 'dark' ? 'dark' : 'light');
         }
-        // The strips around the Dynamic Island and the home bar (drawn by Swift) take the colour of the page's own top and
-        // bottom edge, on every screen (setup, login, the app, dark mode). See-through layers (the frosted header, the dimming
-        // behind a pop-up) are mixed with what is under them, as the screen shows it, so the strip has exactly that colour.
-        // A side panel is skipped unless it is as wide as the screen: the strip belongs to the page behind it, and dims with it.
+        // Swift is told dark or light (the clock's text colour) and the page's colour, for what the page does not draw: the
+        // sides of an iPhone held sideways, and the screen while the app starts. See-through layers (the dimming behind a
+        // pop-up) are mixed with what is under them. Only what is as wide as the screen counts (no button, logo or side panel).
         const gone = (el) => el.style.opacity === '0'; // an overlay on its way out (or not in yet)
         const dimmed = () => [...document.querySelectorAll('.mantine-Drawer-overlay, .mantine-Modal-overlay')].some((o) => !gone(o));
         const rgba = (c) => { const n = (c || '').match(/[0-9.]+/g); return n && n.length >= 3 ? [+n[0], +n[1], +n[2], n.length > 3 ? +n[3] : 1] : null; };
         const edge = (y) => {
           const layers = [];
           for (const el of document.elementsFromPoint(innerWidth / 2, y)) {
-            const panel = el.closest('.mantine-Drawer-content');
-            if (panel && panel.offsetWidth < innerWidth - 1) continue;
+            if (el.getBoundingClientRect().width < innerWidth - 1) continue;
             if (/mantine-(Drawer|Modal)-overlay/.test(el.className) && gone(el)) continue;
             const p = rgba(getComputedStyle(el).backgroundColor);
             if (p && p[3] >= 0.5) { layers.push(p); if (p[3] >= 1) break; }
@@ -119,9 +115,9 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         };
         let pending = 0, last = '', lastDark = null, lastDim = false;
         const send = () => {
-          const m = { dark: root.getAttribute('data-mantine-color-scheme') === 'dark', top: edge(1), bottom: edge(innerHeight - 1), dim: dimmed() };
-          // Nothing drawn yet (styles still loading): keep the bars as they are rather than guess.
-          if (!m.top) return;
+          const m = { dark: root.getAttribute('data-mantine-color-scheme') === 'dark', bottom: edge(innerHeight - 1), dim: dimmed() };
+          // Nothing drawn yet (styles still loading): keep the colour as it is rather than guess.
+          if (!m.bottom) return;
           lastDark = m.dark;
           lastDim = m.dim;
           const k = JSON.stringify(m);
@@ -130,7 +126,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
           try { Promise.resolve(post({ look: m })).catch(() => {}) } catch {}
         };
         const look = () => {
-          // Dark/light switched, or a pop-up or panel opens or closes: the strips change at once, with the page (no waiting).
+          // Dark/light switched, or a pop-up or panel opens or closes: told at once (no waiting).
           if ((root.getAttribute('data-mantine-color-scheme') === 'dark') !== lastDark || dimmed() !== lastDim) {
             if (pending) { clearTimeout(pending); pending = 0; }
             return send();
@@ -145,6 +141,17 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         look();
         return true;
       };
+      // The keyboard covers the lowest `h` points of the page (0 = closed). Setup and login then use only the room above it, so
+      // iOS has no reason to push them up under the clock. Answers whether the page must stay in its place.
+      Object.defineProperty(window, '__cmKeyboard', { value: (h) => {
+        const root = document.documentElement;
+        root.style.setProperty('--kb', h + 'px');
+        root.classList.toggle('typing', h > 0);
+        root.classList.toggle('tight', h > 0 && innerHeight - h < 560);
+        const auth = !!document.querySelector('.auth-screen');
+        if (h > 0 && auth && document.activeElement) document.activeElement.scrollIntoView({ block: 'nearest' });
+        return h > 0 && auth;
+      } });
       if (!dress()) new MutationObserver((_, o) => { if (dress()) o.disconnect(); }).observe(document, { childList: true, subtree: true });
       document.addEventListener('DOMContentLoaded', dress, { once: true });
     })();
@@ -155,9 +162,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         // The colours of the last time (saved below): the app opens in them, not in white, while the page starts.
         let saved = UserDefaults.standard.dictionary(forKey: "look")
         let savedDark = saved?["dark"] as? Bool ?? (traitCollection.userInterfaceStyle == .dark)
-        let savedTop = Self.cssColor(saved?["top"] as? String) ?? (savedDark ? .black : .white)
-        let savedBottom = Self.cssColor(saved?["bottom"] as? String) ?? savedTop
-        view.backgroundColor = savedBottom
+        view.backgroundColor = Self.cssColor(saved?["bottom"] as? String) ?? (savedDark ? .black : .white)
         overrideUserInterfaceStyle = savedDark ? .dark : .light
         let cfg = WKWebViewConfiguration()
         cfg.setURLSchemeHandler(AppScheme(root: webRoot.appendingPathComponent("renderer")), forURLScheme: "app")
@@ -168,11 +173,6 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         cfg.userContentController = ucc
         cfg.dataDetectorTypes = []
         cfg.allowsInlineMediaPlayback = true
-        // Lets the page use the system's real glass (CSS -apple-visual-effect). Not public API, so it is asked for first;
-        // without it the page simply has solid bars.
-        if #available(iOS 26.0, *), cfg.preferences.responds(to: NSSelectorFromString("_setUseSystemAppearance:")) {
-            cfg.preferences.setValue(true, forKey: "useSystemAppearance")
-        }
         web = WKWebView(frame: view.bounds, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -185,8 +185,21 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         // When a text box gets focus iOS shifts the whole page to show it, sometimes sideways too, and does not always
         // shift it back: then buttons are not where they look. The page never moves sideways, and settles back to its
         // place when the keyboard closes.
-        offsetWatch = web.scrollView.observe(\.contentOffset, options: [.new]) { sv, _ in
+        offsetWatch = web.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
             if sv.contentOffset.x != 0 { sv.contentOffset.x = 0 }
+            if self?.pinned == true, sv.contentOffset.y != 0 { sv.contentOffset.y = 0 }
+        }
+        // Opens, closes, turns with the screen: the page is told how much of it the keyboard covers.
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let box = self.web.convert(end, from: nil)
+            // An iPad keyboard floating in the middle covers nothing the page could make room for.
+            let covered = box.maxY >= self.web.bounds.maxY - 1 ? max(0, self.web.bounds.maxY - box.minY) : 0
+            self.web.evaluateJavaScript("window.__cmKeyboard ? window.__cmKeyboard(\(Int(covered.rounded()))) : false") { [weak self] r, _ in
+                guard let self else { return }
+                self.pinned = r as? Bool ?? false
+                if self.pinned { self.web.scrollView.contentOffset = .zero }
+            }
         }
         NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
             guard let sv = self?.web.scrollView, sv.contentOffset != .zero else { return }
@@ -198,30 +211,13 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         if #available(iOS 16.4, *) { web.isInspectable = true }
         #endif
         view.addSubview(web)
-        // The screens stay inside the safe area: never under the Dynamic Island / notch, the status bar or the home bar
-        // (nor the island's side in landscape). The strips outside show the view's background colour.
+        // The page covers the screen from top to bottom and draws the area behind the clock/battery and the home bar itself, so
+        // that always changes together with the rest of it. Sideways it stays clear of the Dynamic Island.
         web.translatesAutoresizingMaskIntoConstraints = false
         let safe = view.safeAreaLayoutGuide
-        let pad = UIDevice.current.userInterfaceIdiom == .pad
-        for strip in [topStrip, bottomStrip] {
-            strip.translatesAutoresizingMaskIntoConstraints = false
-            strip.backgroundColor = strip === topStrip ? savedTop : savedBottom
-            view.addSubview(strip)
-        }
-        bottomStrip.isHidden = pad
         NSLayoutConstraint.activate([
-            topStrip.topAnchor.constraint(equalTo: view.topAnchor),
-            topStrip.bottomAnchor.constraint(equalTo: safe.topAnchor),
-            topStrip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            topStrip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            bottomStrip.topAnchor.constraint(equalTo: safe.bottomAnchor),
-            bottomStrip.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            bottomStrip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            bottomStrip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            web.topAnchor.constraint(equalTo: safe.topAnchor),
-            // iPad: the app uses the screen down to its edge, like the iPad's own apps (nothing important sits under the thin
-            // home bar: the page keeps a margin there). iPhone: the home bar keeps its own strip.
-            web.bottomAnchor.constraint(equalTo: pad ? view.bottomAnchor : safe.bottomAnchor),
+            web.topAnchor.constraint(equalTo: view.topAnchor),
+            web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
         ])
@@ -242,7 +238,7 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
               let body = message.body as? [String: Any] else { return replyHandler(nil, "forbidden") }
         if let look = body["look"] as? [String: Any] {
             let dim = look["dim"] as? Bool ?? false
-            setLook(dark: look["dark"] as? Bool ?? false, dim: dim, top: Self.cssColor(look["top"] as? String), bottom: Self.cssColor(look["bottom"] as? String))
+            setLook(dark: look["dark"] as? Bool ?? false, dim: dim, color: Self.cssColor(look["bottom"] as? String))
             // Not the dimmed colours: the app would open in them next time.
             if !dim { UserDefaults.standard.set(look, forKey: "look") }
             return replyHandler("ok", nil)
@@ -252,21 +248,17 @@ final class WebController: UIViewController, WKScriptMessageHandlerWithReply, WK
         engine.invoke(channel: channel, payload: body["payload"] as? String ?? "") { json in replyHandler(json, nil) }
     }
 
-    /// The iPhone strips outside the page (status bar / Dynamic Island, home bar, landscape sides) take the colour of the
-    /// page's top and bottom edge; the status bar text follows light/dark.
-    private let topStrip = UIView(), bottomStrip = UIView()
-
+    /// While the keyboard is open on setup or login the page stays where it is (it made room itself).
+    private var pinned = false
     private var dimmed = false
 
-    private func setLook(dark: Bool, dim: Bool, top: UIColor?, bottom: UIColor?) {
-        let fallback: UIColor = dark ? .black : .white
+    /// The clock's text follows light/dark; the sides of an iPhone held sideways (outside the page) take the page's colour.
+    private func setLook(dark: Bool, dim: Bool, color: UIColor?) {
         let paint = { [self] in
-            topStrip.backgroundColor = top ?? fallback
-            bottomStrip.backgroundColor = bottom ?? top ?? fallback
-            view.backgroundColor = bottom ?? top ?? fallback
+            view.backgroundColor = color ?? (dark ? .black : .white)
             web.backgroundColor = view.backgroundColor
         }
-        // A pop-up or side panel opens or closes: the strips dim and clear as smoothly as the page (same time as in App.tsx).
+        // A pop-up or side panel opens or closes: the sides dim and clear as smoothly as the page (same time as in App.tsx).
         if dim != dimmed { UIView.animate(withDuration: 0.26, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: paint) } else { paint() }
         dimmed = dim
         overrideUserInterfaceStyle = dark ? .dark : .light

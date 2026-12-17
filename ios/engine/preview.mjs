@@ -48,24 +48,21 @@ const bridge = fs.readFileSync(path.join(here, '../app/Sources/ClinicManager/Web
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 const pages = []
-async function open(name, viewport, ua) {
+async function open(name, viewport, ua, insets) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: ua, locale: LANG })
   const page = await ctx.newPage()
+  // The room the clock/battery and the home bar take, as on the real device.
+  await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets })
   await page.exposeFunction('__cmHostInvoke', (c, p) => eng.api(c, p ? JSON.parse(p) : undefined).then((r) => JSON.stringify(r)))
   await page.addInitScript(bridge)
   // iOS scrollbars float over the page and take no room; Edge's would push everything aside on the pictures.
   await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: '::-webkit-scrollbar{display:none!important}' }))))
   await page.addInitScript((l) => localStorage.setItem('cm.lang', l), LANG)
-  // GLASS=1: the iOS 26 layout (floating tab bar). Edge has no Apple glass, so a plain blur stands in for it on the pictures.
-  if (process.env.GLASS) await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
-    document.documentElement.classList.add('glass')
-    document.head.append(Object.assign(document.createElement('style'), { textContent: 'html.glass .tabbar, html.glass .mantine-Menu-dropdown { backdrop-filter: blur(14px) saturate(1.6); background: color-mix(in srgb, var(--ios-card) 55%, transparent) !important; box-shadow: 0 4px 24px rgba(0,0,0,.14) }' }))
-  }))
   if (process.env.DARK) await page.addInitScript(() => localStorage.setItem('cm.color-scheme', 'dark'))
   page.on('pageerror', (e) => console.error(`[${name} page error]`, e.message))
   page.on('console', (m) => m.type() === 'error' && console.error(`[${name} console]`, m.text()))
   await page.goto(URL_)
-  pages.push({ name, page })
+  pages.push({ name, page, insets })
   return page
 }
 eng.onEmit((event, json) => {
@@ -75,20 +72,29 @@ eng.onEmit((event, json) => {
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const devices = [
-  ['iphone', { width: 393, height: 759 }, IPHONE],
-  ['iphone-land', { width: 734, height: 372 }, IPHONE],
-  ['ipad', { width: 820, height: 1180 }, IPAD],
-  ['ipad-land', { width: 1180, height: 820 }, IPAD]
+  ['iphone', { width: 393, height: 852 }, IPHONE, { top: 59, bottom: 34 }],
+  ['iphone-land', { width: 734, height: 393 }, IPHONE, { top: 0, bottom: 21 }],
+  ['ipad', { width: 820, height: 1180 }, IPAD, { top: 32, bottom: 20 }],
+  ['ipad-land', { width: 1180, height: 820 }, IPAD, { top: 32, bottom: 20 }]
 ]
 
 const shot = async (page, name) => {
   await page.waitForTimeout(700)
   await page.screenshot({ path: path.join(SHOTS, name + '.png') })
+  // Nothing to read or tap sits under the clock/battery (or a button under the home bar).
+  const { insets } = pages.find((p) => p.page === page)
+  const under = await page.evaluate(({ top, bottom }) => [...document.querySelectorAll('button, input, a, h1, h2, h3, .auth-head svg')].filter((e) => {
+    const b = e.getBoundingClientRect()
+    if (!b.width || !b.height || ((!top || b.top >= top - 1) && b.bottom <= innerHeight - (bottom ? 8 : 0) + 1)) return false
+    const at = document.elementFromPoint(b.left + b.width / 2, b.top < top - 1 ? Math.max(b.top + 1, 1) : Math.min(b.bottom - 1, innerHeight - 1))
+    return at && (at === e || e.contains(at)) && !(b.bottom > innerHeight - 8 && e.closest('.page-scroll, .mantine-Modal-body, .mantine-Drawer-content, .auth-screen'))
+  }).map((e) => e.tagName + ' ' + (e.textContent || e.className.baseVal || e.className).slice(0, 40)), insets)
+  if (under.length) throw new Error(`${name}: under the clock or the home bar: ${under.join(' | ')}`)
 }
 
 // First screen (setup) on every size.
-for (const [name, vp, ua] of devices) {
-  const page = await open(name, vp, ua)
+for (const [name, vp, ua, insets] of devices) {
+  const page = await open(name, vp, ua, insets)
   await page.waitForTimeout(1500)
   await shot(page, `${name}-01-setup`)
 }
@@ -117,6 +123,9 @@ for (const { name, page } of pages) {
   for (const [n, r] of routes) {
     await page.evaluate((h) => (location.hash = h), r)
     await shot(page, `${name}-${n}`)
+    // The page area ends exactly where the tab bar starts.
+    const gap = await page.evaluate(() => { const f = document.querySelector('.mantine-AppShell-footer'); return f ? f.getBoundingClientRect().top - document.querySelector('.page-scroll').getBoundingClientRect().bottom : 0 })
+    if (Math.abs(gap) > 1) throw new Error(`${name} ${n}: the page and the tab bar overlap or leave a gap (${gap})`)
     // Lists end inside their card: nothing (a button, an amount) is cut off at the edge.
     const cut = await page.evaluate(() => [...document.querySelectorAll('.page-scroll table')].flatMap((tb) => {
       const c = tb.closest('.mantine-Card-root')?.getBoundingClientRect()
@@ -155,7 +164,7 @@ for (const { name, page } of pages) {
 
 for (const { name, page } of pages) {
   // Branches: the product with its boxes, the branches, choosing products for one, users.
-  // The side panel slides in, and the strip behind the clock and battery dims with the page: it never takes the panel's colour.
+  // The side panel slides in, and the colour told to Swift dims with the page: it never takes the panel's colour.
   await page.evaluate(() => (location.hash = '#/inventory'))
   await page.waitForTimeout(900)
   const before = await page.evaluate(() => window.__look)
@@ -176,10 +185,10 @@ for (const { name, page } of pages) {
   await page.evaluate(() => (location.hash = '#/inventory'))
   await page.waitForTimeout(900)
   const after = await page.evaluate(() => window.__look)
-  console.log(name, 'strip:', before.top, '->', during.look.top, during.look.dim, '->', after.top, '| panel', during.panel, during.wide ? '(full width)' : '', '| positions while sliding', moved)
+  console.log(name, 'sides:', before.bottom, '->', during.look.bottom, during.look.dim, '->', after.bottom, '| panel', during.panel, during.wide ? '(full width)' : '', '| positions while sliding', moved)
   if (moved < 4) throw new Error(name + ': the panel does not slide')
-  if (!during.look.dim || after.dim || after.top !== before.top) throw new Error(name + ': the strip did not dim and come back')
-  if (!during.wide && during.look.top === during.panel) throw new Error(name + ": the strip took the panel's colour")
+  if (!during.look.dim || after.dim || after.bottom !== before.bottom) throw new Error(name + ': the sides did not dim and come back')
+  if (!during.wide && during.look.bottom === during.panel) throw new Error(name + ": the sides took the panel's colour")
   await page.evaluate(() => (location.hash = '#/'))
   await page.waitForTimeout(300)
   await page.evaluate(() => (location.hash = '#/inventory?tab=branches'))
@@ -221,6 +230,17 @@ for (const { name, page } of pages) {
   await page.reload()
   await page.waitForTimeout(1200)
   await shot(page, `${name}-11-login`)
+  // With the keyboard open the whole form stays in the room above it, also clear of the clock.
+  const kb = { iphone: 336, 'iphone-land': 209, ipad: 400, 'ipad-land': 420 }[name]
+  const fits = await page.evaluate((h) => {
+    document.querySelector('input[type=password]').focus()
+    const pinned = window.__cmKeyboard(h)
+    const b = document.querySelector('.auth-card button[type=submit]').getBoundingClientRect(), f = document.activeElement.getBoundingClientRect()
+    return { pinned, bottom: b.bottom, field: [f.top, f.bottom], room: innerHeight - h }
+  }, kb)
+  if (!fits.pinned || fits.field[0] < 0 || fits.field[1] > fits.room || (name !== 'iphone-land' && fits.bottom > fits.room)) throw new Error(`${name}: login does not fit above the keyboard: ${JSON.stringify(fits)}`)
+  await shot(page, `${name}-11b-login-keyboard`)
+  await page.evaluate(() => window.__cmKeyboard(0))
 }
 
 console.log('shots in', SHOTS)

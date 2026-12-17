@@ -806,7 +806,7 @@ html.iphone .mantine-Modal-inner {
 html.iphone .mantine-Modal-content:not([data-full-screen]) {
   flex: 0 0 100% !important;
   max-width: 100% !important;
-  max-height: 94dvh !important;
+  max-height: calc(100dvh - var(--sat) - 10px) !important;
   border-radius: 14px 14px 0 0 !important;
 }
 html.iphone .mantine-Drawer-content {
@@ -868,7 +868,7 @@ html.ios .mantine-Popover-dropdown {
 html.ios .mantine-Menu-item {
   min-height: 42px;
 }
-/* Solid bars with a hairline. Glass only where iOS has the real one (html.glass, at the end): never an imitation of it. */
+/* Solid bars with a hairline: no glass and no blur (the owner did not like it). */
 html.ios .mantine-AppShell-header,
 html.ios .mantine-AppShell-footer {
   background: var(--ios-bar);
@@ -940,7 +940,7 @@ html.ios .mantine-Anchor-root {
 html.ios .auth-screen {
   background: var(--ios-card) !important;
   align-items: flex-start !important;
-  padding: 44px 22px 64px !important;
+  padding: calc(44px + var(--sat)) 22px calc(64px + var(--sab)) !important;
 }
 html.ios .auth-screen > .mantine-Stack-root {
   max-height: 100% !important;
@@ -1283,7 +1283,7 @@ html.ios .time-pick .mantine-SegmentedControl-label {
 /* iPad: the welcome/login content keeps a comfortable width in the middle of the big screen. */
 html.ipad .auth-screen {
   align-items: center !important;
-  padding: 40px 24px 64px !important;
+  padding: calc(40px + var(--sat)) 24px calc(64px + var(--sab)) !important;
 }
 html.ipad .auth-screen > .mantine-Stack-root {
   width: 460px !important;
@@ -1613,42 +1613,6 @@ html.iphone .page-scroll .mantine-Table-table {
 html.ios[data-mantine-color-scheme='dark'] .navbar {
   background: transparent;
 }
-/* iOS 26+: Apple's own Liquid Glass (set by the bridge in WebController.swift). As in Apple's apps only what floats over the
-   page is glass: the tab bar, which the page scrolls under, and menus. backdrop-filter must not be used on the same element. */
-html.glass .tabbar,
-html.glass .mantine-Menu-dropdown {
-  -apple-visual-effect: -apple-system-glass-material;
-  background: transparent !important;
-  border: none !important;
-}
-html.glass .mantine-Menu-dropdown {
-  border-radius: 22px;
-  padding: 8px;
-}
-html.glass .mantine-Menu-item {
-  border-radius: 14px;
-}
-html.glass.iphone .tabbar {
-  inset-inline: 14px;
-  width: auto;
-  bottom: 4px;
-  height: 60px;
-  padding: 4px;
-  border-radius: 30px;
-}
-html.glass.iphone .tabbar .tab {
-  border-radius: 26px;
-}
-html.glass.iphone .tabbar .tab[data-active] {
-  background: rgba(118, 118, 128, 0.16);
-}
-html.glass.iphone .page-scroll {
-  height: calc(100dvh - var(--app-shell-header-offset, 48px));
-  padding-bottom: 88px;
-  /* the page fades out at the home bar instead of being cut */
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
-}
 /* The line under a row of tabs stays whole while the tabs scroll sideways. */
 html.ios .mantine-Tabs-list[data-orientation='horizontal']::before {
   display: none;
@@ -1691,7 +1655,7 @@ html.ios .mantine-Drawer-body {
 }
 /* iPhone: messages appear above the tab bar, not over it. */
 html.iphone .mantine-Notifications-root[data-position^='bottom'] {
-  bottom: 76px;
+  bottom: calc(76px + var(--sab));
 }
 /* iPad upright: the red amount of a recent sale says enough without its word, and the row fits. */
 @media (max-width: 1000px) {
@@ -1712,4 +1676,73 @@ html.iphone .mantine-Notifications-root[data-position^='bottom'] {
 /* Chart lines stay in the background in dark mode too. */
 [data-mantine-color-scheme='dark'] .recharts-cartesian-grid line {
   stroke: var(--mantine-color-default-border);
+}
+/* ---------- iPhone/iPad: the page covers the whole screen ----------
+   It draws the area behind the clock/battery and the home bar itself, so that area is one piece with the page: same colour,
+   same moment (dark/light, pop-ups). --sat and --sab are how much of the top and bottom those take. */
+html.ios {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+}
+html.ios .mantine-AppShell-header {
+  padding-top: var(--sat);
+}
+/* Mantine adds the home bar to this height by itself; here the given height has it already. */
+html.ios .mantine-AppShell-footer {
+  height: var(--app-shell-footer-height);
+  padding-bottom: var(--sab);
+}
+html.ios .mantine-Drawer-header,
+html.ios .mantine-Modal-content[data-full-screen] .mantine-Modal-header {
+  padding-top: calc(var(--mb-padding, 16px) + var(--sat));
+}
+html.ios .mantine-Drawer-body {
+  padding-bottom: calc(var(--mb-padding, 16px) + var(--sab));
+}
+html.ios .mantine-Spotlight-inner {
+  padding-top: calc(var(--sat) + 8px);
+}
+html.ios .dev-console > header {
+  padding-top: calc(10px + var(--sat));
+}
+html.ios .dev-console .dev-body {
+  padding-bottom: calc(24px + var(--sab));
+}
+html.iphone .preauth-footer {
+  padding-bottom: calc(6px + var(--sab)) !important;
+}
+/* iPhone sheets stand on the bottom edge: their last row keeps clear of the home bar. */
+html.iphone .mantine-Modal-body {
+  padding-bottom: calc(var(--mb-padding, 16px) + var(--sab));
+}
+html.iphone .mantine-Modal-body form > .mantine-Stack-root > .mantine-Group-root:last-child {
+  margin-bottom: calc(-1 * var(--mb-padding, 16px) - var(--sab));
+  padding-bottom: calc(12px + var(--sab));
+}
+/* Setup and login while the keyboard is open (classes set by the bridge): only the room above it is used, and when that is
+   little the logo steps aside. Nothing slides under the clock. */
+/* Behind the keyboard, while it slides, the same colour as the screen. */
+html.ios body:has(.auth-screen) {
+  background: var(--ios-card);
+}
+html.ios.typing .auth-screen {
+  scroll-padding: 12px;
+  overflow-y: auto;
+  height: calc(100dvh - var(--kb, 0px)) !important;
+  padding-bottom: 16px !important;
+}
+html.ios.typing .preauth-footer {
+  display: none;
+}
+html.ios.tight .auth-screen {
+  align-items: flex-start !important;
+  padding-top: calc(16px + var(--sat)) !important;
+}
+html.ios.tight .auth-head {
+  margin-bottom: 16px !important;
+}
+html.ios.tight .auth-head svg,
+html.ios.tight .auth-head > .mantine-SegmentedControl-root,
+html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-child {
+  display: none;
 }

@@ -206,9 +206,10 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
 
   return (
     <AppShell
-      header={{ height: phone ? 48 : 52 }}
+      // iPhone/iPad: both bars also cover the area behind the clock and the home bar (styles.css, --sat and --sab).
+      header={{ height: IS_IOS ? `calc(${phone ? 48 : 52}px + var(--sat))` : 52 }}
       navbar={phone ? undefined : { width: narrow ? 60 : 200, breakpoint: 0 }}
-      footer={phone ? { height: 56 } : undefined}
+      footer={phone ? { height: 'calc(56px + var(--sab))' } : undefined}
       padding={0}
     >
       <AppShell.Header>
