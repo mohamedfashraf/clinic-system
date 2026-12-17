@@ -185,11 +185,11 @@ export default function PatientProfile(): JSX.Element {
           <Group>
             {seeMoney && <><Stack gap={0} align="center">
               <Text size="xs" c="dimmed">{t('patients.balance')}</Text>
-              <Text fw={700} c={p.balance.length > 0 ? 'red' : 'teal'}><Amount a={p.balance} /></Text>
+              <Text fw={600} c={p.balance.length > 0 ? 'red' : 'teal'}><Amount a={p.balance} /></Text>
             </Stack>
             <Stack gap={0} align="center" mx="md">
               <Text size="xs" c="dimmed">{t('patients.totalSpent')}</Text>
-              <Text fw={700}><Amount a={p.totalSpent} /></Text>
+              <Text fw={600}><Amount a={p.totalSpent} /></Text>
             </Stack></>}
             {pt.phone && (
               <Button

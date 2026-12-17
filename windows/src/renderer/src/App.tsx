@@ -10,8 +10,11 @@ import {
   Table,
   Tabs,
   TextInput,
+  type CSSVariablesResolver,
   type MantineColorsTuple,
+  type VariantColorsResolver,
   createTheme,
+  defaultVariantColorsResolver,
   DirectionProvider,
   Loader,
   localStorageColorSchemeManager,
@@ -51,18 +54,48 @@ import Appointments from './pages/Appointments'
 import Reports from './pages/Reports'
 import SettingsPage from './pages/Settings'
 
-// Black / charcoal accent. In dark mode a charcoal shade is used, and
-// autoContrast picks readable text on buttons in both modes.
+// Black / charcoal accent; in dark mode it turns off-white with black text (cssVars below).
 const ink: MantineColorsTuple = ['#f5f5f5', '#e8e8e8', '#cfcfcf', '#b4b4b4', '#9c9c9c', '#8a8a8a', '#6e6e6e', '#4a4a4a', '#2b2b2b', '#111111']
+
+// One neutral ramp per mode, with no blue in it: backgrounds, lines and the three text roles all come from here.
+const gray: MantineColorsTuple = ['#fafafa', '#f4f4f5', '#ececee', '#e2e2e5', '#d3d3d7', '#adadb2', '#6b6b71', '#505055', '#37373b', '#222225']
+const dark: MantineColorsTuple = ['#d6d6d8', '#b8b8bb', '#98989d', '#6a6a6f', '#414145', '#2b2b2e', '#1d1d1f', '#131314', '#0e0e0f', '#080809']
+
+const cssVars: CSSVariablesResolver = () => ({
+  variables: {},
+  light: { '--ink-on': '#fff', '--mantine-color-default-border': '#e2e2e5' },
+  dark: {
+    '--ink-on': '#111',
+    '--mantine-primary-color-contrast': '#111',
+    ...Object.fromEntries(
+      ['ink', 'dark'].flatMap((c) => [
+        [`--mantine-color-${c}-filled`, '#ececee'],
+        [`--mantine-color-${c}-filled-hover`, '#ffffff'],
+        [`--mantine-color-${c}-light`, 'rgba(255, 255, 255, 0.08)'],
+        [`--mantine-color-${c}-light-hover`, 'rgba(255, 255, 255, 0.12)'],
+        [`--mantine-color-${c}-light-color`, '#d6d6d8']
+      ])
+    )
+  }
+})
+
+// Text on a filled black/off-white control follows the mode.
+const variantColors: VariantColorsResolver = (input) => {
+  const r = defaultVariantColorsResolver(input)
+  return input.variant === 'filled' && (input.color === 'ink' || input.color === 'dark') ? { ...r, color: 'var(--ink-on)' } : r
+}
 
 // Compact, dense UI: smaller controls, tighter tables and cards.
 const theme = createTheme({
-  colors: { ink },
+  colors: { ink, gray, dark },
+  variantColorResolver: variantColors,
+  radius: { sm: '8px' },
   primaryColor: 'ink',
   primaryShade: { light: 9, dark: 7 },
   autoContrast: true,
   fontFamily: 'Cairo, "Segoe UI", Tahoma, sans-serif',
   headings: {
+    fontWeight: '600',
     fontFamily: 'Cairo, "Segoe UI", Tahoma, sans-serif',
     sizes: { h2: { fontSize: '1.35rem' }, h3: { fontSize: '1.15rem' } }
   },
@@ -70,7 +103,7 @@ const theme = createTheme({
   // Whoever asked the device for less motion gets none.
   respectReducedMotion: true,
   components: {
-    Button: Button.extend({ defaultProps: { size: 'sm' } }),
+    Button: Button.extend({ defaultProps: { size: 'sm', color: 'ink' } }),
     Table: Table.extend({ defaultProps: { verticalSpacing: 10, horizontalSpacing: 'sm', fz: 'sm' } }),
     TextInput: TextInput.extend({ defaultProps: { size: 'sm' } }),
     NumberInput: NumberInput.extend({ defaultProps: { size: 'sm' } }),
@@ -78,7 +111,7 @@ const theme = createTheme({
     Tabs: Tabs.extend({ defaultProps: { color: 'ink' } }),
     NavLink: NavLink.extend({ styles: { root: { paddingBlock: 6 } } }),
     // Same corner radius as buttons everywhere: no rounded "pill" shapes.
-    Badge: Badge.extend({ defaultProps: { radius: 'sm', tt: 'none' }, styles: { label: { overflow: 'visible' } } }),
+    Badge: Badge.extend({ defaultProps: { radius: 'sm', tt: 'none', color: 'ink' }, styles: { root: { fontWeight: 600 }, label: { overflow: 'visible' } } }),
     Progress: Progress.extend({ defaultProps: { radius: 'sm' } }),
     SegmentedControl: SegmentedControl.extend({ defaultProps: { radius: 'sm' } }),
     Avatar: Avatar.extend({ defaultProps: { radius: 'sm' } }),
@@ -150,7 +183,7 @@ function Providers(): JSX.Element {
   const { i18n } = useTranslation()
   return (
     <DirectionProvider initialDirection={i18n.language === 'ar' ? 'rtl' : 'ltr'} detectDirection={false}>
-      <MantineProvider theme={theme} colorSchemeManager={colorSchemeManager} defaultColorScheme="light">
+      <MantineProvider theme={theme} cssVariablesResolver={cssVars} colorSchemeManager={colorSchemeManager} defaultColorScheme="light">
         <DirectionSync />
         <DatesProvider settings={{ locale: i18n.language, firstDayOfWeek: 6 }}>
           <ModalsProvider modalProps={{ centered: true, radius: 'sm', zIndex: 250 }}>

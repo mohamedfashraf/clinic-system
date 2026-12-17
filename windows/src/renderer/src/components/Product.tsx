@@ -182,7 +182,7 @@ function Flow({ items }: { items: { value: ReactNode; label: string; icon?: Reac
           <Stack gap={0} align="center" style={{ flex: 1, minWidth: 0 }}>
             <Group gap={6} wrap="nowrap">
               {x.icon}
-              <Text fw={700} className="num">{x.value}</Text>
+              <Text fw={600} className="num">{x.value}</Text>
             </Group>
             <Text size="xs" c="dimmed" ta="center">{x.label}</Text>
           </Stack>
@@ -440,7 +440,7 @@ function Stat({ value, label, badge }: { value: ReactNode; label: string; badge?
   return (
     <Card withBorder padding="sm">
       <Group gap={6}>
-        <Text size="xl" fw={700} lh={1.2} className="num">{value}</Text>
+        <Text size="xl" fw={600} lh={1.2} className="num">{value}</Text>
         {badge}
       </Group>
       <Text size="xs" c="dimmed">{label}</Text>
@@ -574,7 +574,7 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
     <Drawer opened={!!open} onClose={onClose} size="lg" position="right" closeOnEscape={!inFront} trapFocus={!inFront}
       title={
         <div>
-          <Text fw={700} size="lg" lh={1.2}>{product.name}</Text>
+          <Text fw={600} size="lg" lh={1.2}>{product.name}</Text>
           <Text size="xs" c="dimmed">
             {[product.brand, product.category && t(`inventory.categories.${product.category}`, product.category), `${money(product.sell_price)} / ${unit}`].filter(Boolean).join(' · ')}
           </Text>
@@ -616,7 +616,7 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
                     <BoxLevel product={product} remaining={b.qty_remaining} total={b.qty_total} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <Group gap={6} align="baseline">
-                        <Text fw={700} size="lg" className="num">{qty(b.qty_remaining)}</Text>
+                        <Text fw={600} size="lg" className="num">{qty(b.qty_remaining)}</Text>
                         <Text size="sm" c="dimmed">{t('inventory.ofTotal', { total: qty(b.qty_total), unit })}</Text>
                         {usual && <Badge size="sm" variant="light" color="gray">{t('inventory.enoughFor', { n: patientsFor(b.qty_remaining, usual) })}</Badge>}
                       </Group>
@@ -644,7 +644,7 @@ export function ProductDrawer({ product: open, branches, branch, covered, onClos
                     <Group wrap="nowrap">
                       <Group gap={6} wrap="nowrap" w={72} style={{ flexShrink: 0 }}>
                         <IconBox size={26} strokeWidth={1.6} />
-                        <Text fw={700} size="lg" className="num ltr">× {g.length}</Text>
+                        <Text fw={600} size="lg" className="num ltr">× {g.length}</Text>
                       </Group>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <Text size="sm" fw={500}>{t('inventory.inEach', { size: `${qty(b.qty_remaining)} ${unit}` })}</Text>

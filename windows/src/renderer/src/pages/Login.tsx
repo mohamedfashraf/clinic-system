@@ -3,7 +3,8 @@ import { Swap } from '../components/Swap'
 import { L } from '../components/FieldLabel'
 import { useState } from 'react'
 import { Anchor, Button, Card, Center, CopyButton, Group, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
-import { Check, Copy, Lock as IconLock, Stethoscope as IconStethoscope } from 'lucide-react'
+import { Check, Copy, Lock as IconLock } from 'lucide-react'
+import { Logo } from '../components/Logo'
 import { useTranslation } from 'react-i18next'
 import { call, errorText, showOk } from '../api'
 import { useSession } from '../session'
@@ -47,7 +48,7 @@ export default function Login(): JSX.Element {
       <Card shadow="md" radius="sm" p="lg" w={420} className="auth-card" maw="100%" mah="100%" style={{ overflowY: "auto" }}>
         <Group justify="space-between" mb="md" className="auth-head">
           <Group gap="xs">
-            <IconStethoscope size={30} color="var(--mantine-primary-color-filled)" />
+            <Logo />
             <Title order={3}>{t('app.name')}</Title>
           </Group>
           <LangSwitch />

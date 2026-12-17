@@ -216,7 +216,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
         <Group h="100%" px={phone ? 'sm' : 'md'} justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flexShrink: 1 }}>
             {settings?.clinicLogo && <img src={settings.clinicLogo} style={{ height: 36, maxWidth: 90, objectFit: 'contain' }} />}
-            <Text fw={700} size={phone ? 'md' : 'lg'} truncate="end" maw={phone ? 150 : tiny ? 160 : 320}>
+            <Text fw={600} size={phone ? 'md' : 'lg'} truncate="end" maw={phone ? 150 : tiny ? 160 : 320}>
               {clinicName || t('app.name')}
             </Text>
           </Group>
@@ -310,7 +310,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 </Menu.Target>
                 <Menu.Dropdown>
                   {more.map((l) => (
-                    <Menu.Item key={l.to} component={RouterLink} to={l.to} leftSection={<l.icon size={18} strokeWidth={1.7} />} fw={isActive(l.to) ? 700 : undefined}>
+                    <Menu.Item key={l.to} component={RouterLink} to={l.to} leftSection={<l.icon size={18} strokeWidth={1.7} />} fw={isActive(l.to) ? 600 : undefined}>
                       {l.label}
                     </Menu.Item>
                   ))}
@@ -332,7 +332,6 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 aria-label={l.label}
                 leftSection={<l.icon size={18} strokeWidth={1.6} />}
                 active={l.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(l.to)}
-                variant="filled"
                 style={{ borderRadius: "var(--mantine-radius-sm)", marginBottom: 1, justifyContent: narrow ? "center" : undefined }}
                 styles={narrow ? { section: { marginInline: 0 } } : undefined}
               />

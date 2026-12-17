@@ -301,11 +301,11 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
           <Group justify="space-between">
             <div>
               {can('patients') ? (
-                <Anchor component={Link} to={`/patients/${d.patient.id}`} fw={700} size="lg" onClick={onClose}>
+                <Anchor component={Link} to={`/patients/${d.patient.id}`} fw={600} size="lg" onClick={onClose}>
                   {d.patient.full_name}
                 </Anchor>
               ) : (
-                <Text fw={700} size="lg">{d.patient.full_name}</Text>
+                <Text fw={600} size="lg">{d.patient.full_name}</Text>
               )}
               <Text size="sm" c="dimmed">
                 {inv.date} · {t('invoice.performedBy')}: {inv.performed_by ?? inv.created_by_name ?? '—'}
@@ -352,7 +352,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
             <Stack gap={4}>
               <Group justify="space-between"><Text>{t('invoice.subtotal')}</Text><Text className="num">{money(inv.subtotal, inv.currency)}</Text></Group>
               {inv.discount > 0 && <Group justify="space-between"><Text>{t('invoice.discount')}</Text><Text className="num">- {money(inv.discount, inv.currency)}</Text></Group>}
-              <Group justify="space-between"><Text fw={700}>{t('invoice.total')}</Text><Text fw={700} className="num">{money(inv.total, inv.currency)}</Text></Group>
+              <Group justify="space-between"><Text fw={600}>{t('invoice.total')}</Text><Text fw={600} className="num">{money(inv.total, inv.currency)}</Text></Group>
               <Group justify="space-between"><Text c="teal">{t('invoice.paid')}</Text><Text c="teal" className="num">{money(inv.paid, inv.currency)}</Text></Group>
               <Group justify="space-between"><Text c={inv.remaining > 0 ? 'red' : undefined}>{t('invoice.remaining')}</Text><Text className="num" c={inv.remaining > 0 ? 'red' : undefined}>{money(inv.remaining, inv.currency)}</Text></Group>
               <Divider my={4} />

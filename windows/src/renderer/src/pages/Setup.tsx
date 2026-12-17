@@ -2,7 +2,8 @@ import { IS_IOS, PreAuthFooter } from '../components/AppFooter'
 import { L } from '../components/FieldLabel'
 import { useEffect, useState } from 'react'
 import { Alert, Anchor, Button, Card, Center, Checkbox, Group, PasswordInput, SegmentedControl, SimpleGrid, Stack, Stepper, Text, TextInput, Title, UnstyledButton } from '@mantine/core'
-import { ArchiveRestore as IconDatabaseImport, ChevronLeft, ChevronRight, Hospital, Stethoscope as IconStethoscope, UserPlus, type LucideIcon } from 'lucide-react'
+import { ArchiveRestore as IconDatabaseImport, ChevronLeft, ChevronRight, Hospital, UserPlus, type LucideIcon } from 'lucide-react'
+import { Logo } from '../components/Logo'
 import { useTranslation } from 'react-i18next'
 import type { BackupHeader, Lang } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -147,7 +148,7 @@ export default function Setup(): JSX.Element {
       <Card shadow="md" radius="sm" p="lg" w={680} className="auth-card" maw="100%" mah="100%" style={{ overflowY: "auto" }}>
         <Group justify="space-between" mb="sm" wrap="nowrap" className="auth-head">
           <Group>
-            <IconStethoscope size={28} color="var(--mantine-primary-color-filled)" />
+            <Logo />
             <div>
               <Title order={4}>{t('setup.title')}</Title>
               <Text c="dimmed" size="xs">

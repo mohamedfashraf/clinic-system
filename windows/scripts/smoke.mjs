@@ -176,10 +176,10 @@ try {
   await page.getByLabel('الحساسية').fill('ليدوكايين')
   await page.getByRole('dialog').getByRole('button', { name: 'حفظ' }).click()
   await page.waitForTimeout(800)
-  await page.getByPlaceholder('ابحث وأضف خدمة…').click()
+  await page.getByPlaceholder('إضافة خدمة').click()
   await page.keyboard.type('حقن')
   await page.getByRole('option', { name: /حقن فيلر/ }).click()
-  await page.getByPlaceholder('ابحث وأضف منتجاً…').click()
+  await page.getByPlaceholder('إضافة منتج').click()
   await page.getByRole('option', { name: /Juvederm Voluma/ }).click()
   // The usual amount per patient is prefilled; this patient takes a whole box.
   const lineQty = page.getByRole('textbox', { name: 'الكمية' }).last()
@@ -236,7 +236,7 @@ try {
   await page.getByRole('textbox', { name: 'العملة' }).click()
   await page.getByRole('option', { name: 'USD', exact: true }).click()
   if (await page.getByText('سعر الصرف').count()) throw new Error('the sale still asks for an exchange rate')
-  await page.getByPlaceholder('ابحث وأضف خدمة…').click()
+  await page.getByPlaceholder('إضافة خدمة').click()
   await page.getByRole('option', { name: /حقن فيلر/ }).click()
   await page.waitForTimeout(400)
   // The EGP price must not become a USD price: it has to be typed.

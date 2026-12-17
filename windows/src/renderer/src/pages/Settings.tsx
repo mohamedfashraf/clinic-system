@@ -37,10 +37,10 @@ import {
   TextInput,
   Textarea,
   Title,
-  Anchor,
-  ThemeIcon
+  Anchor
 } from '@mantine/core'
-import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Laptop as IconLaptop, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Plus as IconPlus } from 'lucide-react'
+import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Laptop as IconLaptop, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus } from 'lucide-react'
+import { Logo } from '../components/Logo'
 import { useTranslation } from 'react-i18next'
 import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, BackupStatus, Role, Settings, SyncDevice, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -631,11 +631,9 @@ function UpdatesTab(): JSX.Element {
   return (
     <Stack>
       <Group gap="md" wrap="nowrap">
-        <ThemeIcon size={56} radius="sm" color="dark">
-          <IconPlus size={30} strokeWidth={3} />
-        </ThemeIcon>
+        <Logo />
         <div>
-          <Text fw={700} size="lg">{t('app.name')}</Text>
+          <Text fw={600} size="lg">{t('app.name')}</Text>
           <Text size="sm" c="dimmed">{t('settings.aboutTagline')}</Text>
         </div>
       </Group>

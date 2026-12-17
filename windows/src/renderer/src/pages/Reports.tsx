@@ -8,7 +8,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useTranslation } from 'react-i18next'
 import type { Amounts, ProfitData, ReportData } from '@shared/types'
 import { call, showError } from '../api'
-import { addDays, amountsText, money, parseYmd, qty, today, ymd } from '../format'
+import { addDays, amountsText, axisMoney, money, parseYmd, qty, today, ymd } from '../format'
 import { L } from '../components/FieldLabel'
 import { Amount } from '../components/Amount'
 import { PageHeader } from '../components/common'
@@ -127,7 +127,7 @@ function Profit({ d }: { d: ProfitData }): JSX.Element {
                 <Table.Td className="num">{money(p.sales)}</Table.Td>
                 <Table.Td className="num">{money(p.cost)}</Table.Td>
                 <Table.Td className="num">{p.waste > 0 ? money(p.waste) : '—'}</Table.Td>
-                <Table.Td className="num" fw={700} c={red(p.profit)}>{money(p.profit)}</Table.Td>
+                <Table.Td className="num" fw={600} c={red(p.profit)}>{money(p.profit)}</Table.Td>
                 <Table.Td className="num" c={red(p.profit) ?? 'dimmed'}>{margin(p)}</Table.Td>
               </Table.Tr>
             ))}
@@ -198,7 +198,7 @@ export default function Reports(): JSX.Element {
             ] as [string, ReactNode][]).map(([k, v]) => (
               <Card withBorder key={k}>
                 <Text size="sm" c="dimmed">{k}</Text>
-                <Text fw={700} size="lg" className="num" component="div">{v}</Text>
+                <Text fw={600} size="lg" className="num" component="div">{v}</Text>
               </Card>
             ))}
           </div>
@@ -208,11 +208,11 @@ export default function Reports(): JSX.Element {
               <div style={{ width: '100%', height: 190, direction: 'ltr' }}>
                 <ResponsiveContainer>
                   <BarChart data={everyDay(d.revenueByDay, range[0], range[1])}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="day" fontSize={11} tickFormatter={(v: string) => v.slice(5)} />
-                    <YAxis fontSize={11} width={70} />
+                    <CartesianGrid vertical={false} />
+                    <XAxis dataKey="day" fontSize={11} tickFormatter={(v: string) => v.slice(5)} tickLine={false} axisLine={false} />
+                    <YAxis fontSize={11} width={56} tickLine={false} axisLine={false} tickFormatter={axisMoney} />
                     <Tooltip formatter={(v: number) => money(v, d.shownCurrency)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
-                    <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" maxBarSize={28} radius={[3, 3, 0, 0]} />
+                    <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" maxBarSize={28} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

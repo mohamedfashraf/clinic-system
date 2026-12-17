@@ -38,7 +38,7 @@ cmp -s "$SQL/sqlite3.h" "$APP/Sources/CNative/include/sqlite3.h" || cp "$SQL/sql
 
 echo "== icon"
 mkdir -p "$APP/Resources"
-cp "$IOS/app-icon.png" "$APP/Resources/AppIcon.png"  # full-bleed, no transparency (ios/make-icon.mjs)
+cp "$IOS/app-icon.png" "$APP/Resources/AppIcon.png"  # full-bleed, no transparency (windows/scripts/make-icon.cjs)
 
 # Version shown in iOS Settings = the Windows app's version.
 VERSION="$(cd "$WIN" && node -p "require('./package.json').version")"

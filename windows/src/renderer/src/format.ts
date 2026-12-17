@@ -18,6 +18,9 @@ export function money(n: number | null | undefined, cur?: string | null): string
   return `${v} ${c}`
 }
 
+/** A round amount beside a chart: "6,000". */
+export const axisMoney = (n: number): string => n.toLocaleString('en-US')
+
 /** The currency as written next to amounts: "EGP", or "ج.م" in Arabic. */
 export function currencyLabel(code: string): string {
   return i18n.language === 'ar' ? (AR_CURRENCY[code] ?? code) : code

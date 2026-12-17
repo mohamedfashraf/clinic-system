@@ -12,18 +12,15 @@ import {
   Stack,
   Table,
   Text,
-  ThemeIcon,
   Title,
   Tooltip as MTooltip,
   UnstyledButton
 } from '@mantine/core'
 import {
-  Banknote,
   Calendar,
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
-  Clock,
   MessageCircle,
   Package,
   PackagePlus,
@@ -32,10 +29,9 @@ import {
   TriangleAlert,
   TrendingDown,
   TrendingUp,
-  UserPlus,
-  Users
+  UserPlus
 } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
 import { BackupStatusBox, useBackupStatus } from '../components/BackupStatus'
@@ -43,7 +39,7 @@ import { Amount } from '../components/Amount'
 import { DocNo } from '../components/DocNo'
 import type { DashboardData } from '@shared/types'
 import { call, showError } from '../api'
-import { daysUntil, docNo, money, qty, short, timeOf } from '../format'
+import { axisMoney, daysUntil, docNo, money, qty, short, timeOf } from '../format'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { Empty } from '../components/Empty'
@@ -52,24 +48,19 @@ import { DashboardSkeleton } from '../components/Loading'
 import PatientForm from '../components/PatientForm'
 import InvoiceDrawer from '../components/InvoiceDrawer'
 
-/** One stat card. Same black style for all; `extra` holds the comparison badge or a hint. */
-function Stat({ label, value, icon, extra, onClick }: { label: string; value: ReactNode; icon: ReactNode; extra?: ReactNode; onClick?: () => void }): JSX.Element {
+/** One stat card. The number is the card; `extra` holds the comparison badge or a hint. */
+function Stat({ label, value, extra, onClick }: { label: string; value: ReactNode; extra?: ReactNode; onClick?: () => void }): JSX.Element {
   const body = (
     <Card withBorder padding="md" h="100%" className="stat">
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Stack gap={2} miw={0}>
+        <Stack gap={4} miw={0}>
           <Text size="sm" c="dimmed">
             {label}
           </Text>
-          <Text fw={700} size="xl" className="num" component="div">
+          <Text fw={600} size="xl" className="num" component="div">
             {value}
           </Text>
           {extra}
         </Stack>
-        <ThemeIcon size={36} variant="light" color="dark">
-          {icon}
-        </ThemeIcon>
-      </Group>
     </Card>
   )
   return onClick ? (
@@ -81,15 +72,12 @@ function Stat({ label, value, icon, extra, onClick }: { label: string; value: Re
   )
 }
 
-function Section({ title, icon, action, children, className }: { title: string; icon: ReactNode; action?: ReactNode; children: ReactNode; className?: string }): JSX.Element {
+function Section({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }): JSX.Element {
   return (
     <Card withBorder padding="md" className={className}>
-      {/* The link on the side keeps its full size; a long title wraps next to its icon instead. */}
+      {/* The link on the side keeps its full size; a long title wraps instead. */}
       <Group justify="space-between" mb="sm" wrap="nowrap" align="flex-start">
-        <Group gap={8} wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'inline-flex', flexShrink: 0, marginTop: 3 }}>{icon}</span>
-          <Text fw={600}>{title}</Text>
-        </Group>
+        <Text fw={600} style={{ flex: 1, minWidth: 0 }}>{title}</Text>
         {action && <div style={{ flexShrink: 0 }}>{action}</div>}
       </Group>
       {children}
@@ -108,7 +96,7 @@ interface Attention {
 export default function Dashboard(): JSX.Element {
   const { t, i18n } = useTranslation()
   const nav = useNavigate()
-  const { isAdmin, user, settings, can, canStock } = useSession()
+  const { isAdmin, settings, can, canStock } = useSession()
   const tick = useLiveTick()
   const [d, setD] = useState<DashboardData | null>(null)
   // Currency of the chart (empty = the main one). The totals always show every currency.
@@ -127,8 +115,6 @@ export default function Dashboard(): JSX.Element {
 
   const rtl = i18n.language === 'ar'
   const Chevron = rtl ? ChevronLeft : ChevronRight
-  const hour = new Date().getHours()
-  const greeting = hour < 12 ? t('dashboard.goodMorning') : hour < 17 ? t('dashboard.goodAfternoon') : t('dashboard.goodEvening')
   const dateLabel = new Date().toLocaleDateString(rtl ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   // This month vs the same days of last month
@@ -247,7 +233,6 @@ export default function Dashboard(): JSX.Element {
             <Section
               className="grow"
               title={t('dashboard.todayAppointments')}
-              icon={<Calendar size={18} />}
               action={
                 <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/appointments')}>
                   {t('dashboard.viewAll')}
@@ -269,7 +254,7 @@ export default function Dashboard(): JSX.Element {
                       style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}
                     >
                       <Group wrap="nowrap" gap="md">
-                        <Text fw={700} className="num" w={76}>
+                        <Text fw={600} className="num" w={76}>
                           {timeOf(a.start_at)}
                         </Text>
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -295,18 +280,17 @@ export default function Dashboard(): JSX.Element {
 
   return (
     <Stack gap="sm" className="fill dash-page">
-      {/* Greeting + quick actions */}
+      {/* Today + quick actions */}
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
         <div>
           <Title order={2} className="page-title">
-            {greeting}
-            {rtl ? '، ' : ', '}
-            {user?.displayName}
-          </Title>
-          <Text c="dimmed" size="sm">
             {dateLabel}
-            {backup?.level === 'ok' && backup.last && <span className="num last-backup"><span> · </span>{t('backups.last', { date: short(backup.last) })}</span>}
-          </Text>
+          </Title>
+          {backup?.level === 'ok' && backup.last && (
+            <Text c="dimmed" size="sm" className="num">
+              {t('backups.last', { date: short(backup.last) })}
+            </Text>
+          )}
         </div>
         <Group gap="xs">
           {can('sale') && <Button leftSection={<Plus size={16} />} onClick={() => nav('/new')}>
@@ -334,7 +318,6 @@ export default function Dashboard(): JSX.Element {
           <Stat
             label={t('dashboard.todayRevenue')}
             value={<Amount a={d.todayRevenue} stacked />}
-            icon={<Banknote size={20} />}
             extra={
               <Text size="xs" c="dimmed">
                 {t('dashboard.todayInvoices')}: {d.todayInvoices}
@@ -342,12 +325,11 @@ export default function Dashboard(): JSX.Element {
             }
           />
         )}
-        {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={<Amount a={d.monthRevenue} stacked />} icon={<Receipt size={20} />} extra={deltaBadge} />}
+        {isAdmin && <Stat label={t('dashboard.monthRevenue')} value={<Amount a={d.monthRevenue} stacked />} extra={deltaBadge} />}
         {isAdmin && (
           <Stat
             label={t('dashboard.outstanding')}
             value={<Amount a={d.outstanding} stacked />}
-            icon={<Clock size={20} />}
             onClick={() => nav('/patients?owing=1')}
             extra={
               <Text size="xs" c="dimmed">
@@ -356,11 +338,10 @@ export default function Dashboard(): JSX.Element {
             }
           />
         )}
-        {!isAdmin && can('invoices') && <Stat label={t('dashboard.todayInvoices')} value={d.todayInvoices} icon={<Receipt size={20} />} />}
+        {!isAdmin && can('invoices') && <Stat label={t('dashboard.todayInvoices')} value={d.todayInvoices} />}
         {can('patients') && <Stat
           label={t('dashboard.patients')}
           value={d.patientsCount}
-          icon={<Users size={20} />}
           onClick={() => nav('/patients')}
           extra={
             <Text size="xs" c="dimmed">
@@ -377,7 +358,6 @@ export default function Dashboard(): JSX.Element {
               <Section
                 className="grow"
                 title={t('reports.revenue')}
-                icon={<Banknote size={18} />}
                 action={
                   <Group gap="xs" wrap="nowrap">
                   <CurrencyPicker currencies={d.currencies} value={d.shownCurrency} onChange={setCur} />
@@ -397,11 +377,14 @@ export default function Dashboard(): JSX.Element {
                   <div style={{ position: 'absolute', inset: 0 }}>
                   <ResponsiveContainer>
                     <BarChart data={chartData} margin={{ left: -10, right: 4, top: 4 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" fontSize={10} interval="preserveStartEnd" />
-                      <YAxis fontSize={10} width={52} />
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" tickLine={false} axisLine={false} />
+                      <YAxis fontSize={11} width={56} tickLine={false} axisLine={false} tickFormatter={axisMoney} />
                       <Tooltip formatter={(v: number) => money(v, d.shownCurrency)} cursor={{ fill: 'var(--mantine-color-gray-light)' }} />
-                      <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" fill="var(--mantine-primary-color-filled)" maxBarSize={28} radius={[3, 3, 0, 0]} />
+                      <Bar isAnimationActive={false} name={t('reports.revenue')} dataKey="revenue" maxBarSize={28} radius={[4, 4, 0, 0]}>
+                        {/* Today (or this month) in black, the days before it quiet. */}
+                        {chartData.map((x, i) => <Cell key={x.label} fill={i === chartData.length - 1 ? 'var(--mantine-primary-color-filled)' : 'var(--chart-quiet)'} />)}
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                   </div>
@@ -411,7 +394,6 @@ export default function Dashboard(): JSX.Element {
             {can('invoices') && <Section
               className={isAdmin ? undefined : 'grow'}
               title={t('dashboard.recentSales')}
-              icon={<Receipt size={18} />}
               action={
                 <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/invoices')}>
                   {t('dashboard.viewAll')}
@@ -458,10 +440,9 @@ export default function Dashboard(): JSX.Element {
         <div className="col">
             {(can('inventory') || can('patients')) && <Section
               title={t('dashboard.needsAttention')}
-              icon={<TriangleAlert size={18} />}
               action={
                 attention.length > 0 && (
-                  <Badge variant="filled" color="orange">
+                  <Badge variant="light" color="orange">
                     {attention.length}
                   </Badge>
                 )

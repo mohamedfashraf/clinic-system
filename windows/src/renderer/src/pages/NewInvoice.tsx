@@ -264,15 +264,15 @@ export default function NewInvoice(): JSX.Element {
           <Group gap="xl">
             <Stack gap={0} align="center">
               <Text size="sm" c="dimmed">{t('invoice.total')}</Text>
-              <Text fw={700} className="num">{m(total)}</Text>
+              <Text fw={600} className="num">{m(total)}</Text>
             </Stack>
             <Stack gap={0} align="center">
               <Text size="sm" c="dimmed">{t('invoice.paidNow')}</Text>
-              <Text fw={700} c="teal" className="num">{m(paidNum)}</Text>
+              <Text fw={600} c="teal" className="num">{m(paidNum)}</Text>
             </Stack>
             <Stack gap={0} align="center">
               <Text size="sm" c="dimmed">{t('invoice.remaining')}</Text>
-              <Text fw={700} c={remaining > 0 ? 'red' : undefined} className="num">{m(remaining)}</Text>
+              <Text fw={600} c={remaining > 0 ? 'red' : undefined} className="num">{m(remaining)}</Text>
             </Stack>
           </Group>
           {result.receipt && (
@@ -515,7 +515,7 @@ export default function NewInvoice(): JSX.Element {
           <Card withBorder className="total">
             <Stack gap="sm" className="fill">
               <Group justify="space-between" wrap="nowrap">
-                <Text fw={700} size="lg">
+                <Text fw={600} size="lg">
                   {t('invoice.payment')}
                 </Text>
                 <Select
@@ -562,8 +562,8 @@ export default function NewInvoice(): JSX.Element {
               />
               <Divider />
               <Group justify="space-between">
-                <Text fw={700} size="lg">{t('invoice.total')}</Text>
-                <Text fw={700} size="lg" className="num">{m(total)}</Text>
+                <Text fw={600} size="lg">{t('invoice.total')}</Text>
+                <Text fw={600} size="lg" className="num">{m(total)}</Text>
               </Group>
               <NumberInput
                 label={<L k="invoice.paidNow" />}

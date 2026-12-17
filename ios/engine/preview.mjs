@@ -135,7 +135,7 @@ for (const { name, page } of pages) {
   }
   // A sale line: the price can be typed, and every box of the row is inside the screen.
   await page.evaluate(() => (location.hash = '#/new'))
-  await page.getByPlaceholder(LANG === 'ar' ? 'ابحث وأضف منتجاً…' : 'Search and add a product…').click()
+  await page.getByPlaceholder(LANG === 'ar' ? 'إضافة منتج' : 'Add a product').click()
   await page.getByRole('option', { name: /Juvederm/ }).click()
   await page.locator('.sale-num input').last().fill('5500')
   await page.locator('.sale-default').scrollIntoViewIfNeeded()
