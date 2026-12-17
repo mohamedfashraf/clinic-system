@@ -41,7 +41,7 @@ import {
 } from '@mantine/core'
 import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Laptop as IconLaptop, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus } from 'lucide-react'
 import { Logo } from '../components/Logo'
-import { HelloIcon, HelloModal } from '../components/HelloLogin'
+import { HelloSwitch } from '../components/HelloLogin'
 import { useTranslation } from 'react-i18next'
 import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, BackupStatus, Role, Settings, SyncDevice, UpdaterStatus, User } from '@shared/types'
 import { call, showError, showOk } from '../api'
@@ -589,17 +589,11 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
 function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Element {
   const { t } = useTranslation()
   const [code, setCode] = useState<string | null>(null)
-  const [hello, setHello] = useState(false)
   return (
     <Stack>
       <NumberInput label={<L k="settings.autoLock" />} value={s.autoLockMinutes} onChange={(v) => patch({ autoLockMinutes: Number(v) || 0 })} min={0} max={240} w={360} />
       <Card withBorder>
-        <Text fw={600}>{t('hello.title')}</Text>
-        <Text size="sm" c="dimmed" mb="sm">{t('hello.hint')}</Text>
-        <Button style={{ alignSelf: 'flex-start' }} variant="light" leftSection={<HelloIcon />} onClick={() => setHello(true)}>
-          {t('hello.manage')}
-        </Button>
-        <HelloModal opened={hello} onClose={() => setHello(false)} />
+        <HelloSwitch />
       </Card>
       <Card withBorder>
         <Text fw={600}>{t('settings.recoveryTitle')}</Text>

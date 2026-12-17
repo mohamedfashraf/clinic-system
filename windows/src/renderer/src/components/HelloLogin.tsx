@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Group, Modal, PasswordInput, Stack, Text } from '@mantine/core'
+import { Alert, Button, Group, Modal, PasswordInput, Stack, Switch, Text } from '@mantine/core'
 import { Fingerprint, ScanFace, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { HelloStatus } from '@shared/types'
-import { ApiError, call, errorText, showOk } from '../api'
+import { ApiError, call, errorText, showError, showOk } from '../api'
 import { useSession } from '../session'
 import { IS_IOS } from './AppFooter'
 import { L } from './FieldLabel'
@@ -25,6 +25,50 @@ export const usesHello = (s: HelloStatus | null, username: string): boolean =>
   !!s?.kind && s.users.some((u) => u.toLowerCase() === username.trim().toLowerCase())
 /** The person closed the question: nothing to complain about. */
 export const helloCancelled = (e: unknown): boolean => e instanceof ApiError && e.code === 'hello_cancelled'
+
+/** Settings > Security: the switch shows at a glance whether it is on. Turning it on asks for the password first. */
+export function HelloSwitch(): JSX.Element {
+  const { t } = useTranslation()
+  const { user } = useSession()
+  const [s, reload] = useHello()
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const on = usesHello(s, user?.username ?? '')
+  const none = !!s && !s.kind
+  const turnOff = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      await call('auth:helloDisable')
+      showOk(t('hello.nowOff'))
+    } catch (e) {
+      showError(e)
+    } finally {
+      await reload()
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <Group justify="space-between" wrap="nowrap" align="flex-start" gap="md">
+        <Stack gap={4}>
+          <Text fw={600}>{t('hello.title')}</Text>
+          <Text size="sm" c="dimmed">{none ? t(IS_IOS ? 'hello.noneIos' : 'hello.none') : t('hello.hint')}</Text>
+        </Stack>
+        <Switch
+          size="md"
+          labelPosition="left"
+          label={s ? t(on ? 'hello.on' : 'hello.off') : ''}
+          aria-label={t('hello.title')}
+          checked={on}
+          disabled={!s || none || busy}
+          onChange={(e) => (e.currentTarget.checked ? setOpen(true) : void turnOff())}
+          style={{ flexShrink: 0 }}
+        />
+      </Group>
+      <HelloModal opened={open} onClose={() => { setOpen(false); void reload() }} />
+    </>
+  )
+}
 
 /** Turn the fingerprint/face/PIN login on or off, for the logged-in user on this device. */
 export function HelloModal({ opened, onClose }: { opened: boolean; onClose: () => void }): JSX.Element {
