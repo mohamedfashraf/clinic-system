@@ -49,7 +49,7 @@ final class UINatives: NSObject {
             let id = a[1].int
             let s = a[0].str
             DispatchQueue.main.async {
-                guard let url = URL(string: s), ["https", "http", "whatsapp", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") else {
+                guard let url = URL(string: s), ["https", "http", "whatsapp", "mailto", "tel", "sidestore"].contains(url.scheme?.lowercased() ?? "") else {
                     return self.engine.finish(id) { _ in false }
                 }
                 UIApplication.shared.open(url) { ok in self.engine.finish(id) { _ in ok } }

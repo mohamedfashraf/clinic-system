@@ -8,7 +8,16 @@ import fs from 'fs'
 import path from 'path'
 import { startEngine } from './fake-native.mjs'
 
-const { api, DATA, P, events, shared, previewed, printed, stop } = startEngine(process.argv[2])
+// GitHub's release files, faked (the update check).
+let release = '0.0.1', hasIpa = true, sideStore = true
+const reply = (status, text = '', headers = {}) => Promise.resolve({ status, headers, body: new Uint8Array(Buffer.from(text)) })
+const { api, DATA, P, events, shared, previewed, printed, opened, stop } = startEngine(process.argv[2], {
+  fetch: (method, url) =>
+    url.endsWith('/latest/download/latest.yml') ? reply(200, `version: ${release}\nfiles:\n  - url: x.exe\n`)
+    : url.endsWith('.ipa') ? (hasIpa ? reply(200, '', { 'content-length': '2161361' }) : reply(404))
+    : undefined,
+  canOpen: (u) => sideStore || !u.startsWith('sidestore:')
+})
 const ok = async (channel, payload) => {
   const r = await api(channel, payload)
   if (!r.ok) throw new Error(`${channel}: ${JSON.stringify(r)}`)
@@ -72,6 +81,27 @@ step('daily backup')
 await ok('backup:runNow')
 const autos = await ok('backup:listAuto')
 must(autos.length >= 1, 'auto backups ' + JSON.stringify(autos))
+
+step('update through SideStore')
+must((await ok('updater:check')).state === 'not-available', 'an older release must not be offered')
+release = '99.0.0'
+hasIpa = false
+must((await ok('updater:check')).state === 'not-available', 'a release without its iPhone file must not be offered')
+release = '99.0.0/../x'
+must((await ok('updater:check')).state === 'error', 'a strange version must be refused')
+release = '99.0.0'
+hasIpa = true
+const up = await ok('updater:check')
+must(up.state === 'available' && up.version === '99.0.0' && up.size === 2161361, 'update offered: ' + JSON.stringify(up))
+const backups = (await ok('backup:listAuto')).length
+await ok('updater:download')
+const ipa = 'https://github.com/mohamedfashraf/clinic-system/releases/download/v99.0.0/ClinicManager-99.0.0.ipa'
+must(new URL(opened.at(-1)).protocol === 'sidestore:' && new URL(opened.at(-1)).searchParams.get('url') === ipa, 'SideStore link: ' + opened.at(-1))
+must((await ok('backup:listAuto')).length > backups, 'a backup is made before the update')
+must((await ok('updater:status')).state === 'available', 'the button stays if the person cancels in SideStore')
+sideStore = false
+await ok('updater:download')
+must(opened.at(-1).startsWith('https://github.com/'), 'without SideStore the download page opens')
 
 step('logout, wrong password, login')
 await ok('auth:logout')

@@ -215,7 +215,7 @@ export function startEngine(dataDir, opts = {}) {
     dbAutocommit: (h) => !dbs.get(h).inTransaction,
 
     fetch: (id, method, url, headers, body, timeout) =>
-      answer(id, fetch(url, { method, headers, body: body ? B(body) : undefined, signal: AbortSignal.timeout(timeout) }).then(async (r) => ({
+      answer(id, opts.fetch?.(method, url) ?? fetch(url, { method, headers, body: body ? B(body) : undefined, signal: AbortSignal.timeout(timeout) }).then(async (r) => ({
         status: r.status,
         headers: Object.fromEntries(r.headers),
         body: U8(Buffer.from(await r.arrayBuffer()))
@@ -234,7 +234,7 @@ export function startEngine(dataDir, opts = {}) {
     pickFiles: (json, id) => answer(id, Promise.resolve(opts.pick ? opts.pick(JSON.parse(json)) : pickNext.splice(0))),
     shareFile: (p) => shared.push(p),
     previewFile: (p, id) => (previewed.push(p), answer(id, Promise.resolve(true))),
-    openURL: (u, id) => (opened.push(u), answer(id, Promise.resolve(true))),
+    openURL: (u, id) => (opened.push(u), answer(id, Promise.resolve(opts.canOpen ? opts.canOpen(u) : true))),
     clipboardText: () => clipboard,
     htmlToPdf: (html, size, id) => answer(id, Promise.resolve(U8(Buffer.from(`%PDF-1.4\n% ${size} harness\n${'x'.repeat(2000)}\n%%EOF`)))),
     printHtml: (html, size, id) => (printed.push(html.length), answer(id, Promise.resolve(true))),

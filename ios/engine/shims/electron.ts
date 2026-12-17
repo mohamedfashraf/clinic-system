@@ -23,7 +23,7 @@ export function start(): void {
 
 const paths: Record<string, string> = {}
 export const app = {
-  // false: no Windows auto-updater (an iPhone app is updated by installing it again) and no developer tools
+  // false: no Windows auto-updater (SideStore installs updates, see src/main/updater-ios.ts) and no developer tools
   isPackaged: false,
   getVersion: (): string => __APP_VERSION__,
   getName: (): string => 'Clinic Manager',

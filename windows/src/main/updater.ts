@@ -1,6 +1,11 @@
 import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { platform } from 'os'
 import type { UpdaterStatus } from '@shared/types'
+import { findIosUpdate, openIosUpdate } from './updater-ios'
+
+// iPhone/iPad: the same button, but SideStore does the installing (updater-ios.ts).
+const IOS = (platform() as string) === 'ios'
 
 let status: UpdaterStatus = { state: 'idle' }
 let beforeInstall: () => Promise<void> | void = () => {}
@@ -27,6 +32,11 @@ const FEED = 'https://github.com/mohamedfashraf/clinic-system/releases/latest/do
 /** Updates come from this repo's GitHub Releases. */
 export function initUpdater(onBeforeInstall: () => void): void {
   beforeInstall = onBeforeInstall
+  if (IOS) {
+    setTimeout(() => void check(true), 5_000)
+    setInterval(() => void check(true), 60 * 60 * 1000)
+    return
+  }
   if (!app.isPackaged) {
     status = { state: 'dev' }
     return
@@ -72,6 +82,14 @@ async function check(silent: boolean): Promise<void> {
   if (silent && (status.state === 'checking' || status.state === 'available')) return
   quiet = silent
   try {
+    if (IOS) {
+      const u = await findIosUpdate()
+      if (u) {
+        found = u.version
+        send({ state: 'available', version: u.version, notes: '', size: u.size })
+      } else if (!quiet) send({ state: 'not-available', version: app.getVersion() })
+      return
+    }
     await autoUpdater.checkForUpdates()
   } catch (e) {
     if (!quiet) send({ state: 'error', message: String((e as Error).message).slice(0, 300) })
@@ -80,7 +98,7 @@ async function check(silent: boolean): Promise<void> {
 
 /** "Check for updates" was pressed. Only offers the update; downloading needs its own click. */
 export async function checkForUpdates(): Promise<UpdaterStatus> {
-  if (!app.isPackaged) return { state: 'dev' }
+  if (!app.isPackaged && !IOS) return { state: 'dev' }
   if (!downloading && status.state !== 'downloaded') send({ state: 'checking' })
   await check(false)
   return status
@@ -88,6 +106,7 @@ export async function checkForUpdates(): Promise<UpdaterStatus> {
 
 let downloading = false
 export async function downloadUpdate(): Promise<void> {
+  if (IOS) return handToSideStore()
   if (!app.isPackaged || downloading || status.state === 'downloaded') return
   downloading = true
   quiet = false
@@ -97,6 +116,22 @@ export async function downloadUpdate(): Promise<void> {
     await autoUpdater.downloadUpdate()
   } catch (e) {
     send({ state: 'error', message: String((e as Error).message).slice(0, 300) })
+  } finally {
+    downloading = false
+  }
+}
+
+/** iPhone/iPad: a safety backup, then SideStore takes over. The button stays, in case the person cancels there. */
+async function handToSideStore(): Promise<void> {
+  if (downloading || status.state !== 'available') return
+  downloading = true
+  try {
+    try {
+      await beforeInstall()
+    } catch (e) {
+      console.error('pre-update backup failed', e)
+    }
+    await openIosUpdate(found)
   } finally {
     downloading = false
   }

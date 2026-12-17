@@ -13,7 +13,7 @@ const ID = 'update-nudge'
 /**
  * When another laptop/iPad of the clinic already runs a newer version, this one is told to update (once per version
  * each time the app is opened). Windows: one click downloads it (the menu then offers the restart). iPhone/iPad: opens
- * the download page, the new .ipa is installed with SideStore.
+ * SideStore with the new version.
  */
 export function UpdateNudge(): null {
   const { t } = useTranslation()
@@ -30,10 +30,10 @@ export function UpdateNudge(): null {
           shown.current = n.version
           const update = async (): Promise<void> => {
             notifications.hide(ID)
-            if (IS_IOS) return void call('app:openReleases').catch(showError)
             try {
               const u = await call<UpdaterStatus>('updater:check')
               if (u.state === 'available') await call('updater:download')
+              else if (IS_IOS) await call('app:openReleases')
             } catch (e) {
               showError(e)
             }
@@ -47,7 +47,7 @@ export function UpdateNudge(): null {
               <Stack gap={8} mt={4}>
                 <Text size="sm">{t(IS_IOS ? 'sync.newerIos' : 'sync.newerText', { name: n.name, version: n.version })}</Text>
                 <Button size="xs" leftSection={<Download size={14} />} onClick={() => void update()} style={{ alignSelf: 'flex-start' }}>
-                  {t(IS_IOS ? 'sync.openDownloads' : 'sync.updateNow')}
+                  {t('sync.updateNow')}
                 </Button>
               </Stack>
             )

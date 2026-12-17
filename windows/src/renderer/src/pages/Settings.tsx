@@ -625,11 +625,9 @@ function UpdatesTab(): JSX.Element {
             <IconGithub size={14} /> {AUTHOR}
           </Anchor>
         )}
-        {!IS_IOS && (
-          <Group mt="md" wrap="nowrap">
-            <UpdateCheck />
-          </Group>
-        )}
+        <Group mt="md" wrap="nowrap">
+          <UpdateCheck />
+        </Group>
       </Card>
 
       {u.state === 'available' && u.notes && (
@@ -639,7 +637,7 @@ function UpdatesTab(): JSX.Element {
         </Card>
       )}
       <VersionHistory current={status?.version} />
-      {!IS_IOS && <Text size="xs" c="dimmed">{t('settings.autoUpdateNote')}</Text>}
+      <Text size="xs" c="dimmed">{t(IS_IOS ? 'settings.iosUpdateNote' : 'settings.autoUpdateNote')}</Text>
     </Stack>
   )
 }

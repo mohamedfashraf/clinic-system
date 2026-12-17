@@ -1,6 +1,6 @@
 // Libraries that only make sense on Windows.
 
-/** electron-updater: never used (app.isPackaged is false on iOS; the app is updated by installing it again). */
+/** electron-updater: never used (app.isPackaged is false on iOS; SideStore installs updates, see src/main/updater-ios.ts). */
 export const autoUpdater = {
   setFeedURL: (): void => undefined,
   on: (): void => undefined,

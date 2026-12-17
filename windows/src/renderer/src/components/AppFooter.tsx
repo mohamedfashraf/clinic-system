@@ -8,7 +8,7 @@ import { useSession } from '../session'
 
 export const AUTHOR = 'mohamedfashraf'
 
-/** The iPhone/iPad app: no Windows updater there (it is updated by installing it again). */
+/** The iPhone/iPad app (updates are handed to SideStore, see main/updater-ios.ts). */
 export const IS_IOS = window.api?.platform === 'ios'
 /** An iPhone (not an iPad): phone layout, bottom sheets, date pickers in a pop-up. */
 export const IS_PHONE = IS_IOS && Math.min(screen.width, screen.height) < 700
@@ -41,27 +41,28 @@ export function useUpdater(): [UpdaterStatus, (s: UpdaterStatus) => void] {
   return [u, setU]
 }
 
+/** A new version waits to be installed. */
+export const hasUpdate = (u: UpdaterStatus): boolean => u.state === 'available' || u.state === 'downloading' || u.state === 'downloaded'
+
 /**
  * The one update control. It keeps the same size in every step and only moves on when clicked:
  * Check for updates -> Update to X -> (fills up while downloading) -> Restart to update.
+ * iPhone/iPad: Update to X -> SideStore opens and installs it.
  * `onlyNews`: show nothing unless there is an update (sidebar). `icon`: icon-only sidebar.
  */
-export function UpdateCheck(props: { onlyNews?: boolean; icon?: boolean }): JSX.Element | null {
-  return IS_IOS ? null : <UpdateControl {...props} />
-}
-
-function UpdateControl({ onlyNews, icon }: { onlyNews?: boolean; icon?: boolean }): JSX.Element | null {
+export function UpdateCheck({ onlyNews, icon }: { onlyNews?: boolean; icon?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
   const [u, setU] = useUpdater()
   // "Up to date" and errors answer a click; they never appear by themselves.
   const [asked, setAsked] = useState(false)
+  const [handing, setHanding] = useState(false)
   useEffect(() => {
     if (u.state !== 'not-available') return
     const h = setTimeout(() => setAsked(false), 4000)
     return () => clearTimeout(h)
   }, [u])
 
-  const news = u.state === 'available' || u.state === 'downloading' || u.state === 'downloaded'
+  const news = hasUpdate(u)
   if (onlyNews && !news) return null
 
   const ok = asked && u.state === 'not-available'
@@ -78,7 +79,10 @@ function UpdateControl({ onlyNews, icon }: { onlyNews?: boolean; icon?: boolean 
 
   const click = (): void => {
     if (busy) return
-    if (u.state === 'available') call('updater:download').catch(showError)
+    if (u.state === 'available') {
+      setHanding(IS_IOS) // the backup before SideStore opens
+      call('updater:download').catch(showError).finally(() => setHanding(false))
+    }
     else if (u.state === 'downloaded') call('updater:install').catch(showError)
     else {
       setAsked(true)
@@ -95,6 +99,7 @@ function UpdateControl({ onlyNews, icon }: { onlyNews?: boolean; icon?: boolean 
           px={icon ? 0 : 8}
           variant={filled ? 'filled' : 'default'}
           aria-label={text}
+          loading={handing}
           onClick={click}
           style={{
             flexShrink: 0,
@@ -150,7 +155,7 @@ export function PreAuthFooter(): JSX.Element {
     >
       <Group justify="space-between" wrap="nowrap" gap="sm">
         <AppCredit />
-        <UpdateCheck />
+        <UpdateCheck onlyNews={IS_IOS} />
       </Group>
     </Box>
   )

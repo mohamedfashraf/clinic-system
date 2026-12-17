@@ -19,7 +19,11 @@ const SHOTS = path.resolve(process.argv[3] ?? path.join(here, '../build/shots'))
 const LANG = process.argv[4] ?? 'ar'
 fs.mkdirSync(SHOTS, { recursive: true })
 
-const eng = startEngine(process.argv[2])
+// A newer release is pretended, so the update button is on the pictures.
+const reply = (status, text = '') => Promise.resolve({ status, headers: {}, body: new Uint8Array(Buffer.from(text)) })
+const eng = startEngine(process.argv[2], {
+  fetch: (method, url) => (url.endsWith('/latest.yml') ? reply(200, 'version: 9.9.9\n') : url.endsWith('.ipa') ? reply(200) : undefined)
+})
 const ok = async (c, p) => {
   const r = await eng.api(c, p)
   if (!r.ok) throw new Error(`${c}: ${JSON.stringify(r)}`)
@@ -114,9 +118,23 @@ for (const { name, page } of pages) {
   }
 }
 
-// The login screen, on every device.
 for (const { name, page } of pages) {
-  await page.evaluate(() => window.api.invoke('auth:logout'))
+  // Settings > About with the update button; on the iPhone also the user menu.
+  await page.evaluate(() => window.api.invoke('updater:check'))
+  await page.evaluate(() => (location.hash = '#/settings?tab=updates'))
+  await page.waitForTimeout(900)
+  await shot(page, `${name}-12-about`)
+  if (name === 'iphone') {
+    await page.locator('.mantine-AppShell-header .mantine-Avatar-root').tap()
+    await page.waitForTimeout(400)
+    await shot(page, `${name}-13-user-menu`)
+    await page.keyboard.press('Escape')
+  }
+}
+
+// The login screen, on every device (they share one engine: log out only once the rest is done).
+await ok('auth:logout')
+for (const { name, page } of pages) {
   await page.reload()
   await page.waitForTimeout(1200)
   await shot(page, `${name}-11-login`)

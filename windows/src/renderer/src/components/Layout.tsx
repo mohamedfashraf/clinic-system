@@ -1,4 +1,4 @@
-import { AppCredit, IS_IOS, UpdateCheck } from './AppFooter'
+import { AppCredit, hasUpdate, IS_IOS, UpdateCheck, useUpdater } from './AppFooter'
 import { Swap } from './Swap'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink as RouterLink, useLocation, useNavigate } from 'react-router-dom'
@@ -9,6 +9,7 @@ import {
   Box,
   Button,
   Group,
+  Indicator,
   Menu,
   NavLink,
   SegmentedControl,
@@ -119,6 +120,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   // and a slim top bar with the language and dark mode inside the user menu.
   const phoneQuery = useMediaQuery("(max-width: 760px)") ?? false
   const phone = IS_IOS && phoneQuery
+  const [updater] = useUpdater()
 
   // iPhone: tables are shown as list rows; each cell gets its column name so the row can say what each value is.
   useEffect(() => {
@@ -222,7 +224,12 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             {/* Dropdown exactly as wide as the user button, edges aligned. */}
             <Menu position="bottom-end" shadow="md" width="target" offset={4}>
               <Menu.Target>
-                <Button variant="subtle" justify="flex-start" miw={tiny ? undefined : 190} px={tiny ? 4 : undefined} leftSection={<Avatar size="sm" color="dark">{user?.displayName.slice(0, 1)}</Avatar>}>
+                <Button variant="subtle" justify="flex-start" miw={tiny ? undefined : 190} px={tiny ? 4 : undefined} leftSection={
+                  // iPhone: there is no side menu, so a dot says that this menu has the update button.
+                  <Indicator disabled={!phone || !hasUpdate(updater)} color="red" size={9} offset={3}>
+                    <Avatar size="sm" color="dark">{user?.displayName.slice(0, 1)}</Avatar>
+                  </Indicator>
+                }>
                   {tiny ? null : user?.displayName}
                 </Button>
               </Menu.Target>
@@ -230,6 +237,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 {phone && (
                   <>
                     <Menu.Label>{user?.displayName}</Menu.Label>
+                    {hasUpdate(updater) && <Box px="sm" pb={8}><UpdateCheck onlyNews /></Box>}
                     <Box px="sm" pb={6}>
                       <LangSwitch />
                     </Box>
