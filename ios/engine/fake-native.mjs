@@ -49,6 +49,14 @@ export function startEngine(dataDir, opts = {}) {
       throw Object.assign(new Error(e.message), { code: e.code ?? 'EIO' })
     }
   }
+  /** Face ID, faked: `yes` is what the person answers. */
+  const bio = {
+    kind: 'face', yes: true, items: new Map(), asked: [],
+    ask: async (reason) => {
+      bio.asked.push(reason)
+      if (!bio.yes) throw fail('BIO_CANCEL')
+    }
+  }
   const answer = (id, p) =>
     p.then(
       (v) => host().done(id, null, v),
@@ -238,7 +246,12 @@ export function startEngine(dataDir, opts = {}) {
     clipboardText: () => clipboard,
     htmlToPdf: (html, size, id) => answer(id, Promise.resolve(U8(Buffer.from(`%PDF-1.4\n% ${size} harness\n${'x'.repeat(2000)}\n%%EOF`)))),
     printHtml: (html, size, id) => (printed.push(html.length), answer(id, Promise.resolve(true))),
-    reload: () => console.log('[reload]')
+    reload: () => console.log('[reload]'),
+
+    bioKind: () => bio.kind,
+    bioSave: (name, secret, reason, id) => void answer(id, bio.ask(reason).then(() => (bio.items.set(name, secret), true))),
+    bioLoad: (name, reason, id) => void answer(id, bio.items.has(name) ? bio.ask(reason).then(() => bio.items.get(name)) : Promise.reject(fail('BIO_LOST'))),
+    bioDelete: (name) => void bio.items.delete(name)
   }
   const args = (p) => (Array.isArray(p) ? p.map((x) => (x instanceof Object && ArrayBuffer.isView(x) ? B(x) : x)) : [Object.fromEntries(Object.entries(p).map(([k, x]) => [k, x instanceof Object && ArrayBuffer.isView(x) ? B(x) : x]))])
   const timers = new Map()
@@ -259,5 +272,5 @@ export function startEngine(dataDir, opts = {}) {
   const api = async (channel, payload) => JSON.parse(await ctx.__cm.invoke(channel, payload === undefined ? '' : JSON.stringify(payload)))
 
 
-  return { api, DATA, P, events, shared, previewed, opened, printed, pickNext, setClipboard: (t) => (clipboard = t), onEmit: (fn) => (emitHook = fn), stop: () => { for (const t of timers.values()) clearTimeout(t); for (const s of sockets.values()) s.close() } }
+  return { api, DATA, P, events, shared, bio, previewed, opened, printed, pickNext, setClipboard: (t) => (clipboard = t), onEmit: (fn) => (emitHook = fn), stop: () => { for (const t of timers.values()) clearTimeout(t); for (const s of sockets.values()) s.close() } }
 }

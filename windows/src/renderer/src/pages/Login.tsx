@@ -1,7 +1,7 @@
 import { PreAuthFooter } from '../components/AppFooter'
 import { Swap } from '../components/Swap'
 import { L } from '../components/FieldLabel'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Anchor, Button, Card, Center, CopyButton, Group, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
 import { Check, Copy, Lock as IconLock } from 'lucide-react'
 import { Logo } from '../components/Logo'
@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { call, errorText, showOk } from '../api'
 import { useSession } from '../session'
 import { LangSwitch } from '../components/Layout'
+import { helloCancelled, HelloIcon, useHello, usesHello } from '../components/HelloLogin'
 
 export default function Login(): JSX.Element {
   const { t } = useTranslation()
@@ -22,6 +23,28 @@ export default function Login(): JSX.Element {
   const [error, setError] = useState<string | null>(null)
   // Last resort: a request code the clinic sends to the developer (see src/main/devkey.ts).
   const [devRequest, setDevRequest] = useState<string | null>(null)
+
+  // Fingerprint, face or PIN, for who turned it on here. After a restart the last one who used it is filled in.
+  const [hello, reloadHello] = useHello()
+  const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    if (hello?.kind && hello.users.length) setUsername((u) => u || hello.users[0])
+  }, [hello])
+  const withHello = async (): Promise<void> => {
+    setAsking(true)
+    setError(null)
+    try {
+      await call('auth:helloLogin', { username, reason: t('hello.reasonLogin') })
+      await refresh()
+    } catch (e) {
+      if (!helloCancelled(e)) {
+        setError(errorText(e))
+        await reloadHello()
+      }
+    } finally {
+      setAsking(false)
+    }
+  }
 
   const submit = async (): Promise<void> => {
     setBusy(true)
@@ -65,9 +88,14 @@ export default function Login(): JSX.Element {
               <TextInput label={<L k="auth.username" />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} autoFocus={!lastUsername} required classNames={{ input: 'ltr' }} />
               <PasswordInput label={<L k="auth.password" />} value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoFocus={!!lastUsername} required />
               {error && <Text c="red" size="sm">{error}</Text>}
-              <Button type="submit" loading={busy} leftSection={<IconLock size={16} />}>
+              <Button type="submit" loading={busy} disabled={asking} leftSection={<IconLock size={16} />}>
                 {t('auth.login')}
               </Button>
+              {usesHello(hello, username) && (
+                <Button variant="default" className="hello-login" loading={asking} disabled={busy} leftSection={<HelloIcon kind={hello?.kind} size={18} />} onClick={() => void withHello()}>
+                  {t('hello.login', { how: t(`hello.kind.${hello?.kind}`) })}
+                </Button>
+              )}
               <Anchor size="sm" ta="center" onClick={() => { setMode('recover'); setError(null); setPassword('') }}>
                 {t('auth.forgot')}
               </Anchor>

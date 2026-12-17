@@ -85,6 +85,7 @@ final class Engine {
         net.install(t)
         ui = UINatives(engine: self)
         ui.install(t)
+        BioNatives.install(t, engine: self)
         ctx.setObject(t.obj, forKeyedSubscript: "__native" as NSString)
 
         ctx.evaluateScript(source, withSourceURL: URL(string: "app://local/engine.js"))

@@ -224,11 +224,13 @@ for (const { name, page } of pages) {
   }
 }
 
-// The login screen, on every device (they share one engine: log out only once the rest is done).
+// The login screen, on every device (they share one engine: log out only once the rest is done), with Face ID turned on.
+await ok('auth:helloEnable', { password: 'secret123', reason: 'r' })
 await ok('auth:logout')
 for (const { name, page } of pages) {
   await page.reload()
   await page.waitForTimeout(1200)
+  if (!(await page.locator('.hello-login').isVisible())) throw new Error(`${name}: no Face ID button on the login`)
   await shot(page, `${name}-11-login`)
   // With the keyboard open the whole form stays in the room above it, also clear of the clock.
   const kb = { iphone: 336, 'iphone-land': 209, ipad: 400, 'ipad-land': 420 }[name]

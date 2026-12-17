@@ -41,6 +41,13 @@ export function useUpdater(): [UpdaterStatus, (s: UpdaterStatus) => void] {
   return [u, setU]
 }
 
+/** Download speed, short: "850 KB/s", "5.2 MB/s", "12 MB/s". Nothing before the first measurement. */
+function speed(bytes: number): string {
+  if (!(bytes > 0)) return ''
+  const m = bytes / 1024 / 1024
+  return m < 0.95 ? `${Math.max(1, Math.round(bytes / 1024))} KB/s` : `${m < 9.95 ? m.toFixed(1) : Math.round(m)} MB/s`
+}
+
 /** A new version waits to be installed. */
 export const hasUpdate = (u: UpdaterStatus): boolean => u.state === 'available' || u.state === 'downloading' || u.state === 'downloaded'
 
@@ -71,7 +78,7 @@ export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; ic
   const pct = u.state === 'downloading' ? Math.max(0, Math.min(100, u.percent)) : 0
   const text =
     u.state === 'available' ? t('settings.updateTo', { version: u.version })
-    : u.state === 'downloading' ? `${Math.floor(pct)}%  ·  ${mb(u.transferred)} / ${mb(u.total || 0)} MB`
+    : u.state === 'downloading' ? [`${Math.floor(pct)}%`, `${mb(u.transferred)}/${mb(u.total || 0)} MB`, speed(u.bytesPerSecond)].filter(Boolean).join(' · ')
     : u.state === 'downloaded' ? t('settings.restartToUpdate', { version: u.version })
     : u.state === 'checking' ? t('settings.checking')
     : ok ? t('settings.upToDate')
@@ -121,7 +128,8 @@ export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; ic
             u.state === 'downloading' ? <span className="num">{Math.floor(pct)}%</span> : <Icon size={15} />
           ) : (
             <Group gap={8} wrap="nowrap">
-              <Icon size={14} className={u.state === 'checking' ? 'cm-spin' : undefined} style={{ flexShrink: 0 }} />
+              {/* Downloading: the filling button says it already, and the numbers need the room. */}
+              {u.state !== 'downloading' && <Icon size={14} className={u.state === 'checking' ? 'cm-spin' : undefined} style={{ flexShrink: 0 }} />}
               <span className={u.state === 'downloading' ? 'num ltr' : undefined}>{text}</span>
             </Group>
           )}

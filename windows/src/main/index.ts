@@ -17,6 +17,7 @@ import { listAudit } from './audit'
 import { can, type Page } from '@shared/access'
 import { cutDashboard, cutInvoice, cutNames, cutPatientRow, cutProfile } from './access'
 import * as auth from './services/auth'
+import * as hello from './services/hello'
 import * as patients from './services/patients'
 import * as inv from './services/inventory'
 import * as invoices from './services/invoices'
@@ -229,25 +230,39 @@ function registerIpc(): void {
     sync.startSync()
     return r
   })
-  handle<{ username: string; password: string }>('auth:login', 'public', async (p) => {
-    const u = await auth.login(p.username, p.password)
+  const afterLogin = (): void => {
     void backupIfDue()
     void processEmailQueue(getDb())
     const db = getDb()
     void renumberOldReceipts(db, () => hasOpenDb() && getDb() === db)
     sync.startSync()
+  }
+  handle<{ username: string; password: string }>('auth:login', 'public', async (p) => {
+    const u = await auth.login(p.username, p.password)
+    afterLogin()
     return u
   })
+  // Fingerprint, face or PIN of this device (services/hello.ts)
+  handle('auth:helloStatus', 'public', () => hello.helloStatus())
+  handle<{ username: string; reason?: string }>('auth:helloLogin', 'public', async (p) => {
+    const u = await hello.helloLogin(p.username, p.reason)
+    afterLogin()
+    return u
+  })
+  handle<{ password: string; reason?: string }>('auth:helloEnable', 'user', (p) => hello.enableHello(p.password, p.reason))
+  handle('auth:helloDisable', 'user', () => hello.disableHello())
   handle('auth:logout', 'public', () => auth.logout())
   handle('auth:developerRequest', 'public', () => auth.developerRequestCode())
   handle<{ code: string; username: string; password: string }>('auth:recover', 'public', async (p) => {
     const u = await auth.recover(p.code, p.username, p.password)
+    await hello.forgetHello(u.id)
     sync.startSync()
     return u
   })
-  handle<{ oldPassword: string; newPassword: string }>('auth:changePassword', 'user', (p) =>
-    auth.changeOwnPassword(p.oldPassword, p.newPassword)
-  )
+  handle<{ oldPassword: string; newPassword: string }>('auth:changePassword', 'user', async (p, u) => {
+    await auth.changeOwnPassword(p.oldPassword, p.newPassword)
+    await hello.forgetHello(u!.id)
+  })
   handle<{ password: string }>('auth:regenerateRecovery', 'admin', (p) => {
     assert(!sync.limited(), 'sync_limited')
     return auth.regenerateRecoveryCode(p.password)
@@ -271,6 +286,7 @@ function registerIpc(): void {
   )
   handle<{ id: number; password: string }>('users:resetPassword', 'admin', async (p) => {
     await auth.resetUserPassword(p.id, p.password)
+    await hello.forgetHello(p.id)
     sync.cancelInvites(p.id)
   })
 

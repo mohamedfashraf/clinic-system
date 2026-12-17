@@ -11,6 +11,8 @@ export type Page = (typeof PAGES)[number]
 export const CHANNEL_PAGES: Record<string, Page[] | '*'> = {
   'auth:changePassword': '*',
   'auth:printRecovery': '*',
+  'auth:helloEnable': '*',
+  'auth:helloDisable': '*',
   'settings:get': '*',
   'email:pending': '*',
   'sync:status': '*',

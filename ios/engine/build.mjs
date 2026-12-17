@@ -33,6 +33,8 @@ await esbuild.build({
     nodemailer: shim('stubs.ts'),
     '@shared': join(win, 'src/shared')
   },
+  // The fingerprint/face login is the one file of the engine that iOS does its own way.
+  plugins: [{ name: 'hello', setup: (b) => b.onResolve({ filter: /\/hello-device$/ }, () => ({ path: shim('hello-device.ts') })) }],
   define: { __APP_VERSION__: JSON.stringify(version), __dirname: '"/"' },
   legalComments: 'none',
   sourcemap: false,

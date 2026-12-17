@@ -16,6 +16,25 @@ vi.mock('electron', () => ({
   app: { getPath: () => dir, getAppPath: () => process.cwd(), getVersion: () => '0.0.0-test' }
 }))
 
+// Windows Hello, faked: no window, the person says yes or no (device.yes).
+const device = vi.hoisted(() => ({ yes: true, lost: false, items: new Map<string, string>() }))
+vi.mock('../src/main/hello-device', async () => {
+  const { AppError } = await import('../src/main/errors')
+  const ask = (): void => {
+    if (!device.yes) throw new AppError('hello_cancelled')
+  }
+  return {
+    helloKind: async () => 'hello',
+    helloSeal: async (n: string, s: string) => (ask(), device.items.set(n, s), 'sealed'),
+    helloOpen: async (n: string) => {
+      if (device.lost) throw new AppError('hello_lost')
+      ask()
+      return device.items.get(n)!
+    },
+    helloForget: async (n: string) => void device.items.delete(n)
+  }
+})
+import { disableHello, enableHello, forgetHello, helloLogin, helloStatus } from '../src/main/services/hello'
 import { generateRecoveryCode, normalizeRecoveryCode, randomKey, unwrapKey, wrapKey, encryptBuffer, decryptBuffer } from '../src/main/crypto'
 import { migrate, MIGRATIONS, openEncrypted, type DB } from '../src/main/db'
 import { docNo, parseNo } from '../src/shared/numbers'
@@ -378,7 +397,7 @@ describe('custom access', () => {
     expect([...user].sort()).toEqual(Object.keys(CHANNEL_PAGES).sort())
     const patients = only('patients')
     expect(user.filter((c) => canCall(patients, c)).sort()).toEqual(
-      ['app:whatsapp', 'auth:changePassword', 'auth:printRecovery', 'email:pending', 'patients:create', 'patients:get', 'patients:nextFileNo',
+      ['app:whatsapp', 'auth:changePassword', 'auth:helloDisable', 'auth:helloEnable', 'auth:printRecovery', 'email:pending', 'patients:create', 'patients:get', 'patients:nextFileNo',
        'patients:profile', 'patients:search', 'patients:update', 'photos:add', 'photos:get', 'settings:get', 'sync:newer', 'sync:now', 'sync:status'].sort()
     )
     for (const c of ['toString', 'constructor', 'made:up']) expect(canCall(patients, c)).toBe(false)
@@ -419,7 +438,7 @@ describe('custom access', () => {
     expect(devOnes.sort()).toEqual([...DEV_CHANNELS].sort())
     const dev: SessionUser = { id: 9, username: 'dev', displayName: 'Dev', role: 'staff', access: [], dev: true }
     const user = staffChannels.filter(([, a]) => a === 'user').map(([c]) => c)
-    expect(user.filter((c) => canCall(dev, c)).sort()).toEqual(['auth:changePassword', 'auth:printRecovery', 'email:pending', 'settings:get', 'sync:newer', 'sync:now', 'sync:status'])
+    expect(user.filter((c) => canCall(dev, c)).sort()).toEqual(['auth:changePassword', 'auth:helloDisable', 'auth:helloEnable', 'auth:printRecovery', 'email:pending', 'settings:get', 'sync:newer', 'sync:now', 'sync:status'])
     for (const c of staffChannels.filter(([, a]) => a === 'admin').map(([x]) => x)) expect(canCall(dev, c)).toBe(false)
     for (const p of PAGES) expect(can(dev, p)).toBe(false)
     for (const c of DEV_CHANNELS) {
@@ -1035,6 +1054,49 @@ describe('developer recovery', () => {
     auth.updateUser(nour, { role: 'admin' })
     expect(stock()).toBe(0)
     auth.updateUser(nour, { role: 'staff', access: null, stock: 0 })
+    // Fingerprint / face / PIN login: one person, this device, never instead of the password's own checks.
+    await expect(enableHello('wrong-one')).rejects.toThrow('wrong_password')
+    device.yes = false
+    await expect(enableHello('newpass123')).rejects.toThrow('hello_cancelled')
+    expect((await helloStatus()).users).toEqual([])
+    device.yes = true
+    await enableHello('newpass123')
+    expect(readFileSync(join(dir, 'hello.json'), 'utf8')).not.toContain('newpass123')
+    expect(await helloStatus()).toEqual({ kind: 'hello', users: ['drashraf'] })
+    auth.logout()
+    await expect(helloLogin('nour2')).rejects.toThrow('hello_off')
+    device.yes = false
+    await expect(helloLogin('drashraf')).rejects.toThrow('hello_cancelled')
+    device.yes = true
+    expect((await helloLogin('DrAshraf')).username).toBe('drashraf')
+    // Switched off users stay out, also with their fingerprint.
+    auth.logout()
+    await auth.login('nour2', 'secret456')
+    await enableHello('secret456')
+    auth.logout()
+    await helloLogin('drashraf')
+    auth.updateUser(nour, { active: false })
+    auth.logout()
+    await expect(helloLogin('nour2')).rejects.toThrow('account_disabled')
+    await helloLogin('drashraf')
+    auth.updateUser(nour, { active: true })
+    // Password changed elsewhere: the saved one is dropped, and it is no wrong attempt.
+    await auth.resetUserPassword(nour, 'secret789')
+    auth.logout()
+    await expect(helloLogin('nour2')).rejects.toThrow('hello_old')
+    expect((await helloStatus()).users).toEqual(['drashraf'])
+    expect(loadKeystore()!.failed['nour2']).toBeUndefined()
+    // The device's PIN was set up again: the password is needed once more.
+    device.lost = true
+    await expect(helloLogin('drashraf')).rejects.toThrow('hello_lost')
+    device.lost = false
+    expect((await helloStatus()).users).toEqual([])
+    await auth.login('drashraf', 'newpass123')
+    await auth.resetUserPassword(nour, 'secret456')
+    await enableHello('newpass123')
+    await disableHello()
+    expect(await forgetHello(nour)).toBe(false)
+    expect(device.items.size).toBe(0)
     // A developer: kept through other edits, sees no pages, and becomes normal staff again when changed.
     const devId = await auth.createUser({ username: 'devy', displayName: 'Dev', role: 'admin', dev: true, password: 'devpass123' })
     auth.updateUser(devId, { displayName: 'Dev One' })

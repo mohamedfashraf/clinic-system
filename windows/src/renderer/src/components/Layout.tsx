@@ -29,6 +29,7 @@ import { patientLine } from '../format'
 import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
+import { HelloIcon, HelloModal } from './HelloLogin'
 import { NoticeBell } from './NoticeBell'
 import { UpdateNudge } from './UpdateNudge'
 import { SyncBadge, useSync } from './SyncBadge'
@@ -111,6 +112,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   const { user, isAdmin, can, settings, logout, status } = useSession()
   const { colorScheme, toggleColorScheme } = useMantineColorScheme()
   const [pwOpen, setPwOpen] = useState(false)
+  const [helloOpen, setHelloOpen] = useState(false)
   const loc = useLocation()
   const sync = useSync()
   const syncOn = !!sync?.on
@@ -279,6 +281,9 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 <Menu.Item leftSection={<IconKey size={16} />} onClick={() => setPwOpen(true)}>
                   {t('nav.changePassword')}
                 </Menu.Item>
+                <Menu.Item leftSection={<HelloIcon />} onClick={() => setHelloOpen(true)}>
+                  {t('hello.title')}
+                </Menu.Item>
                 <Menu.Item leftSection={<IconLock size={16} />} onClick={() => void logout()}>
                   {t('nav.lock')}
                 </Menu.Item>
@@ -354,6 +359,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       </AppShell.Main>
       {can('patients') && <GlobalSearch />}
       <ChangePasswordModal opened={pwOpen} onClose={() => setPwOpen(false)} />
+      <HelloModal opened={helloOpen} onClose={() => setHelloOpen(false)} />
     </AppShell>
   )
 }

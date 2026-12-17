@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleShortVersionString</key>
-	<string>1.5.1</string>
+	<string>1.6.0</string>
 	<key>CFBundleDisplayName</key>
 	<string>Clinic Manager</string>
 	<key>CFBundleDevelopmentRegion</key>
@@ -17,6 +17,8 @@
 	<string>Add before/after photos of a patient. Photos are stored encrypted. — لإضافة صور قبل/بعد للمريض، وتُحفظ مشفرة.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take before/after photos of a patient. Photos are stored encrypted. — لتصوير المريض قبل/بعد، وتُحفظ الصور مشفرة.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Log in with Face ID instead of typing your password. للدخول باستخدام Face ID بدلاً من كتابة كلمة المرور.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

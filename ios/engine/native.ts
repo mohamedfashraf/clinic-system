@@ -72,6 +72,14 @@ export interface Native {
   htmlToPdf(html: string, pageSize: string, cb: number): void
   printHtml(html: string, pageSize: string, cb: number): void
   reload(): void
+
+  // Face ID / Touch ID / passcode: a text in the Keychain that iOS gives back only after the person's yes.
+  // Errors: BIO_CANCEL (closed), BIO_LOST (no longer there), BIO_FAIL.
+  /** 'face' | 'touch' | 'code' (only a passcode) | '' (no passcode) */
+  bioKind(): string
+  bioSave(name: string, secret: string, reason: string, cb: number): void
+  bioLoad(name: string, reason: string, cb: number): void
+  bioDelete(name: string): void
 }
 
 declare global {

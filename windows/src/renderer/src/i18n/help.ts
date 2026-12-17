@@ -1,6 +1,7 @@
 // Hover help (ⓘ) for form fields. Key = the field's label key with "." replaced by "_".
 
 export const helpEn: Record<string, string> = {
+  hello_password: 'Your current password, to confirm it is really you. It is locked on this device and opens only with your fingerprint, face or PIN.',
   auth_username: 'The name you type to log in. English letters/numbers, no spaces (e.g. drashraf).',
   auth_password: 'At least 8 characters. Keep it private; each person should have their own account.',
   auth_confirmPassword: 'Type the same password again to make sure there is no typo.',
@@ -114,6 +115,7 @@ export const helpEn: Record<string, string> = {
 }
 
 export const helpAr: Record<string, string> = {
+  hello_password: 'كلمة مرورك الحالية للتأكد من هويتك. تُحفظ مقفلة على هذا الجهاز ولا تُفتح إلا ببصمتك أو وجهك أو رمز الجهاز.',
   auth_username: 'الاسم الذي تكتبه لتسجيل الدخول. حروف/أرقام إنجليزية بدون مسافات (مثل drashraf).',
   auth_password: '8 أحرف على الأقل. لا تشاركها؛ يجب أن يكون لكل شخص حسابه الخاص.',
   auth_confirmPassword: 'اكتب نفس كلمة المرور مرة أخرى للتأكد من عدم وجود خطأ.',

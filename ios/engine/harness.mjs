@@ -11,7 +11,7 @@ import { startEngine } from './fake-native.mjs'
 // GitHub's release files, faked (the update check).
 let release = '0.0.1', hasIpa = true, sideStore = true
 const reply = (status, text = '', headers = {}) => Promise.resolve({ status, headers, body: new Uint8Array(Buffer.from(text)) })
-const { api, DATA, P, events, shared, previewed, printed, opened, stop } = startEngine(process.argv[2], {
+const { api, DATA, P, events, shared, bio, previewed, printed, opened, stop } = startEngine(process.argv[2], {
   fetch: (method, url) =>
     url.endsWith('/latest/download/latest.yml') ? reply(200, `version: ${release}\nfiles:\n  - url: x.exe\n`)
     : url.endsWith('.ipa') ? (hasIpa ? reply(200, '', { 'content-length': '2161361' }) : reply(404))
@@ -109,6 +109,25 @@ const bad = await api('auth:login', { username: 'doctor', password: 'nope-nope' 
 must(!bad.ok, 'wrong password refused')
 await ok('auth:login', { username: 'doctor', password: 'secret123' })
 must((await ok('patients:search', { q: 'sara' })).rows.length === 1, 'search after login')
+
+step('Face ID login')
+const hs = await ok('auth:helloStatus')
+must(hs.kind === 'face' && !hs.users.length, 'Face ID is there, nobody uses it yet')
+must((await api('auth:helloEnable', { password: 'nope-nope' })).error === 'wrong_password' && !bio.asked.length, 'needs the right password')
+bio.yes = false
+must((await api('auth:helloEnable', { password: 'secret123', reason: 'r' })).error === 'hello_cancelled' && !bio.items.size, 'a no keeps nothing')
+bio.yes = true
+await ok('auth:helloEnable', { password: 'secret123', reason: 'Turn on' })
+must(bio.asked.at(-1) === 'Turn on' && bio.items.size === 1, 'saved behind Face ID')
+must(!JSON.stringify(fs.readdirSync(DATA, { recursive: true }).filter((f) => f.endsWith('hello.json')).map((f) => fs.readFileSync(path.join(DATA, f), 'utf8'))).includes('secret123'), 'the password is never in a file')
+await ok('auth:logout')
+must((await ok('auth:helloStatus')).users[0] === 'doctor', 'offered on the login screen')
+bio.yes = false
+must((await api('auth:helloLogin', { username: 'doctor' })).error === 'hello_cancelled' && !(await ok('app:status')).user, 'a no does not log in')
+bio.yes = true
+must((await ok('auth:helloLogin', { username: 'doctor' })).username === 'doctor', 'logged in with Face ID')
+await ok('auth:changePassword', { oldPassword: 'secret123', newPassword: 'secret456' })
+must(!bio.items.size && !(await ok('auth:helloStatus')).users.length, 'a new password turns it off')
 
 step('sync status (no service set up)')
 console.log('  ', JSON.stringify(await ok('sync:status')).slice(0, 200))

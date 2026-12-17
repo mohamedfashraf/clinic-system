@@ -627,3 +627,9 @@ export interface DevLogEntry {
   level: 'error' | 'warn'
   text: string
 }
+
+/** Login with the device's fingerprint, face or PIN: what the device has (null = nothing) and who uses it here. */
+export interface HelloStatus {
+  kind: 'hello' | 'face' | 'touch' | 'code' | null
+  users: string[]
+}
