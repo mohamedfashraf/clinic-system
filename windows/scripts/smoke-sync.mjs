@@ -208,6 +208,12 @@ try {
   const t2 = await until(async () => (await a.call('invoices:list', {})).rows.some((r) => r.number === 'B-1'), 'B to A')
   console.log('   A to B', t1 + ' ms, B to A', t2 + ' ms')
   must(t1 < LATE && t2 < LATE, 'too slow')
+  // Clinic settings changed on B show on A's open Settings screen, without logging in again (missed before 1.6.1).
+  await a.page.evaluate(() => (location.hash = '#/settings?tab=clinic'))
+  await a.page.waitForSelector('input')
+  await b.call('settings:save', { clinicPhone: '01005432002' })
+  const t3 = await until(() => a.page.evaluate(() => [...document.querySelectorAll('input')].some((i) => i.value === '01005432002')), 'settings B to A on the screen')
+  console.log('   settings on the screen', t3 + ' ms')
   // The receipt made on B opens on A (its PDF is made there).
   await until(async () => (await a.call('receipts:list', {})).rows.length > 0, 'receipt row')
   const rec = (await a.call('receipts:list', {})).rows[0]
@@ -242,7 +248,7 @@ try {
   must((await names(b)).includes('Offline B'), 'lost after a power cut')
   await startRelay()
   for (const x of [a, b]) await x.call('sync:now')
-  await until(async () => (await names(a)).includes('Offline B') && (await names(b)).includes('Offline A'), 'merge', 60000)
+  await until(async () => (await names(a)).includes('Offline B') && (await names(b)).includes('Offline A'), 'merge', 60000).catch(async (e) => { console.log('   A', JSON.stringify(await a.call('sync:status')), 'B', JSON.stringify(await b.call('sync:status'))); throw e })
   for (const x of [a, b]) await online(x)
   await sleep(1000)
   must((await facts(a)) === (await facts(b)), 'A and B differ')

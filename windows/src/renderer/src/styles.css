@@ -1624,6 +1624,10 @@ html.ios .mantine-Drawer-header,
 html.ios .mantine-Drawer-body {
   padding-inline-end: var(--mb-padding, var(--mantine-spacing-md));
 }
+/* iPad: messages stay clear of the home bar. */
+html.ios .mantine-Notifications-root[data-position^='bottom'] {
+  bottom: calc(16px + var(--sab));
+}
 /* iPhone: messages appear above the tab bar, not over it. */
 html.iphone .mantine-Notifications-root[data-position^='bottom'] {
   bottom: calc(76px + var(--sab));

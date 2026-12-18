@@ -11,6 +11,9 @@ import { L } from './FieldLabel'
 export const HelloIcon = ({ kind, size = 16 }: { kind?: HelloStatus['kind']; size?: number }): JSX.Element =>
   kind === 'face' ? <ScanFace size={size} /> : <Fingerprint size={size} />
 
+/** sessionStorage: who was logged in when the app locked itself for being idle. */
+export const LOCKED = 'cm-locked-user'
+
 /** What the device has and who uses it here; null while asking. */
 export function useHello(active = true): [HelloStatus | null, () => Promise<void>] {
   const [s, setS] = useState<HelloStatus | null>(null)

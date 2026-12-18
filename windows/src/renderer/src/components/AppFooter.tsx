@@ -48,6 +48,13 @@ function speed(bytes: number): string {
   return m < 0.95 ? `${Math.max(1, Math.round(bytes / 1024))} KB/s` : `${m < 9.95 ? m.toFixed(1) : Math.round(m)} MB/s`
 }
 
+/** Time left of the download, at the speed so far: "40 s left", "3 min left". */
+function left(bytes: number, perSecond: number, t: (k: string, o?: Record<string, number>) => string): string {
+  if (!(perSecond > 0) || !(bytes > 0)) return ''
+  const s = Math.ceil(bytes / perSecond)
+  return s < 60 ? t('settings.leftSec', { n: Math.max(5, Math.ceil(s / 5) * 5) }) : t('settings.leftMin', { n: Math.ceil(s / 60) })
+}
+
 /** A new version waits to be installed. */
 export const hasUpdate = (u: UpdaterStatus): boolean => u.state === 'available' || u.state === 'downloading' || u.state === 'downloaded'
 
@@ -78,7 +85,7 @@ export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; ic
   const pct = u.state === 'downloading' ? Math.max(0, Math.min(100, u.percent)) : 0
   const text =
     u.state === 'available' ? t('settings.updateTo', { version: u.version })
-    : u.state === 'downloading' ? [`${Math.floor(pct)}%`, `${mb(u.transferred)}/${mb(u.total || 0)} MB`, speed(u.bytesPerSecond)].filter(Boolean).join(' · ')
+    : u.state === 'downloading' ? [`${Math.floor(pct)}%`, speed(u.bytesPerSecond), left(u.total - u.transferred, u.bytesPerSecond, t)].filter(Boolean).join(' · ')
     : u.state === 'downloaded' ? t('settings.restartToUpdate', { version: u.version })
     : u.state === 'checking' ? t('settings.checking')
     : ok ? t('settings.upToDate')

@@ -29,7 +29,8 @@ import { patientLine } from '../format'
 import { setLang } from '../i18n'
 import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
-import { HelloIcon, HelloModal } from './HelloLogin'
+import { HelloIcon, HelloModal, LOCKED, useHello, usesHello } from './HelloLogin'
+import { notifications } from '@mantine/notifications'
 import { NoticeBell } from './NoticeBell'
 import { UpdateNudge } from './UpdateNudge'
 import { SyncBadge, useSync } from './SyncBadge'
@@ -175,7 +176,35 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
     scroller.current?.scrollTo(0, 0)
   }, [loc.pathname])
 
-  const lock = useCallback(() => void logout(), [logout])
+  // Locked for being idle: the login screen asks for the fingerprint as soon as someone is back (HelloLogin.tsx).
+  const lock = useCallback(() => {
+    if (user) sessionStorage.setItem(LOCKED, user.username)
+    void logout()
+  }, [logout, user])
+
+  // Fingerprint / face login: its state in the menu, and offered once per person on a device that has it.
+  const [hello, reloadHello] = useHello()
+  const helloOn = usesHello(hello, user?.username ?? '')
+  useEffect(() => {
+    if (!hello?.kind || !user || helloOn) return
+    const key = `cm-hello-offered:${user.username.toLowerCase()}`
+    if (localStorage.getItem(key)) return
+    const h = setTimeout(() => {
+      localStorage.setItem(key, '1')
+      notifications.show({
+        id: 'hello-offer',
+        autoClose: 15000,
+        style: { width: 420, maxWidth: 'calc(100vw - 32px)' },
+        message: (
+          <Group justify="space-between" wrap="nowrap" gap="sm">
+            <span>{t('hello.offer', { how: t(`hello.kind.${hello.kind}`) })}</span>
+            <Button size="compact-sm" onClick={() => { notifications.hide('hello-offer'); setHelloOpen(true) }}>{t('hello.turnOn')}</Button>
+          </Group>
+        )
+      })
+    }, 2000)
+    return () => clearTimeout(h)
+  }, [hello, user, helloOn, t])
   useAutoLock(settings?.autoLockMinutes ?? 15, lock)
 
   const pages = [
@@ -281,8 +310,8 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 <Menu.Item leftSection={<IconKey size={16} />} onClick={() => setPwOpen(true)}>
                   {t('nav.changePassword')}
                 </Menu.Item>
-                <Menu.Item leftSection={<HelloIcon />} onClick={() => setHelloOpen(true)}>
-                  {t('hello.title')}
+                <Menu.Item leftSection={<HelloIcon kind={hello?.kind} />} rightSection={hello?.kind ? <Text size="xs" c="dimmed">{t(helloOn ? 'hello.on' : 'hello.off')}</Text> : undefined} onClick={() => setHelloOpen(true)} style={{ whiteSpace: 'nowrap' }}>
+                  {t('hello.menu')}
                 </Menu.Item>
                 <Menu.Item leftSection={<IconLock size={16} />} onClick={() => void logout()}>
                   {t('nav.lock')}
@@ -359,7 +388,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       </AppShell.Main>
       {can('patients') && <GlobalSearch />}
       <ChangePasswordModal opened={pwOpen} onClose={() => setPwOpen(false)} />
-      <HelloModal opened={helloOpen} onClose={() => setHelloOpen(false)} />
+      <HelloModal opened={helloOpen} onClose={() => { setHelloOpen(false); void reloadHello() }} />
     </AppShell>
   )
 }

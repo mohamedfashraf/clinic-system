@@ -57,12 +57,17 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
     const onExpired = (): void => void refresh()
     window.addEventListener('cm:session-expired', onExpired)
     // This user was changed or disabled on another laptop, or a backup was restored for everyone.
-    const off = window.api.on('data:changed', (d) => (d as { channel?: string })?.channel === 'session:changed' && onExpired())
+    const off = window.api.on('data:changed', (d) => {
+      const channel = (d as { channel?: string })?.channel
+      if (channel === 'session:changed') onExpired()
+      // Another laptop or the iPad changed the clinic's settings (name, phone, currency...): show them here too.
+      else if (channel === 'sync:changed') void call<AppStatus>('app:status').then((st) => st.user && reloadSettings()).catch(() => {})
+    })
     return () => {
       off()
       window.removeEventListener('cm:session-expired', onExpired)
     }
-  }, [refresh])
+  }, [refresh, reloadSettings])
 
   const user = status?.user ?? null
   return (

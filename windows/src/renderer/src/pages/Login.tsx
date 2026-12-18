@@ -1,7 +1,7 @@
 import { PreAuthFooter } from '../components/AppFooter'
 import { Swap } from '../components/Swap'
 import { L } from '../components/FieldLabel'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Anchor, Button, Card, Center, CopyButton, Group, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
 import { Check, Copy, Lock as IconLock } from 'lucide-react'
 import { Logo } from '../components/Logo'
@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { call, errorText, showOk } from '../api'
 import { useSession } from '../session'
 import { LangSwitch } from '../components/Layout'
-import { helloCancelled, HelloIcon, useHello, usesHello } from '../components/HelloLogin'
+import { helloCancelled, HelloIcon, LOCKED, useHello, usesHello } from '../components/HelloLogin'
 
 export default function Login(): JSX.Element {
   const { t } = useTranslation()
@@ -30,11 +30,11 @@ export default function Login(): JSX.Element {
   useEffect(() => {
     if (hello?.kind && hello.users.length) setUsername((u) => u || hello.users[0])
   }, [hello])
-  const withHello = async (): Promise<void> => {
+  const withHello = async (who = username): Promise<void> => {
     setAsking(true)
     setError(null)
     try {
-      await call('auth:helloLogin', { username, reason: t('hello.reasonLogin') })
+      await call('auth:helloLogin', { username: who, reason: t('hello.reasonLogin') })
       await refresh()
     } catch (e) {
       if (!helloCancelled(e)) {
@@ -45,6 +45,30 @@ export default function Login(): JSX.Element {
       setAsking(false)
     }
   }
+
+  // The app locked itself while someone was away: the fingerprint question opens as soon as they are back
+  // (a key, a touch or the mouse), not while nobody is there. Cancel leaves the password box as usual.
+  const locked = useRef(sessionStorage.getItem(LOCKED))
+  useEffect(() => {
+    const who = locked.current
+    if (!who || !hello) return
+    locked.current = null
+    sessionStorage.removeItem(LOCKED)
+    if (!usesHello(hello, who)) return
+    setUsername(who)
+    const since = Date.now()
+    const events = ['pointermove', 'pointerdown', 'keydown', 'touchstart']
+    const back = (): void => {
+      // Screens redrawing under a still mouse also send a move at first.
+      if (Date.now() - since < 1500 || document.visibilityState !== 'visible') return
+      stop()
+      void withHello(who)
+    }
+    const stop = (): void => events.forEach((e) => window.removeEventListener(e, back))
+    events.forEach((e) => window.addEventListener(e, back, { passive: true }))
+    return stop
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hello])
 
   const submit = async (): Promise<void> => {
     setBusy(true)
