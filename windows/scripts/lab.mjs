@@ -5,16 +5,19 @@
  *   npm run lab            build the screens, then open the lab
  *   npm run lab -- quick   skip the build (the screens of the last build)
  *   npm run lab -- live    live: every saved change to the screens shows at once on every open device
+ *   npm run lab:windows / lab:ipad / lab:iphone / lab:all   open just that device (or all three), no panel;
+ *                          the lab stops when they are closed. Add -- live or -- quick the same way.
  *
  * A small "Test lab" window opens with a button per device. Windows = the real desktop app (Electron). iPad and iPhone
- * = the same screens in Edge at the device's size, with the room for the clock and the home bar, talking to the iPhone
- * engine (ios/engine/fake-native.mjs): the code the iPad really runs. Log in as doctor / secret123.
+ * = a simulator window each (scripts/lab-sim/): the device drawn with its clock, camera and home bar, the same screens
+ * inside at the device's size, talking to the iPhone engine (ios/engine/fake-native.mjs): the code the iPad really runs.
+ * Log in as doctor / secret123.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { _electron as electron, chromium } from 'playwright-core'
+import { _electron as electron } from 'playwright-core'
 
 const APP = path.resolve(import.meta.dirname, '..')
 const ROOT = path.resolve(APP, '..')
@@ -109,7 +112,7 @@ async function openWindows() {
     w.unmaximize()
     w.setBounds({ x: a.x + left, y: a.y, width: a.width - left, height: a.height })
   }, PANEL_W)
-  app.on('close', () => (win = null))
+  app.on('close', () => { win = null; if (!sim) quit() })
   await page.waitForLoadState()
   if (fresh) {
     await seed((c, p) => page.evaluate(([c, p]) => window.api.invoke(c, p), [c, p]), lang)
@@ -117,75 +120,46 @@ async function openWindows() {
   }
 }
 
-// ---------- iPad and iPhone: the screens in Edge, on the iPhone engine ----------
+// ---------- iPad and iPhone: simulator windows, on the iPhone engine ----------
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
+const phone = { kind: 'iphone', ua: IPHONE, bezel: 14, radius: 55 }
+const pad = { kind: 'ipad', ua: IPAD, bezel: 22, radius: 18 }
 const DEVICES = {
-  ipad: { label: 'iPad upright', size: [820, 1180], ua: IPAD, insets: { top: 32, bottom: 20 } },
-  'ipad-land': { label: 'iPad sideways', size: [1180, 820], ua: IPAD, insets: { top: 32, bottom: 20 } },
-  iphone: { label: 'iPhone', size: [393, 852], ua: IPHONE, insets: { top: 59, bottom: 34 } },
-  'iphone-land': { label: 'iPhone sideways', size: [852, 393], ua: IPHONE, insets: { top: 0, bottom: 21 } }
+  ipad: { ...pad, label: 'iPad upright', w: 820, h: 1180, insets: { top: 32, bottom: 20 }, turn: 'ipad-land' },
+  'ipad-land': { ...pad, label: 'iPad sideways', land: true, w: 1180, h: 820, insets: { top: 32, bottom: 20 }, turn: 'ipad' },
+  iphone: { ...phone, label: 'iPhone', w: 393, h: 852, insets: { top: 59, bottom: 34 }, turn: 'iphone-land' },
+  'iphone-land': { ...phone, label: 'iPhone sideways', land: true, w: 852, h: 393, insets: { top: 0, bottom: 21, left: 59, right: 59 }, turn: 'iphone' }
 }
+const PANEL_W = 300
 let lang = process.argv.includes('en') ? 'en' : 'ar'
 let eng = null
-const open = new Map()
 function startIos() {
   const data = path.join(LAB, 'ios')
   const fresh = !fs.existsSync(data)
   fs.mkdirSync(data, { recursive: true })
   eng = startEngine(data, { reuse: true })
-  eng.onEmit((event, json) => {
-    for (const { page } of open.values()) page.evaluate(([e, j]) => window.__cmEmit && window.__cmEmit(e, JSON.parse(j)), [event, json]).catch(() => {})
-  })
+  eng.onEmit((event, json) => sim?.evaluate((_e, [e, j]) => globalThis.labEmit(e, j), [event, json]).catch(() => {}))
   return fresh ? seed((c, p) => eng.api(c, p), lang) : Promise.resolve()
 }
 
+// The iPhone's own bridge (what Swift puts in the page), sending to the simulator instead of to Swift.
+const BRIDGE = path.join(LAB, 'bridge.js')
 const bridge = fs.readFileSync(path.join(ROOT, 'ios/app/Sources/ClinicManager/WebController.swift'), 'utf8')
   .match(/static let bridge = """\n([\s\S]*?)\n\s*"""/)[1]
-  .replace('const post = (m) => window.webkit.messageHandlers.cm.postMessage(m);', 'const post = (m) => (m.look ? void (window.__look = m.look) : window.__cmHostInvoke(m.channel, m.payload));')
+  .replace('const post = (m) => window.webkit.messageHandlers.cm.postMessage(m);', 'const post = (m) => window.__cmLabPost(m);')
 
-let browser = null
-async function edge() {
-  if (!browser) {
-    browser = await chromium.launch({ channel: 'msedge', headless: false, args: ['--hide-crash-restore-bubble'] })
-    browser.on('disconnected', () => process.exit(0))
-  }
-  return browser
-}
-// How much a device is shrunk so it fits on this screen (an upright iPad is taller than most laptop screens).
-let screenH = 860
-let screenW = 1280
-const PANEL_W = 300
+let sim = null
 async function openDevice(name) {
-  const d = DEVICES[name]
-  if (open.has(name)) return open.get(name).page.bringToFront()
   if (!eng) await startIos()
-  const ctx = await (await edge()).newContext({ viewport: null, userAgent: d.ua, locale: lang, hasTouch: true })
-  const page = await ctx.newPage()
-  const cdp = await ctx.newCDPSession(page)
-  const [w, h] = d.size
-  const scale = Math.min(1, (screenH - 100) / (h + 88), (screenW - PANEL_W - 40) / (w + 16))
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true, scale })
-  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: d.insets }).catch(() => {})
-  const { windowId } = await cdp.send('Browser.getWindowForTarget')
-  // Beside the lab window; each new device a little further along, so none hides another completely.
-  await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: PANEL_W + 30 * open.size, top: 30 * open.size, width: Math.round(w * scale) + 16, height: Math.round(h * scale) + 88 } })
-  await page.exposeFunction('__cmHostInvoke', (c, p) => eng.api(c, p ? JSON.parse(p) : undefined).then((r) => JSON.stringify(r)))
-  await page.addInitScript(bridge)
-  // iOS scrollbars float over the page and take no room.
-  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: '::-webkit-scrollbar{display:none!important}' }))))
-  await page.addInitScript((l) => localStorage.getItem('cm.lang') || localStorage.setItem('cm.lang', l), lang)
-  // The window title says which device it is.
-  await page.addInitScript((t) => addEventListener('DOMContentLoaded', () => new MutationObserver(() => document.title.startsWith(t) || (document.title = `${t} · ${document.title}`)).observe(document.querySelector('title'), { childList: true })), d.label)
-  page.on('pageerror', (e) => console.error(`[${d.label}] page error:`, e.message))
-  page.on('close', () => open.delete(name))
-  await page.goto(devUrl ?? `http://127.0.0.1:${port}/index.html`)
-  open.set(name, { page, ctx })
+  fs.mkdirSync(LAB, { recursive: true })
+  fs.writeFileSync(BRIDGE, bridge)
+  const url = devUrl ?? `http://127.0.0.1:${port}/index.html`
+  await sim.evaluate((_e, spec) => globalThis.labOpen(spec), { ...DEVICES[name], name, url, lang, bridge: BRIDGE })
 }
 
 async function reset() {
-  for (const { ctx } of open.values()) await ctx.close().catch(() => {})
-  open.clear()
+  await sim?.evaluate(() => globalThis.labCloseDevices()).catch(() => {})
   if (win) await win.app.close().catch(() => {})
   win = null
   eng?.stop()
@@ -236,6 +210,28 @@ const server = http.createServer(async (req, res) => {
       lang = p.endsWith('en') ? 'en' : 'ar'
       return say(`Fresh example data will start in ${lang === 'ar' ? 'Arabic' : 'English'} (press "Start again"). Each device also has its own language button.`)
     }
+    if (p === '/lab/api') {
+      let body = ''
+      for await (const c of req) body += c
+      const { channel, payload } = JSON.parse(body)
+      if (!eng) await startIos()
+      const r = await eng.api(channel, payload ? JSON.parse(payload) : undefined)
+      return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(r))
+    }
+    if (p.startsWith('/lab/shot/')) {
+      const b64 = await sim.evaluate((_e, n) => globalThis.labShot(n), p.slice(10))
+      fs.writeFileSync(path.join(LAB, `shot-${p.slice(10)}.png`), Buffer.from(b64, 'base64'))
+      return say('saved')
+    }
+    if (p.startsWith('/lab/run/') && req.method === 'POST') {
+      let js = ''
+      for await (const c of req) js += c
+      return say(JSON.stringify(await sim.evaluate((_e, [n, j]) => globalThis.labRun(n, j), [p.slice(9), js])))
+    }
+    if (p.startsWith('/lab/turn/')) {
+      await openDevice(DEVICES[p.slice(10)].turn)
+      return say('turned')
+    }
     if (p === '/lab/quit') {
       say('Closing the lab')
       return quit()
@@ -255,22 +251,23 @@ const server = http.createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const port = server.address().port
 
-const b = await edge()
-const ctx = await b.newContext({ viewport: null })
-const panel = await ctx.newPage()
-const cdp = await ctx.newCDPSession(panel)
-const { windowId } = await cdp.send('Browser.getWindowForTarget')
-await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: 0, top: 0, width: PANEL_W, height: 560 } })
-;[screenW, screenH] = await panel.evaluate(() => [screen.availWidth, screen.availHeight])
-await panel.goto(`http://127.0.0.1:${port}/lab`)
-const quit = async () => {
-  // Closing the lab window closes every device.
-  for (const { ctx } of open.values()) await ctx.close().catch(() => {})
+// The simulator: the lab panel and the devices, each a window of its own (its own profile folder, never the real app's).
+// Devices named on the command line open at once, without the panel.
+const wanted = process.argv.slice(2).flatMap((a) => (a === 'all' ? ['windows', 'ipad', 'iphone'] : a === 'windows' || DEVICES[a] ? [a] : []))
+const panel = !wanted.length
+if (panel || wanted.some((d) => d !== 'windows')) {
+  const env = { ...process.env, LAB_URL: `http://127.0.0.1:${port}`, LAB_PROFILE: path.join(LAB, 'sim-profile'), LAB_PANEL: panel ? '1' : '0' }
+  delete env.ELECTRON_RUN_AS_NODE
+  sim = await electron.launch({ executablePath: path.join(APP, 'node_modules/electron/dist/electron.exe'), args: [path.join(APP, 'scripts/lab-sim/main.cjs')], env })
+  sim.evaluate(() => (globalThis.labRotate = (name) => fetch(process.env.LAB_URL + '/lab/turn/' + name, { method: 'POST' })))
+  // The panel closed, or (without the panel) the last device: the lab stops, unless the Windows app is still open.
+  sim.on('close', () => { sim = null; if (panel || !win) quit() })
+}
+for (const d of wanted) await (d === 'windows' ? openWindows() : openDevice(d))
+async function quit() {
   if (win) await win.app.close().catch(() => {})
   eng?.stop()
-  await browser.close().catch(() => {})
   await dev?.close()
   process.exit(0)
 }
-panel.on('close', quit)
-console.log(`Test lab is open at http://127.0.0.1:${port}/lab (data in ${LAB}). Close the "Test lab" window to stop.`)
+console.log(panel ? `Test lab is open (data in ${LAB}). Close the "Test lab" window to stop.` : `Opened: ${wanted.join(', ')} (lab at http://127.0.0.1:${port}/lab, data in ${LAB}). Close them to stop.`)

@@ -1,0 +1,62 @@
+/*
+ * Runs in the device window (the frame) and in the app inside it. In the app it does what the iPhone's own shell does:
+ * window.api over the iPhone bridge (ios/app/.../WebController.swift), events, and the room for the clock and the home bar.
+ */
+const { ipcRenderer } = require('electron')
+
+const spec = ipcRenderer.sendSync('lab-spec')
+
+if (window === window.top) {
+  // The device frame: give it its size and listen for the app's colours.
+  window.__labSpec = spec
+  ipcRenderer.on('lab-look-top', (_e, look) => document.body && (document.body.dataset.dark = look.dark ? '1' : ''))
+  window.__labClose = () => ipcRenderer.send('lab-close')
+  window.__labRotate = () => ipcRenderer.send('lab-rotate')
+  window.__labKey = (k) => ipcRenderer.send('lab-key', k)
+  ipcRenderer.on('lab-kb-top', (_e, mode) => window.__labKb && window.__labKb(mode))
+} else {
+  // The app.
+  window.__cmLabPost = (m) => (m.look ? void ipcRenderer.send('lab-look', m.look) : ipcRenderer.invoke('lab-api', m.channel, m.payload))
+  ipcRenderer.on('lab-emit', (_e, event, json) => window.__cmEmit && window.__cmEmit(event, JSON.parse(json)))
+  try { localStorage.getItem('cm.lang') || localStorage.setItem('cm.lang', spec.lang) } catch {}
+  window.eval(spec.bridgeText)
+  // The keyboard: comes up for a field you can type in (the number pad for number fields), goes when nothing is.
+  const typeable = (el) => el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color|hidden)$/.test(el.type) && !el.readOnly))
+  const kindOf = (el) => {
+    const m = el.getAttribute('inputmode')
+    if (m === 'numeric' || m === 'decimal' || m === 'tel') return m
+    if (el.type === 'number') return 'decimal'
+    if (el.type === 'tel') return 'tel'
+    return 'text'
+  }
+  addEventListener('focusin', (e) => typeable(e.target) && ipcRenderer.send('lab-kb', kindOf(e.target)))
+  addEventListener('focusout', () => setTimeout(() => typeable(document.activeElement) || ipcRenderer.send('lab-kb', null), 60))
+  ipcRenderer.on('lab-key', (_e, k) => {
+    const el = document.activeElement
+    if (typeof k === 'object') {
+      // How much the keyboard covers: the app makes room (login, setup) or the field is scrolled into view, as iOS does.
+      const kept = window.__cmKeyboard && window.__cmKeyboard(k.kb)
+      if (k.kb && !kept && el) {
+        const r = el.getBoundingClientRect()
+        if (r.bottom > innerHeight - k.kb - 8) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }
+      return
+    }
+    if (!typeable(el)) return
+    if (k === 'Hide') return el.blur()
+    if (k === 'Backspace') return document.execCommand('delete')
+    if (k === 'Enter') {
+      if (el.tagName === 'TEXTAREA' || el.isContentEditable) return document.execCommand('insertText', false, '\n')
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true })
+      if (el.dispatchEvent(ev) && el.form) el.form.requestSubmit()
+      else if (!el.form) el.blur()
+      return
+    }
+    document.execCommand('insertText', false, k)
+  })
+  const { top, bottom, left = 0, right = 0 } = spec.insets
+  addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), {
+    // The room for the clock and the home bar (a real iPhone gives it through env(safe-area-inset-*)), and iOS's floating scrollbars.
+    textContent: `html.ios{--sat:${top}px!important;--sab:${bottom}px!important;--sal:${left}px;--sar:${right}px}::-webkit-scrollbar{display:none!important}`
+  })))
+}

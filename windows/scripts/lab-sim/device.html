@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Device</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font: 13px system-ui, sans-serif; user-select: none; }
+  /* The bar above the device: drag it to move the device, rotate, close. */
+  .bar { height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px; -webkit-app-region: drag; }
+  .bar span { background: rgba(24, 24, 27, .82); color: #fff; padding: 5px 12px; border-radius: 12px; font-weight: 500; }
+  .bar button { -webkit-app-region: no-drag; width: 28px; height: 28px; border: 0; border-radius: 12px; background: rgba(24, 24, 27, .82); color: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .bar button:hover { background: #27272a; }
+  .scale { transform-origin: 0 0; }
+  /* The device body: a dark rim with a thin metal edge. Drag it to move the device. */
+  .body { position: relative; background: #0b0b0c; box-shadow: inset 0 0 0 2px #3f3f46, inset 0 0 0 4px #111; -webkit-app-region: drag; }
+  .screen { position: absolute; overflow: hidden; background: #fff; -webkit-app-region: no-drag; }
+  iframe { border: 0; display: block; }
+  /* What the phone draws over the app: the clock and battery, the camera, the home bar. They follow the app's colours. */
+  .status { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: center; pointer-events: none; font-weight: 600; color: #000; }
+  body[data-dark='1'] .status { color: #fff; }
+  .home { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #000; pointer-events: none; }
+  body[data-dark='1'] .home { background: #fff; }
+  .island { position: absolute; background: #000; border-radius: 20px; pointer-events: none; }
+  .cam { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #1f2937; box-shadow: inset 0 0 0 2px #0b0b0c; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<div class="bar"><span id="name"></span>
+  <button title="Turn the device" onclick="__labRotate()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
+  <button title="Close" onclick="__labClose()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+</div>
+<div class="scale" id="scale"><div class="body" id="body"><div class="screen" id="screen"></div></div></div>
+<script>
+  const s = window.__labSpec
+  const b = s.bezel
+  document.getElementById('name').textContent = s.label
+  document.title = s.label
+  const scale = document.getElementById('scale')
+  scale.style.transform = `scale(${s.scale})`
+  const body = document.getElementById('body')
+  Object.assign(body.style, { width: s.w + 2 * b + 'px', height: s.h + 2 * b + 'px', borderRadius: s.radius + b + 'px' })
+  const screenEl = document.getElementById('screen')
+  Object.assign(screenEl.style, { left: b + 'px', top: b + 'px', width: s.w + 'px', height: s.h + 'px', borderRadius: s.radius + 'px' })
+  const frame = Object.assign(document.createElement('iframe'), { src: s.url, width: s.w, height: s.h })
+  screenEl.append(frame)
+
+  const time = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/, '')
+  // Like the real status bar on iOS 26: signal bars, Wi-Fi and battery on iPhone; Wi-Fi, battery and its % on iPad.
+  const signal = '<svg width="19" height="12" viewBox="0 0 19 12" fill="currentColor"><rect x="0" y="7.5" width="3.2" height="4.5" rx="1"/><rect x="5" y="5" width="3.2" height="7" rx="1"/><rect x="10" y="2.5" width="3.2" height="9.5" rx="1"/><rect x="15" y="0" width="3.2" height="12" rx="1"/></svg>'
+  const wifi = '<svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><path d="M8.5 2.4c2.4 0 4.6.9 6.3 2.5l1.3-1.3A10.6 10.6 0 0 0 8.5.6C5.6.6 2.9 1.7.9 3.6l1.3 1.3a8.9 8.9 0 0 1 6.3-2.5z"/><path d="M8.5 5.9c1.5 0 2.9.6 4 1.6l1.3-1.3a7.4 7.4 0 0 0-10.6 0l1.3 1.3c1.1-1 2.5-1.6 4-1.6z"/><path d="M8.5 9.3c.7 0 1.3.3 1.8.7L8.5 11.9 6.7 10c.5-.4 1.1-.7 1.8-.7z"/></svg>'
+  const battery = '<svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="4" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2.5" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".4"/></svg>'
+  const date = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')
+  const status = document.createElement('div')
+  status.className = 'status'
+  if (s.kind === 'iphone' && !s.land) {
+    // Clock beside the camera island, battery on the other side.
+    Object.assign(status.style, { height: '54px', padding: '0 34px 0 52px', fontSize: '17px' })
+    status.innerHTML = `<span>${time}</span><span style="display:flex;gap:6px;align-items:center">${signal}${wifi}${battery}</span>`
+    const island = Object.assign(document.createElement('div'), { className: 'island' })
+    Object.assign(island.style, { width: '125px', height: '37px', left: (s.w - 125) / 2 + 'px', top: '11px' })
+    screenEl.append(status, island)
+  } else if (s.kind === 'iphone') {
+    // Sideways: no clock, the island on the side.
+    const island = Object.assign(document.createElement('div'), { className: 'island' })
+    Object.assign(island.style, { width: '37px', height: '125px', left: '11px', top: (s.h - 125) / 2 + 'px' })
+    screenEl.append(island)
+  } else {
+    // iPad: a small clock and battery in the top strip, the camera in the rim.
+    Object.assign(status.style, { height: '32px', padding: '0 22px', fontSize: '13px' })
+    status.innerHTML = `<span>${time}&nbsp;&nbsp;${date}</span><span style="display:flex;gap:6px;align-items:center">${wifi}<span style="font-weight:500">100%</span>${battery}</span>`
+    const cam = Object.assign(document.createElement('div'), { className: 'cam' })
+    Object.assign(cam.style, s.land ? { left: (b - 8) / 2 + 'px', top: (s.h + 2 * b - 8) / 2 + 'px' } : { top: (b - 8) / 2 + 'px', left: (s.w + 2 * b - 8) / 2 + 'px' })
+    screenEl.append(status)
+    body.append(cam)
+  }
+  const home = Object.assign(document.createElement('div'), { className: 'home' })
+  if (s.kind === 'ipad') Object.assign(home.style, { width: '200px', marginLeft: '-100px', bottom: '6px' })
+  screenEl.append(home)
+</script>
+<script src="keyboard.js"></script>
+</body>
+</html>
