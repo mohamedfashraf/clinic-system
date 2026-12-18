@@ -48,6 +48,7 @@ npm run lab           # a small panel with a button for each
 Add `-- live` to see saved changes to the screens at once (e.g. `npm run lab:ipad -- live`), or `-- quick` to skip the
 build. The iPad and iPhone are drawn as the device, with the clock, camera, home bar and an on-screen keyboard that comes
 up when a field is tapped; ↻ turns the device, ✕ closes it. They run the same engine as the real iPad app.
+More: [windows/scripts/lab-sim/README.md](windows/scripts/lab-sim/README.md).
 Log in as `doctor` / `secret123`. Everything uses example data in `windows/.lab-data/` (ignored by git): your real
 clinic data is never touched. Delete that folder (or press "Start again" in the panel) for fresh example data.
 
