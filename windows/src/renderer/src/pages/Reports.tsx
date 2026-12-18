@@ -12,6 +12,7 @@ import { addDays, amountsText, axisMoney, money, parseYmd, qty, today, ymd } fro
 import { L } from '../components/FieldLabel'
 import { Amount } from '../components/Amount'
 import { PageHeader } from '../components/common'
+import { SectionCard } from '../components/SectionCard'
 
 function presets(): Record<string, [string, string]> {
   const d = new Date()
@@ -26,15 +27,7 @@ function presets(): Record<string, [string, string]> {
 }
 
 function Box({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }): JSX.Element {
-  return (
-    <Card withBorder className={className}>
-      <Group justify="space-between" mb="xs">
-        <Text fw={600}>{title}</Text>
-        {action}
-      </Group>
-      {children}
-    </Card>
-  )
+  return <SectionCard title={title} action={action} className={className}>{children}</SectionCard>
 }
 
 /** Name and value with a bar showing its share of the biggest one. */
@@ -90,8 +83,7 @@ function Profit({ d }: { d: ProfitData }): JSX.Element {
     [t('profit.profit'), d.profit, '=']
   ]
   return (
-    <Card withBorder>
-      <Text fw={600} mb="xs"><L k="profit.title" /></Text>
+    <SectionCard title={<L k="profit.title" />}>
       <div className="profit-sum">
         {sum.map(([k, v, sign], i) => (
           <div key={k}>
@@ -134,7 +126,7 @@ function Profit({ d }: { d: ProfitData }): JSX.Element {
           </Table.Tbody>
         </Table>
       )}
-    </Card>
+    </SectionCard>
   )
 }
 

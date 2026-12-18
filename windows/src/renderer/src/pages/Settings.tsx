@@ -48,6 +48,7 @@ import type { AuditEntry, AuditPage, AutoBackup, BackupHeader, BackupStatus, Rol
 import { call, showError, showOk } from '../api'
 import { useSession, type PublicSettings } from '../session'
 import { askPassword, confirmAction, RecoveryCodeBox } from '../components/common'
+import { SectionCard } from '../components/SectionCard'
 
 type Patch = (p: Partial<Settings>) => void
 
@@ -492,13 +493,11 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
     <Stack>
       <BackupStatusBox s={status} noButton />
       <SimpleGrid cols={2}>
-        <Card withBorder>
-          <Group mb="xs"><IconDatabaseExport /><Text fw={600}>{t('settings.exportTitle')}</Text></Group>
+        <SectionCard title={t('settings.exportTitle')} icon={<IconDatabaseExport />}>
           <Text size="sm" c="dimmed" mb="md">{t('settings.exportHint')}</Text>
           <Button style={{ alignSelf: 'flex-start', marginTop: 'auto' }} onClick={() => setExportOpen(true)}>{t('settings.exportBtn')}</Button>
-        </Card>
-        <Card withBorder>
-          <Group mb="xs"><IconDatabaseImport /><Text fw={600}>{t('settings.importTitle')}</Text></Group>
+        </SectionCard>
+        <SectionCard title={t('settings.importTitle')} icon={<IconDatabaseImport />}>
           <Text size="sm" c="dimmed" mb="md">{t('settings.importHint')}</Text>
           <Button
             style={{ alignSelf: 'flex-start', marginTop: 'auto' }}
@@ -515,11 +514,10 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
           >
             {t('settings.importBtn')}
           </Button>
-        </Card>
+        </SectionCard>
       </SimpleGrid>
 
-      <Card withBorder>
-        <Group mb="xs"><IconHistory /><Text fw={600}>{t('settings.autoBackups')}</Text></Group>
+      <SectionCard title={t('settings.autoBackups')} icon={<IconHistory />}>
         <Text size="sm" c="dimmed" mb="sm">{t('settings.autoBackupsHint')}</Text>
         <Stack gap="sm">
           <DirPicker label={<L k="settings.backupDir" />} value={s.backupDir} onChange={(v) => patch({ backupDir: v })} />
@@ -574,16 +572,15 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
             ))}
           </Table.Tbody>
         </Table>
-      </Card>
+      </SectionCard>
 
-      <Card withBorder>
-        <Group mb="sm"><IconFileSpreadsheet /><Text fw={600}>{t('settings.csvTitle')}</Text></Group>
+      <SectionCard title={t('settings.csvTitle')} icon={<IconFileSpreadsheet />}>
         <Group>
           <Button variant="default" onClick={() => void csv('patients')}>{t('patients.title')}</Button>
           <Button variant="default" onClick={() => void csv('invoices')}>{t('nav.invoices')}</Button>
           <Button variant="default" onClick={() => void csv('inventory')}>{t('nav.inventory')}</Button>
         </Group>
-      </Card>
+      </SectionCard>
       <ExportModal opened={exportOpen} onClose={() => setExportOpen(false)} />
       <ImportModal file={importFile} onClose={() => setImportFile(null)} />
     </Stack>
@@ -609,8 +606,7 @@ function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Ele
       <Card withBorder>
         <HelloSwitch />
       </Card>
-      <Card withBorder>
-        <Text fw={600}>{t('settings.recoveryTitle')}</Text>
+      <SectionCard title={t('settings.recoveryTitle')}>
         <Text size="sm" c="dimmed" mb="sm">{t('settings.recoveryHint')}</Text>
         {code ? (
           <RecoveryCodeBox code={code} clinic={s.clinicName} />
@@ -626,7 +622,7 @@ function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Ele
             {t('settings.newRecovery')}
           </Button>
         )}
-      </Card>
+      </SectionCard>
     </Stack>
   )
 }
@@ -671,10 +667,9 @@ function UpdatesTab(): JSX.Element {
       </Card>
 
       {u.state === 'available' && u.notes && (
-        <Card withBorder>
-          <Text fw={600} mb={4}>{t('settings.whatsNew')}</Text>
+        <SectionCard title={t('settings.whatsNew')}>
           <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{u.notes}</Text>
-        </Card>
+        </SectionCard>
       )}
       <VersionHistory current={status?.version} />
       <Text size="xs" c="dimmed">{t(IS_IOS ? 'settings.iosUpdateNote' : 'settings.autoUpdateNote')}</Text>
@@ -690,8 +685,7 @@ function VersionHistory({ current }: { current?: string }): JSX.Element {
   const list = all ? CHANGELOG : CHANGELOG.slice(0, FIRST)
   const ar = i18n.language === 'ar'
   return (
-    <Card withBorder padding="md">
-      <Text fw={600} mb={6}>{t('settings.versions')}</Text>
+    <SectionCard padding="md" title={t('settings.versions')}>
       <Accordion defaultValue={current} chevronPosition="right" className="versions">
         {list.map((r) => (
           <Accordion.Item key={r.version} value={r.version}>
@@ -715,7 +709,7 @@ function VersionHistory({ current }: { current?: string }): JSX.Element {
           {all ? t('settings.showFewer') : t('settings.showAllVersions', { n: CHANGELOG.length })}
         </Button>
       )}
-    </Card>
+    </SectionCard>
   )
 }
 

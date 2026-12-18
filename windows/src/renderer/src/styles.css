@@ -1,3 +1,19 @@
+/* ---------- Corners: ONE rule for the whole app (CLAUDE.md "Corners"; tests/ui-rules.test.ts checks it) ----------
+   --cm-corner        the one corner, 12px, for everything standing on the page: cards, fields, buttons, menus, pop-ups,
+                      tooltips, the side menu, the top bar (the theme's radius "sm" is the same 12px, App.tsx).
+   --cm-corner-small  small things that must never turn into pills or circles: labels, row highlights, the menu tab.
+   --mantine-radius-sm "the corner here": 12 on the page, smaller inside a card or a pop-up (see "Nested corners" at the
+                      end). Use it for anything that can sit inside a card; never type a corner size by hand. */
+:root {
+  --cm-corner: 12px;
+  --cm-corner-small: 6px;
+}
+/* Field labels: 8px above their field, so the label clearly belongs to it without sitting on it. */
+.mantine-InputWrapper-label {
+  line-height: 1.2;
+  margin-bottom: 8px;
+}
+
 body {
   margin: 0;
 }
@@ -345,10 +361,10 @@ form.fill,
   z-index: 5;
   background: var(--mantine-color-body);
   /* Exactly the inside of the card's own corner (this card does not clip): its radius less its 1px line. */
-  border-radius: 11px 11px 0 0;
+  border-radius: calc(var(--cm-corner) - 1px) calc(var(--cm-corner) - 1px) 0 0;
 }
 html.ios .mantine-Card-root > .navbar {
-  border-radius: 15px 15px 0 0;
+  border-radius: calc(var(--cm-corner) - 1px) calc(var(--cm-corner) - 1px) 0 0;
 }
 :root[data-mantine-color-scheme='dark'] .navbar {
   background: var(--mantine-color-dark-6);
@@ -544,11 +560,11 @@ html.ios .mantine-Card-root > .navbar {
 }
 .rows > button::before {
   inset: 3px 5px;
-  border-radius: 6px;
+  border-radius: var(--cm-corner-small);
 }
 .mantine-Tabs-tab::before {
   inset: 5px 4px;
-  border-radius: 6px;
+  border-radius: var(--cm-corner-small);
 }
 .mantine-Table-tbody .mantine-Table-tr[data-hover]:hover > .mantine-Table-td::before,
 .rows > button:hover::before,
@@ -814,7 +830,7 @@ html.iphone .mantine-Modal-content:not([data-full-screen]) {
   flex: 0 0 100% !important;
   max-width: 100% !important;
   max-height: calc(100dvh - var(--sat) - 10px) !important;
-  border-radius: 14px 14px 0 0 !important;
+  border-radius: var(--cm-corner) var(--cm-corner) 0 0 !important;
 }
 html.iphone .mantine-Drawer-content {
   max-width: 100% !important;
@@ -828,7 +844,7 @@ html.iphone .mantine-Spotlight-content {
 html.ios {
   --mantine-font-family: -apple-system, 'SF Arabic', BlinkMacSystemFont, system-ui, sans-serif;
   --mantine-font-family-headings: -apple-system, 'SF Arabic', BlinkMacSystemFont, system-ui, sans-serif;
-  --mantine-radius-sm: 10px;
+  --mantine-radius-sm: 12px;
   --mantine-radius-default: 10px;
   --ios-page: #f2f2f7;
   --ios-card: #ffffff;
@@ -859,7 +875,7 @@ html.ios .mantine-Card-root,
 html.ios .mantine-Paper-root[data-with-border] {
   background: var(--ios-card);
   border-color: transparent !important;
-  border-radius: 14px;
+  border-radius: var(--mantine-radius-sm);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 8px rgba(0, 0, 0, 0.03);
 }
 html.ios .mantine-Modal-content,
@@ -869,7 +885,7 @@ html.ios .mantine-Menu-dropdown {
 }
 html.ios .mantine-Menu-dropdown,
 html.ios .mantine-Popover-dropdown {
-  border-radius: 14px;
+  border-radius: var(--cm-corner);
   border-color: var(--ios-line);
 }
 html.ios .mantine-Menu-item {
@@ -1009,11 +1025,11 @@ html.ios .auth-card {
 html.ios .auth-card .mantine-Input-input,
 html.ios .auth-card .mantine-PasswordInput-input {
   font-size: 17px;
-  border-radius: 13px;
+  border-radius: var(--mantine-radius-sm);
 }
 html.ios .auth-card .mantine-Button-root {
   font-size: 17px;
-  border-radius: 13px;
+  border-radius: var(--mantine-radius-sm);
 }
 html.ios .auth-card .mantine-InputWrapper-label {
   font-size: 14px;
@@ -1048,7 +1064,7 @@ html.ios .preauth-footer {
   gap: 14px;
   width: 100%;
   padding: 16px;
-  border-radius: 16px;
+  border-radius: var(--mantine-radius-sm);
   background: var(--ios-page, #f2f2f7);
   text-align: start;
 }
@@ -1067,7 +1083,7 @@ html[data-mantine-color-scheme='dark'] .path-card[data-primary] {
   justify-content: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: calc(var(--cm-corner) / 2);
   background: var(--ios-card, #fff);
   color: var(--mantine-color-text);
 }
@@ -1125,7 +1141,6 @@ html.ios .mantine-Button-root {
 }
 html.ios .mantine-InputWrapper-label {
   font-size: 14px;
-  margin-bottom: 5px;
 }
 /* Room for both bars: the page area ends above the tab bar. */
 html.iphone .page-scroll {
@@ -1144,7 +1159,7 @@ html.ios .page-header > .mantine-Title-root {
 }
 html.ios .mantine-Card-root {
   padding: 16px;
-  border-radius: 16px;
+  border-radius: var(--mantine-radius-sm);
 }
 html.ios .mantine-SegmentedControl-root {
   --sc-padding: 5px;
@@ -1339,7 +1354,7 @@ html:not(.ios) .auth-card {
 html:not(.ios) .auth-card .mantine-Input-input,
 html:not(.ios) .auth-card .mantine-PasswordInput-input,
 html:not(.ios) .auth-card .mantine-Button-root {
-  border-radius: 10px;
+  border-radius: var(--mantine-radius-sm);
 }
 html:not(.ios) .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-child {
   text-align: center;
@@ -1348,7 +1363,7 @@ html:not(.ios) .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-
 /* The ways to start, desktop size, with hover. */
 html:not(.ios) .path-card {
   padding: 12px 14px;
-  border-radius: 13px;
+  border-radius: var(--mantine-radius-sm);
   background: #f3f3f4;
   transition: background-color 0.12s ease, transform 0.12s ease;
 }
@@ -1379,7 +1394,7 @@ html:not(.ios)[data-mantine-color-scheme='dark'] .path-card[data-primary]:hover 
 html:not(.ios) .path-icon {
   width: 40px;
   height: 40px;
-  border-radius: 11px;
+  border-radius: calc(var(--cm-corner) / 2);
   background: #fff;
 }
 html:not(.ios)[data-mantine-color-scheme='dark'] .path-icon {
@@ -1446,7 +1461,7 @@ html.ios .mantine-Modal-body {
   background: var(--ios-card);
 }
 html.ipad .mantine-Modal-content:not([data-full-screen]) {
-  border-radius: 16px !important;
+  border-radius: var(--cm-corner) !important;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
 }
 html.ipad .mantine-Modal-inner {
@@ -1664,7 +1679,7 @@ html.iphone .mantine-Notifications-root[data-position^='bottom'] {
 .recharts-default-tooltip {
   padding: 8px 12px !important;
   border: 1px solid var(--mantine-color-default-border) !important;
-  border-radius: 8px;
+  border-radius: var(--cm-corner);
   background: var(--mantine-color-body) !important;
   color: var(--mantine-color-dimmed);
   font-size: 12px;
@@ -1711,7 +1726,7 @@ html:not(.ios)[data-mantine-color-scheme='dark'] .mantine-AppShell-navbar {
 }
 html:not(.ios) .mantine-AppShell-main .mantine-Card-root,
 html:not(.ios) .mantine-Modal-content {
-  border-radius: 12px;
+  border-radius: var(--cm-corner);
 }
 /* The track of a switch between choices stays visible on the grey page too. */
 [data-mantine-color-scheme='light'] .mantine-SegmentedControl-root {
@@ -1849,7 +1864,7 @@ html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-
   transform: rotateX(-10deg);
   box-sizing: border-box;
   border: 1px solid var(--slot-line);
-  border-radius: 6px;
+  border-radius: var(--cm-corner-small);
   box-shadow:
     inset 0 1px 1px 0 var(--slot-shade),
     inset 0 2px 2px 0 var(--slot-shade),
@@ -2044,7 +2059,8 @@ html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-
   cursor: not-allowed;
   filter: saturate(0) brightness(0.92);
 }
-.rp[data-disabled] .rp-txt {
+/* only the button text: the printing text stays hidden until saving */
+.rp[data-disabled] .rp-hov {
   opacity: 0.55;
 }
 
@@ -2075,47 +2091,77 @@ html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-
   top: calc(var(--app-shell-header-offset, 0px) + 8px) !important;
   height: calc(100dvh - var(--app-shell-header-offset, 0px) - 16px) !important;
   border: 1px solid var(--mantine-color-default-border) !important;
-  border-radius: 16px;
+  border-radius: var(--cm-corner);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
   padding: 8px !important;
-  overflow: hidden;
+  /* the edge tab sticks out of the card; the rows are clipped by their sections instead */
+  overflow: visible;
   transition: width 220ms ease;
 }
 [data-mantine-color-scheme='dark'] .mantine-AppShell-navbar.sidenav {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 /* Every row is one height; folded, each icon sits in the middle of the card. */
-.sidenav .sidenav-toggle,
+.sidenav > .mantine-AppShell-section {
+  overflow: hidden;
+  /* room for the keyboard outline, which would be clipped right at the edge */
+  padding: 4px;
+  margin: -4px;
+}
 .sidenav .sidenav-link,
 .sidenav .sidenav-new {
   box-sizing: border-box;
   width: 100%;
   height: 40px;
-  border-radius: 10px;
+  border-radius: calc(var(--cm-corner) / 2);
   margin-bottom: 2px;
 }
-.sidenav .sidenav-toggle {
+/* The fold/open tab: a small square half over the card's outer edge, level with the first separator line under
+   "New sale" (8 padding + 40 button + 2 + 10 margin = 60, minus half the tab). */
+.sidenav .sidenav-edge {
+  position: absolute;
+  top: 48px;
+  inset-inline-end: -12px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  padding-inline: 11px;
+  justify-content: center;
+  border-radius: var(--cm-corner-small);
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   color: var(--mantine-color-dimmed);
+  transition: color 120ms ease, background-color 120ms ease;
 }
-.sidenav .sidenav-toggle:hover {
-  background: var(--hover);
+/* a bigger invisible area, easy to hit with a finger on the iPad */
+.sidenav .sidenav-edge::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+.sidenav .sidenav-edge:hover {
   color: var(--mantine-color-text);
+  background: var(--mantine-color-default-hover);
+}
+html.ios .sidenav .sidenav-edge {
+  background: var(--ios-card);
+}
+/* Every icon (and the + of "New sale") stays in ONE column, open or folded: centred 22px from the row's start, which is
+   also the middle of a folded row (44 wide). So while the menu folds or opens the icons stand still and only the
+   names and the card's edge move (they used to jump to the middle, then slide). */
+.sidenav .sidenav-link {
+  padding-inline: 13px; /* 18px icons: their middle is 22, like the 20px + */
 }
 .sidenav .sidenav-new {
-  margin-top: 4px;
+  padding-inline: 12px;
 }
-.sidenav .sidenav-link {
-  padding-inline: 11px;
+.sidenav .sidenav-new .mantine-Button-inner {
+  justify-content: flex-start;
 }
-.sidenav:not([data-open]) .sidenav-toggle,
-.sidenav:not([data-open]) .sidenav-link,
-.sidenav:not([data-open]) .sidenav-new {
-  justify-content: center;
-  padding-inline: 0;
+.sidenav .sidenav-new .mantine-Button-section[data-position='left'] {
+  margin-inline-end: 10px;
 }
 .sidenav:not([data-open]) .sidenav-link .mantine-NavLink-section {
   margin-inline: 0;
@@ -2193,9 +2239,15 @@ html:not(.ios)[data-mantine-color-scheme='dark'] .mantine-AppShell-header.topbar
   height: 36px;
   min-width: 36px;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--cm-corner);
   background: transparent;
   color: var(--mantine-color-dimmed);
+}
+/* Keyboard outline on the top bar and side menu: soft grey in the button's own shape, not a bright white ring. */
+.topbar :focus-visible,
+.sidenav :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--mantine-color-text) 30%, transparent) !important;
+  outline-offset: 2px;
 }
 .topbar .mantine-ActionIcon-root:hover {
   background: var(--hover);
@@ -2204,7 +2256,7 @@ html:not(.ios)[data-mantine-color-scheme='dark'] .mantine-AppShell-header.topbar
 .topbar .topbar-lang {
   width: auto;
   padding-inline: 10px;
-  border-radius: 18px;
+  border-radius: var(--cm-corner);
   font-size: 13px;
   font-weight: 600;
 }
@@ -2217,7 +2269,7 @@ html:not(.ios)[data-mantine-color-scheme='dark'] .mantine-AppShell-header.topbar
 /* The same rounded corners as the letter inside it, so a narrow screen (letter only) never shows a circle. */
 .topbar .topbar-user {
   height: 40px;
-  border-radius: 10px;
+  border-radius: var(--cm-corner);
   color: var(--mantine-color-text);
 }
 .topbar .topbar-user .mantine-Button-section[data-position='right'] {
@@ -2227,26 +2279,35 @@ html:not(.ios)[data-mantine-color-scheme='dark'] .mantine-AppShell-header.topbar
 /* The search stands out on the blended bar: white (dark grey in dark mode), a little taller. */
 html:not(.ios) .topbar .mantine-TextInput-input {
   height: 38px;
-  border-radius: 10px;
+  border-radius: var(--cm-corner);
   background: #fff;
 }
 html:not(.ios)[data-mantine-color-scheme='dark'] .topbar .mantine-TextInput-input {
   background: var(--mantine-color-dark-6);
 }
-/* The search in the exact middle of the top bar; on a narrow window it shrinks so it never covers the sides. */
+/* The search: between the clinic name and the buttons, taking the room left over (it can never run into them).
+   On a wide window there is room for it in the exact middle of the top bar. */
 html:not(.iphone) .topbar-search {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(440px, calc(100vw - 2 * 360px));
-  min-width: 200px;
+  flex: 1 1 0;
+  min-width: 120px;
+  max-width: 440px;
+  margin-inline: 16px;
+}
+@media (min-width: 1400px) {
+  html:not(.iphone) .topbar-search {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 440px;
+    margin: 0;
+  }
 }
 .bell-count .mantine-Indicator-indicator {
   font-size: 10px;
   font-weight: 600;
   padding-inline: 4px;
 }
-/* Online status (components/SyncBadge.tsx): a round cloud like the other top-bar buttons, with a small dot on its corner. */
+/* Online status (components/SyncBadge.tsx): sync arrows in a rounded square like the other top-bar buttons, with a small dot on its corner. */
 .sync-badge {
   position: relative;
   display: inline-flex;
@@ -2254,7 +2315,7 @@ html:not(.iphone) .topbar-search {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: var(--cm-corner);
   color: var(--mantine-color-dimmed);
 }
 .sync-badge:hover {
@@ -2296,4 +2357,46 @@ html:not(.ios) .mantine-AppShell-header.topbar[data-scrolled] {
 /* Connecting: an orange dot (on its way); offline stays grey. */
 .sync-badge[data-state='connecting'] .sync-dot {
   background: var(--mantine-color-orange-6);
+}
+
+/* ---------- Nested corners (CLAUDE.md "Corners"): something close inside a rounded thing follows its curve ----------
+   --mantine-radius-sm is "the corner here": 12 on the page, smaller inside a card. Each level works out its own from the
+   level around it: inner = outer - gap, but never less than half the outer (the rule's middle part). */
+/* Inside a card, a pop-up or a notice (login and setup too: their fields match the app's) (12 outside, 12-16px away): half the card's corner, 6 (7 on iPhone/iPad, 16px away). */
+.mantine-Card-root > *,
+.mantine-Modal-body,
+.mantine-Notification-root > * {
+  --mantine-radius-sm: 6px;
+  --mantine-radius-default: 6px;
+}
+html.ios .mantine-Card-root > *,
+html.ios .mantine-Modal-body,
+html.ios .mantine-Notification-root > * {
+  --mantine-radius-sm: 7px;
+  --mantine-radius-default: 7px;
+}
+/* The language switch on login and setup stands alone in the screen corner: the page corner, whatever box it sits in. */
+.lang-switch {
+  --mantine-radius-sm: var(--cm-corner);
+  --mantine-radius-default: var(--cm-corner);
+}
+/* A switch: 4px padding inside its frame. */
+.mantine-SegmentedControl-indicator,
+.mantine-SegmentedControl-control,
+.mantine-SegmentedControl-label {
+  border-radius: max(calc(var(--mantine-radius-sm) - 4px), calc(var(--mantine-radius-sm) / 2));
+}
+/* A button or switch inside a field, 4-5px from its edge. */
+.in-field .mantine-Button-root,
+.in-field .mantine-SegmentedControl-root,
+.mantine-Input-section .mantine-Button-root,
+.mantine-Input-section .mantine-ActionIcon-root,
+.mantine-PasswordInput-visibilityToggle {
+  border-radius: max(calc(var(--mantine-radius-sm) - 4px), calc(var(--mantine-radius-sm) / 2));
+}
+/* ...and the switch's own inside (2px padding). */
+.unit-switch .mantine-SegmentedControl-indicator,
+.unit-switch .mantine-SegmentedControl-control,
+.unit-switch .mantine-SegmentedControl-label {
+  border-radius: max(calc(var(--mantine-radius-sm) / 2 - 2px), calc(var(--mantine-radius-sm) / 4));
 }

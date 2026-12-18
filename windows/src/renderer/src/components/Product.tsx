@@ -1,3 +1,4 @@
+import { StatCard } from './StatCard'
 import { useKept } from '../kept'
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
@@ -436,17 +437,7 @@ export function ReceiveForm({ product: open, branches, branch, onClose, onSaved 
   )
 }
 
-function Stat({ value, label, badge }: { value: ReactNode; label: string; badge?: ReactNode }): JSX.Element {
-  return (
-    <Card withBorder padding="sm">
-      <Group gap={6}>
-        <Text size="xl" fw={600} lh={1.2} className="num">{value}</Text>
-        {badge}
-      </Group>
-      <Text size="xs" c="dimmed">{label}</Text>
-    </Card>
-  )
-}
+const Stat = (p: { value: ReactNode; label: string; badge?: ReactNode }): JSX.Element => <StatCard small {...p} />
 
 export function ProductDrawer({ product: open, branches, branch, covered, onClose, onChanged, onReceive, onEdit }: {
   product: ProductWithStock | null

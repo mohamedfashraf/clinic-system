@@ -12,6 +12,7 @@ import { Swap } from '../components/Swap'
 import { ListSkeleton } from '../components/Loading'
 import { useSession } from '../session'
 import { localTime, SameData, useSync } from '../components/SyncBadge'
+import { SectionCard } from '../components/SectionCard'
 
 /** Settings > Laptops: several laptops on the same data. */
 export default function LaptopsTab(): JSX.Element {
@@ -98,8 +99,7 @@ function HowLinked(): JSX.Element {
     </div>
   )
   return (
-    <Card withBorder padding="md">
-      <Text fw={600} size="sm" mb="sm">{t('sync.how')}</Text>
+    <SectionCard title={t('sync.how')} padding="md">
       <div className="link-flow">
         {box(<Laptop size={22} strokeWidth={1.6} />, t('sync.howA'), t('sync.howAsub'))}
         <span className="link-line"><Lock size={13} /></span>
@@ -119,7 +119,7 @@ function HowLinked(): JSX.Element {
           <Text size="sm">{t('sync.how4')}</Text>
         </Group>
       </Stack>
-    </Card>
+    </SectionCard>
   )
 }
 
@@ -248,15 +248,14 @@ function Connected(): JSX.Element {
       </Table>
       {!d && <ListSkeleton rows={3} />}
       {d?.online && (
-        <Card withBorder padding="md">
-          <Text fw={600} size="sm" mb="sm"><L k="sync.limits" /></Text>
+        <SectionCard title={<L k="sync.limits" />} padding="md">
           <div className="limits">
             <Limit label={t('sync.limitSpace')} used={d.used} of={d.limit} text={`${size(d.used)} / ${size(d.limit)}`} />
             <Limit label={t('sync.limitRequests')} used={d.today.requests} of={d.perDay.requests} text={`${n(d.today.requests)} / ${n(d.perDay.requests)}`} />
             <Limit label={t('sync.limitRows')} used={d.today.rows} of={d.perDay.rows} text={`${n(d.today.rows)} / ${n(d.perDay.rows)}`} />
           </div>
           <Text size="xs" c="dimmed" mt="sm">{t('sync.mailbox')}</Text>
-        </Card>
+        </SectionCard>
       )}
       <HowLinked />
       <Invite opened={adding} people={people} onClose={() => { setAdding(false); load() }} />

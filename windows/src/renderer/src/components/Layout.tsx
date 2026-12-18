@@ -21,7 +21,7 @@ import {
 } from '@mantine/core'
 import { Spotlight, spotlight } from '@mantine/spotlight'
 import { useMediaQuery } from '@mantine/hooks'
-import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Menu as IconMore, Menu as IconMenu, ChevronDown as IconChevronDown, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers, Receipt as IconReceiptNav } from 'lucide-react'
+import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Menu as IconMore, ChevronDown as IconChevronDown, ChevronLeft as IconChevronLeft, ChevronRight as IconChevronRight, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers, Receipt as IconReceiptNav } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
@@ -61,6 +61,7 @@ export function LangSwitch(): JSX.Element {
   const { i18n } = useTranslation()
   return (
     <SegmentedControl
+      className="lang-switch"
       size="xs"
       value={i18n.language}
       onChange={(v) => setLang(v as 'ar' | 'en')}
@@ -414,15 +415,17 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       )}
 
       {!phone && <AppShell.Navbar className="sidenav" data-open={navOpen || undefined}>
+        {/* A small tab on the menu's outer edge, level with the first separator: folds the menu to icons or opens it. Its arrow
+            points the way the menu will move (mirrored in Arabic). */}
+        <Tooltip label={t(navOpen ? 'nav.hideNames' : 'nav.showNames')} position={tipSide} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
+          <UnstyledButton className="sidenav-edge" onClick={toggleNav} aria-label={t(navOpen ? 'nav.hideNames' : 'nav.showNames')} aria-expanded={navOpen}>
+            {navOpen === (tipSide === 'left') ? <IconChevronRight size={16} strokeWidth={2} /> : <IconChevronLeft size={16} strokeWidth={2} />}
+          </UnstyledButton>
+        </Tooltip>
         <AppShell.Section>
-          <Tooltip label={t(navOpen ? 'nav.hideNames' : 'nav.showNames')} position={tipSide} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
-            <UnstyledButton className="sidenav-toggle" onClick={toggleNav} aria-label={t(navOpen ? 'nav.hideNames' : 'nav.showNames')} aria-expanded={navOpen}>
-              <IconMenu size={20} strokeWidth={1.6} />
-            </UnstyledButton>
-          </Tooltip>
           {can('sale') && (
             <Tooltip label={t('nav.newSale')} position={tipSide} disabled={navOpen} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
-              <Button component={RouterLink} to="/new" className="sidenav-new" aria-label={t('nav.newSale')} fullWidth leftSection={navOpen ? <IconPlus size={18} /> : undefined}>
+              <Button component={RouterLink} to="/new" className="sidenav-new" aria-label={t('nav.newSale')} fullWidth leftSection={navOpen ? <IconPlus size={20} /> : undefined}>
                 {navOpen ? t('nav.newSale') : <IconPlus size={20} />}
               </Button>
             </Tooltip>

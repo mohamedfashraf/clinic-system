@@ -16,11 +16,11 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(path.join(here, '../../windows/package.json'))
 const Database = require('better-sqlite3-multiple-ciphers')
 
-/** Start an engine on an empty data folder. */
+/** Start an engine on an empty data folder (or, with reuse, on the data left there by an earlier run: the test lab). */
 export function startEngine(dataDir, opts = {}) {
   const DATA = path.resolve(dataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'cm-ios-harness-')))
   fs.mkdirSync(DATA, { recursive: true })
-  if (fs.readdirSync(DATA).length) throw new Error('Pass an EMPTY data folder: ' + DATA)
+  if (!opts.reuse && fs.readdirSync(DATA).length) throw new Error('Pass an EMPTY data folder: ' + DATA)
   const P = {
     userData: path.join(DATA, 'Library/Application Support/Clinic Manager'),
     documents: path.join(DATA, 'Documents'),

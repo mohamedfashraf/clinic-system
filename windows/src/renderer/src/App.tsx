@@ -89,7 +89,7 @@ const variantColors: VariantColorsResolver = (input) => {
 const theme = createTheme({
   colors: { ink, gray, dark },
   variantColorResolver: variantColors,
-  radius: { sm: '8px' },
+  radius: { sm: '12px' }, // ONE corner for cards, fields, buttons, menus and pop-ups (owner: one matching style)
   primaryColor: 'ink',
   primaryShade: { light: 9, dark: 7 },
   autoContrast: true,
@@ -110,11 +110,11 @@ const theme = createTheme({
     Select: Select.extend({ defaultProps: { size: 'sm' } }),
     Tabs: Tabs.extend({ defaultProps: { color: 'ink' } }),
     NavLink: NavLink.extend({ styles: { root: { paddingBlock: 6 } } }),
-    // Same corner radius as buttons everywhere: no rounded "pill" shapes.
-    Badge: Badge.extend({ defaultProps: { radius: 'sm', tt: 'none', color: 'ink' }, styles: { root: { fontWeight: 600 }, label: { overflow: 'visible' } } }),
+    // One corner everywhere (12px, the theme's 'sm'); only small things are less round, so they never turn into pills or circles.
+    Badge: Badge.extend({ defaultProps: { radius: 'calc(var(--cm-corner-small))', tt: 'none', color: 'ink' }, styles: { root: { fontWeight: 600 }, label: { overflow: 'visible' } } }),
     Progress: Progress.extend({ defaultProps: { radius: 'sm' } }),
     SegmentedControl: SegmentedControl.extend({ defaultProps: { radius: 'sm' } }),
-    Avatar: Avatar.extend({ defaultProps: { radius: 'sm' } }),
+    Avatar: Avatar.extend({ defaultProps: { radius: 'calc(var(--cm-corner-small))' } }),
     ThemeIcon: ThemeIcon.extend({ defaultProps: { radius: 'sm' } }),
     Chip: Chip.extend({ defaultProps: { radius: 'sm' } }),
     Card: Card.extend({ defaultProps: { padding: 'sm', radius: 'sm' } }),

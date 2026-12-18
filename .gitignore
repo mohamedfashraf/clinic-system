@@ -29,3 +29,4 @@ ios/app/Sources/CNative/include/sqlite3.h
 ios/app/Resources/AppIcon.png
 ios/app/.build/
 ios/app/xtool/
+.lab-data/

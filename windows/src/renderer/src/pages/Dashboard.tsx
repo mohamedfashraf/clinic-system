@@ -47,42 +47,14 @@ import { OkText } from '../components/OkText'
 import { DashboardSkeleton } from '../components/Loading'
 import PatientForm from '../components/PatientForm'
 import InvoiceDrawer from '../components/InvoiceDrawer'
+import { SectionCard } from '../components/SectionCard'
+import { StatCard } from '../components/StatCard'
 
 /** One stat card. The number is the card; `extra` holds the comparison badge or a hint. */
-function Stat({ label, value, extra, onClick }: { label: string; value: ReactNode; extra?: ReactNode; onClick?: () => void }): JSX.Element {
-  const body = (
-    <Card withBorder padding="md" h="100%" className="stat">
-        <Stack gap={4} miw={0}>
-          <Text size="sm" c="dimmed">
-            {label}
-          </Text>
-          <Text fw={600} size="xl" className="num" component="div">
-            {value}
-          </Text>
-          {extra}
-        </Stack>
-    </Card>
-  )
-  return onClick ? (
-    <UnstyledButton onClick={onClick} h="100%" style={{ display: 'block' }}>
-      {body}
-    </UnstyledButton>
-  ) : (
-    body
-  )
-}
+const Stat = StatCard
 
 function Section({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }): JSX.Element {
-  return (
-    <Card withBorder padding="md" className={className}>
-      {/* The link on the side keeps its full size; a long title wraps instead. */}
-      <Group justify="space-between" mb="sm" wrap="nowrap" align="flex-start">
-        <Text fw={600} style={{ flex: 1, minWidth: 0 }}>{title}</Text>
-        {action && <div style={{ flexShrink: 0 }}>{action}</div>}
-      </Group>
-      {children}
-    </Card>
-  )
+  return <SectionCard title={title} action={action} padding="md" className={className}>{children}</SectionCard>
 }
 
 interface Attention {
