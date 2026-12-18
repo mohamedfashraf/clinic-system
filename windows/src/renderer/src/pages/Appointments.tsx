@@ -5,7 +5,7 @@ import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ActionIcon, Badge, Button, Card, Group, Menu, Modal, NumberInput, SegmentedControl, Stack, Table, Text, TextInput, Textarea } from '@mantine/core'
+import { ActionIcon, Badge, Button, Card, Group, Menu, Modal, NumberInput, SegmentedControl, Stack, Table, Text, TextInput, Textarea, Tooltip } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { CalendarDays as IconCal, MessageCircle as IconBrandWhatsapp, ChevronLeft as IconChevronLeft, ChevronRight as IconChevronRight, Ellipsis as IconDots, Plus as IconPlus, Trash2 as IconTrash, Pencil as IconEdit } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -140,7 +140,7 @@ export default function Appointments(): JSX.Element {
                   <Person name={a.patient_name} sub={a.patient_phone && <span className="ltr">{a.patient_phone}</span>} />
                 </Table.Td>
                 <Table.Td>{a.type}</Table.Td>
-                <Table.Td c="dimmed">{a.duration_min}′</Table.Td>
+                <Table.Td c="dimmed" className="num" style={{ whiteSpace: 'nowrap' }}>{t('appointments.mins', { n: a.duration_min })}</Table.Td>
                 <Table.Td c="dimmed">{a.notes}</Table.Td>
                 <Table.Td>
                   <Menu>
@@ -159,16 +159,18 @@ export default function Appointments(): JSX.Element {
                 <Table.Td w={120}>
                   <Group gap={4} wrap="nowrap">
                     {a.patient_phone && (
-                      <ActionIcon variant="default" onClick={() => remind(a)} title={t('appointments.reminder')}>
-                        <IconBrandWhatsapp size={16} />
-                      </ActionIcon>
+                      <Tooltip label={t('appointments.reminder')}>
+                        <ActionIcon variant="default" aria-label={t('appointments.reminder')} onClick={() => remind(a)}>
+                          <IconBrandWhatsapp size={16} />
+                        </ActionIcon>
+                      </Tooltip>
                     )}
-                    {can('sale') && <Button size="compact-xs" variant="light" onClick={() => nav(`/new?patient=${a.patient_id}`)}>
-                      <IconPlus size={14} />
-                    </Button>}
+                    {can('sale') && <Tooltip label={t('nav.newSale')}><ActionIcon variant="default" aria-label={t('nav.newSale')} onClick={() => nav(`/new?patient=${a.patient_id}`)}>
+                      <IconPlus size={16} />
+                    </ActionIcon></Tooltip>}
                     <Menu>
                       <Menu.Target>
-                        <ActionIcon variant="subtle"><IconDots size={16} /></ActionIcon>
+                        <ActionIcon variant="subtle" aria-label={t('nav.more')}><IconDots size={16} /></ActionIcon>
                       </Menu.Target>
                       <Menu.Dropdown>
                         <Menu.Item

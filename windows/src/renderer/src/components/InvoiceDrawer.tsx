@@ -111,7 +111,7 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
   }
   return (
     <Group gap={6} wrap="nowrap" className="receipt-actions">
-      <Button size="xs" aria-label={t('invoice.viewReceipt')} leftSection={<IconEye size={14} />} onClick={() => setViewing(true)}>
+      <Button size="xs" variant="default" aria-label={t('invoice.viewReceipt')} leftSection={<IconEye size={14} />} onClick={() => setViewing(true)}>
         {t('invoice.viewReceipt')}
       </Button>
       <Modal opened={viewing} onClose={() => setViewing(false)} size={Math.min(820, window.innerWidth - 60)} title={t('invoice.viewReceipt')} centered>
@@ -132,42 +132,41 @@ export function ReceiptActions({ receipt, onChange }: { receipt: Receipt; onChan
         </Group>
       </Modal>
       <Tooltip label={t('common.print')}>
-        <ActionIcon variant="default" size="md" onClick={run('receipts:print')}>
+        <ActionIcon variant="default" size="md" aria-label={t('common.print')} onClick={run('receipts:print')}>
           <IconPrinter size={16} />
         </ActionIcon>
       </Tooltip>
-      <Tooltip label={t('invoice.openPdf')}>
-        <ActionIcon variant="default" size="md" onClick={run('receipts:open')}>
-          <IconFileTypePdf size={16} />
-        </ActionIcon>
-      </Tooltip>
-      <Tooltip label={t('invoice.sendEmail')}>
-        <ActionIcon variant="light" size="md" onClick={run('receipts:email', t('invoice.emailSent'))}>
-          <IconMail size={16} />
-        </ActionIcon>
-      </Tooltip>
       <Tooltip label={t('invoice.sendWhatsapp')}>
-        <ActionIcon variant="default" size="md" onClick={run('receipts:whatsapp', t('invoice.whatsappHint'))}>
+        <ActionIcon variant="default" size="md" aria-label={t('invoice.sendWhatsapp')} onClick={run('receipts:whatsapp', t('invoice.whatsappHint'))}>
           <IconBrandWhatsapp size={16} />
         </ActionIcon>
       </Tooltip>
-      {isAdmin && (
-      <Menu>
+      <Menu position="bottom-end">
         <Menu.Target>
-          <ActionIcon variant="subtle" size="md">
-            <IconDots size={16} />
-          </ActionIcon>
+          <ActionIcon variant="subtle" size="md" aria-label={t('nav.more')}>
+              <IconDots size={16} />
+            </ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item leftSection={<IconFolder size={14} />} onClick={run('receipts:show')}>
-            {t('invoice.showFolder')}
+          <Menu.Item leftSection={<IconFileTypePdf size={14} />} onClick={run('receipts:open')}>
+            {t('invoice.openPdf')}
           </Menu.Item>
-          <Menu.Item leftSection={<IconDeviceFloppy size={14} />} onClick={run('receipts:saveAs')}>
-            {t('invoice.saveAs')}
+          <Menu.Item leftSection={<IconMail size={14} />} onClick={run('receipts:email', t('invoice.emailSent'))}>
+            {t('invoice.sendEmail')}
           </Menu.Item>
+          {isAdmin && (
+            <>
+              <Menu.Divider />
+              <Menu.Item leftSection={<IconFolder size={14} />} onClick={run('receipts:show')}>
+                {t('invoice.showFolder')}
+              </Menu.Item>
+              <Menu.Item leftSection={<IconDeviceFloppy size={14} />} onClick={run('receipts:saveAs')}>
+                {t('invoice.saveAs')}
+              </Menu.Item>
+            </>
+          )}
         </Menu.Dropdown>
       </Menu>
-      )}
     </Group>
   )
 }

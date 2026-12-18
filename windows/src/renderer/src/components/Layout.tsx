@@ -139,8 +139,9 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
           ;[...tr.children].forEach((td, i) => {
             const l = heads[i] ?? ''
             if ((td as HTMLElement).dataset.label !== l) (td as HTMLElement).dataset.label = l
-            // A name without a value says nothing: the cell is left out of the row.
-            td.toggleAttribute('data-empty', !td.textContent?.trim() && !td.querySelector('button, svg, img, input, a'))
+            // A name without a value (or only "—") says nothing: the cell is left out of the row.
+            const text = td.textContent?.trim() ?? ''
+            td.toggleAttribute('data-empty', (!text || text === '—') && !td.querySelector('button, svg, img, input, a'))
           })
         }
       }

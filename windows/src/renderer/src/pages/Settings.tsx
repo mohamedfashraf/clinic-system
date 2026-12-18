@@ -551,7 +551,10 @@ function BackupTab({ s, patch, saveFirst }: { s: PublicSettings; patch: Patch; s
           <Table.Tbody>
             {autos?.slice(0, 30).map((b) => (
               <Table.Tr key={b.path}>
-                <Table.Td className="ltr" style={{ fontSize: 12 }}>{b.name}</Table.Td>
+                <Table.Td>
+                  <Text size="sm">{backupKind(b.name, t)}</Text>
+                  <Text size="xs" c="dimmed" className="num">{backupTime(b.name) ?? b.name}</Text>
+                </Table.Td>
                 <Table.Td className="num">{(b.size / 1024 / 1024).toFixed(1)} MB</Table.Td>
                 <Table.Td w={100}>
                   <Button
@@ -591,7 +594,17 @@ function SecurityTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Ele
   const [code, setCode] = useState<string | null>(null)
   return (
     <Stack>
-      <NumberInput label={<L k="settings.autoLock" />} value={s.autoLockMinutes} onChange={(v) => patch({ autoLockMinutes: Number(v) || 0 })} min={0} max={240} w={360} />
+      <Select
+        label={<L k="settings.autoLock" />}
+        w={360}
+        allowDeselect={false}
+        value={String(s.autoLockMinutes)}
+        onChange={(v) => patch({ autoLockMinutes: Number(v) || 0 })}
+        data={[...new Set([5, 10, 15, 30, 60, 120, 0, s.autoLockMinutes])].map((n) => ({
+          value: String(n),
+          label: n === 0 ? t('settings.lockNever') : n === 60 ? t('settings.lockHour') : n === 120 ? t('settings.lock2Hours') : t('settings.lockMins', { n })
+        }))}
+      />
       <Card withBorder>
         <HelloSwitch />
       </Card>
@@ -742,12 +755,25 @@ function AuditTab(): JSX.Element {
   const [page, setPage] = useState(1)
   const [d, setD] = useState<AuditPage | null>(null)
   const label = (a: string): string => t(`audit.${a}`, a.replace(/_/g, ' '))
+  // People's names instead of their login names.
+  const [people, setPeople] = useState<User[]>([])
+  useEffect(() => void call<User[]>('users:list').then(setPeople).catch(() => undefined), [])
+  const nameOf = (username: string | null, id?: number | null): string =>
+    people.find((p) => (id != null ? p.id === id : p.username === username))?.display_name || username || '—'
 
   // Activities in the log that have no group (from an older or newer version) can still be chosen.
   const known = Object.values(AUDIT_GROUPS).flat()
   const loose = (d?.actions ?? []).filter((a) => !known.includes(a))
   const groups: [string, string[]][] = [...Object.entries(AUDIT_GROUPS), ...(loose.length ? [['other', loose] as [string, string[]]] : [])]
-  const actions = what.startsWith('g:') ? groups.find(([g]) => g === what.slice(2))?.[1] : what ? [what] : undefined
+  // '' (the default) = every change, without the logins and logouts that would bury them; 'all' = really everything.
+  const QUIET = ['login', 'logout']
+  const actions = what.startsWith('g:')
+    ? groups.find(([g]) => g === what.slice(2))?.[1]
+    : what === 'all'
+      ? undefined
+      : what
+        ? [what]
+        : [...known, ...loose].filter((a) => !QUIET.includes(a))
 
   useEffect(() => {
     let old = false
@@ -793,7 +819,8 @@ function AuditTab(): JSX.Element {
           onChange={(v) => { setWhat(v ?? ''); setPage(1) }}
           maxDropdownHeight={320}
           data={[
-            { value: '', label: t('audit.all') },
+            { value: '', label: t('audit.changes') },
+            { value: 'all', label: t('audit.all') },
             ...groups.map(([g, list]) => ({
               group: t(`audit.group.${g}`),
               items: [{ value: `g:${g}`, label: t('audit.allOf', { group: t(`audit.group.${g}`) }) }, ...list.map((a) => ({ value: a, label: label(a) }))]
@@ -805,7 +832,7 @@ function AuditTab(): JSX.Element {
           allowDeselect={false}
           value={who}
           onChange={(v) => { setWho(v ?? ''); setPage(1) }}
-          data={[{ value: '', label: t('audit.allUsers') }, ...(d?.users ?? []).map((u) => ({ value: u, label: u }))]}
+          data={[{ value: '', label: t('audit.allUsers') }, ...(d?.users ?? []).map((u) => ({ value: u, label: nameOf(u) }))]}
         />
         <DatePickerInput
           type="range"
@@ -836,7 +863,7 @@ function AuditTab(): JSX.Element {
           {d?.rows.map((r) => (
             <Table.Tr key={r.id}>
               <Table.Td className="num">{clock(r.at)}</Table.Td>
-              <Table.Td>{r.username}{r.laptop && <Text size="xs" c="dimmed"><span className="doc-no">{r.laptop}</span> {r.laptopName}</Text>}</Table.Td>
+              <Table.Td>{nameOf(r.username, r.user_id)}{r.laptop && <Text size="xs" c="dimmed"><span className="doc-no">{r.laptop}</span> {r.laptopName}</Text>}</Table.Td>
               <Table.Td><Text size="sm" fw={500}>{label(r.action)}</Text></Table.Td>
               <Table.Td c="dimmed" className="as-text">
                 {r.subject && <Text span size="sm" c="var(--mantine-color-text)">{r.subject}</Text>}
@@ -917,4 +944,17 @@ export default function SettingsPage(): JSX.Element {
       </Tabs>
     </>
   )
+}
+
+/** "clinic-daily-20261218-034930.db" → its kind in words. */
+function backupKind(name: string, t: (k: string) => string): string {
+  const kind = /^clinic-([a-z]+)-/.exec(name)?.[1] ?? ''
+  const known = ['daily', 'preupdate', 'preimport', 'prerestore', 'premigrate', 'presync', 'manual']
+  return t(`backups.kinds.${known.includes(kind) ? kind : 'other'}`)
+}
+
+/** "clinic-daily-20261218-034930.db" → "2026-12-18 3:49 AM" (the time it was taken, local), or null. */
+function backupTime(name: string): string | null {
+  const m = /-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/.exec(name)
+  return m ? short(`${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}`) : null
 }

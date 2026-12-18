@@ -114,7 +114,7 @@ export default function Invoices(): JSX.Element {
                   {i.remaining > 0 ? (
                     <Badge color="red" variant="light" className="num">{money(i.remaining, i.currency)}</Badge>
                   ) : (
-                    <Text size="sm" c="dimmed">—</Text>
+                    i.status === 'void' ? <Text size="sm" c="dimmed">—</Text> : <Badge color="teal" variant="light">{t('invoice.payFull')}</Badge>
                   )}
                 </Table.Td>
                 <Table.Td c="dimmed">{i.created_by_name}</Table.Td>

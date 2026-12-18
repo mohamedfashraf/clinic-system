@@ -449,7 +449,7 @@ export default function Dashboard(): JSX.Element {
               }
             >
               {attention.length === 0 ? (
-                <Empty><OkText>{t('dashboard.allGood')}</OkText></Empty>
+                <div className="all-good"><OkText>{t('dashboard.allGood')}</OkText></div>
               ) : (
                 <div className="rows">
                   {attention.slice(0, 8).map((a) => (

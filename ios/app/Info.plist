@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleShortVersionString</key>
-	<string>1.7.0</string>
+	<string>1.8.0</string>
 	<key>CFBundleDisplayName</key>
 	<string>Clinic Manager</string>
 	<key>CFBundleDevelopmentRegion</key>

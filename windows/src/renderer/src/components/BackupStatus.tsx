@@ -88,7 +88,7 @@ export function BackupStatusBox({ s, quiet, noButton }: { s: Status | null; quie
         </div>
         <Group gap="xs">
           {!s.offDisk && s.oneDrive && (
-            <Button size="xs" loading={busy} onClick={() => void run(s.oneDrive!)}>{t('backups.useOneDrive')}</Button>
+            <Button size="xs" variant="default" loading={busy} onClick={() => void run(s.oneDrive!)}>{t('backups.useOneDrive')}</Button>
           )}
           {!noButton && <Button size="xs" variant="default" data-pulse="backup-now" loading={busy} onClick={() => void run()}>{t('settings.backupNow')}</Button>}
         </Group>

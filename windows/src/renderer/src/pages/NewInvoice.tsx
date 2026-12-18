@@ -7,6 +7,7 @@ import {
   Anchor,
   Alert,
   Badge,
+  Box,
   Button,
   Card,
   Checkbox,
@@ -25,7 +26,7 @@ import {
   Title
 } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
-import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus, ShoppingCart as IconCart } from 'lucide-react'
+import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus, RotateCcw as IconReset, ShoppingCart as IconCart } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { CURRENCIES } from '@shared/types'
 import type {
@@ -42,6 +43,7 @@ import { call, showError, showOk } from '../api'
 import { currencyLabel, docNo, money, parseYmd, qty as fmtQty, ymd } from '../format'
 import { useSession } from '../session'
 import { PatientPicker } from '../components/common'
+import { ReceiptPrinter } from '../components/ReceiptPrinter'
 import { Amount } from '../components/Amount'
 import { Empty } from '../components/Empty'
 import { BranchSelect, useBranches, useMyBranch } from '../components/Branches'
@@ -364,9 +366,9 @@ export default function NewInvoice(): JSX.Element {
           ].filter(Boolean).join(' · ')}
         </Text>
         {changed && (
-          <Anchor component="button" type="button" size="xs" className="sale-default" onClick={() => update(l.key, { unitPrice: l.basePrice })}>
+          <Button type="button" size="compact-xs" variant="default" className="sale-default" leftSection={<IconReset size={12} />} onClick={() => update(l.key, { unitPrice: l.basePrice })}>
             {t('invoice.backToDefault', { price: money(l.basePrice!) })}
-          </Anchor>
+          </Button>
         )}
         </Group>
       )}
@@ -592,8 +594,8 @@ export default function NewInvoice(): JSX.Element {
                 allowDeselect={false}
               />
               <Group justify="space-between">
-                <Text c={remaining > 0 ? 'red' : 'teal'}>{t('invoice.remaining')}</Text>
-                <Badge size="lg" variant="light" color={remaining > 0 ? 'red' : 'teal'} className="num">
+                <Text c={lines.length === 0 ? 'dimmed' : remaining > 0 ? 'red' : 'teal'}>{t('invoice.remaining')}</Text>
+                <Badge size="lg" variant="light" color={lines.length === 0 ? 'gray' : remaining > 0 ? 'red' : 'teal'} className="num">
                   {m(remaining)}
                 </Badge>
               </Group>
@@ -614,12 +616,11 @@ export default function NewInvoice(): JSX.Element {
               {settings?.email.enabled && (
                 <Checkbox label={<L k="invoice.emailDoctor" />} checked={emailDoctor} onChange={(e) => setEmailDoctor(e.currentTarget.checked)} />
               )}
-              <Button type="submit" mt="auto" leftSection={<IconCheck size={20} />} loading={busy} disabled={!canSubmit}>
-                {t('invoice.submit')}
-              </Button>
+              <Box mt="auto" />
               {patientId && lines.some((l) => l.unitPrice === '') && <Text size="xs" c="dimmed" ta="center">{t('invoice.typePrices', { currency: currencyLabel(currency) })}</Text>}
               {!patientId && <Text size="xs" c="dimmed" ta="center">{t('invoice.choosePatient')}</Text>}
               {patientId && lines.length === 0 && <Text size="xs" c="dimmed" ta="center">{t('invoice.noItems')}</Text>}
+              <ReceiptPrinter label={t('invoice.submit')} busyLabel={t('invoice.printing')} amount={m(total)} busy={busy} disabled={!canSubmit} />
             </Stack>
           </Card>
         </Grid.Col>

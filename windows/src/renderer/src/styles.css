@@ -791,7 +791,8 @@ html.ios .page-scroll {
   margin: -6px;
   cursor: pointer;
 }
-/* Tab rows that do not fit (Settings) scroll sideways instead of squeezing their labels. */
+/* Tab rows that do not fit scroll sideways instead of squeezing their labels. Settings' bar is the exception: its
+   sections stand icon above name and all fit, as in a small window (none hides past the edge). */
 html.ios .mantine-Tabs-list[data-orientation='horizontal'] {
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -800,7 +801,7 @@ html.ios .mantine-Tabs-list[data-orientation='horizontal'] {
 html.ios .mantine-Tabs-list[data-orientation='horizontal']::-webkit-scrollbar {
   display: none;
 }
-html.ios .mantine-Tabs-list[data-orientation='horizontal'] > .mantine-Tabs-tab {
+html.ios .mantine-Tabs-list[data-orientation='horizontal']:not(.navbar) > .mantine-Tabs-tab {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -913,7 +914,7 @@ html.ios .tabbar .tab {
 html.ios .tabbar .tab[data-active] {
   font-weight: 600;
 }
-html.ios .mantine-Tabs-list[data-orientation='horizontal'] > .mantine-Tabs-tab {
+html.ios .mantine-Tabs-list[data-orientation='horizontal']:not(.navbar) > .mantine-Tabs-tab {
   padding-inline: 14px;
 }
 /* Pop-up forms on a phone: one field per row. */
@@ -1601,19 +1602,19 @@ html.iphone[dir='rtl'] .mantine-Table-td.ltr {
 html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td.as-text {
   display: block;
 }
-/* iPad upright: a receipt's row fits with all its buttons (the eye alone opens it; the date may take two lines). */
+/* Narrow windows and iPad upright: a receipt's row fits with all its buttons (the eye alone opens it; the date may take two lines). */
 @media (max-width: 1000px) {
-  html.ipad .receipts .receipt-actions .mantine-Button-label {
+  html:not(.iphone) .receipts .receipt-actions .mantine-Button-label {
     display: none;
   }
-  html.ipad .receipts .receipt-actions .mantine-Button-section {
+  html:not(.iphone) .receipts .receipt-actions .mantine-Button-section {
     margin: 0;
   }
-  html.ipad .receipts .mantine-Table-td:nth-child(3) {
+  html:not(.iphone) .receipts .mantine-Table-td:nth-child(3) {
     white-space: normal;
   }
-  html.ipad .receipts .mantine-Table-th:nth-child(5),
-  html.ipad .receipts .mantine-Table-td:nth-child(5) {
+  html:not(.iphone) .receipts .mantine-Table-th:nth-child(5),
+  html:not(.iphone) .receipts .mantine-Table-td:nth-child(5) {
     display: none;
   }
 }
@@ -1802,4 +1803,226 @@ html.ios.tight .auth-head svg,
 html.ios.tight .auth-head > .mantine-SegmentedControl-root,
 html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-child {
   display: none;
+}
+
+/* ---------- Receipt printer button (components/ReceiptPrinter.tsx)
+ * From Uiverse.io by dexter-st - https://uiverse.io/dexter-st/spotty-rattlesnake-59
+ * MIT License, Copyright (c) dexter-st
+ * Scoped to .rp-*, white receipt paper in place of the yellow coupon, the app's font, light and dark. */
+.rp {
+  --paper-height: 160px;
+  --cut-size: 5px;
+  --perspective: 200px;
+  --paper-color: #fbfaf7;
+  --text-color: #5c5b59;
+  --slot-line: #0004;
+  --slot-shade: #0017;
+
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 60px;
+  /* room for the paper when it comes out (it hangs up to 136px below the slot) */
+  margin-bottom: 80px;
+  user-select: none;
+  pointer-events: none;
+}
+:root[data-mantine-color-scheme='dark'] .rp {
+  --paper-color: #e6e4df;
+  --text-color: #4a4947;
+  --slot-line: #fff2;
+  --slot-shade: #000a;
+}
+
+.rp-cutout-wrapper {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 60px;
+  transform-style: preserve-3d;
+  perspective: var(--perspective);
+}
+.rp-cutout {
+  position: absolute;
+  width: 100%;
+  height: 60px;
+  transform: rotateX(-10deg);
+  box-sizing: border-box;
+  border: 1px solid var(--slot-line);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 1px 1px 0 var(--slot-shade),
+    inset 0 2px 2px 0 var(--slot-shade),
+    inset 0 4px 4px 0 var(--slot-shade),
+    inset 0 12px 12px 0 var(--slot-shade),
+    inset 0 24px 24px 0 var(--slot-shade);
+}
+
+.rp-paper-wrapper {
+  position: absolute;
+  width: 95%;
+  height: var(--paper-height);
+  top: 2px;
+  filter: drop-shadow(0 1px 1px #0003) drop-shadow(0 6px 3px #0004) drop-shadow(0 16px 16px #0003);
+  overflow: hidden;
+}
+
+.rp-paper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  font: inherit;
+  background-color: var(--paper-color);
+  background-image: repeating-linear-gradient(
+    #00000020 calc(0.25 * var(--paper-height)),
+    #00000035 calc(0.45 * var(--paper-height)),
+    #0000 calc(0.75 * var(--paper-height)),
+    #00000020 var(--paper-height)
+  );
+  background-position: 0 0;
+  mask-image:
+    linear-gradient(#000 calc(var(--paper-height) - var(--cut-size)), #0000 calc(var(--paper-height) - var(--cut-size) + 2px)),
+    conic-gradient(#000 135deg, #0000 135.5deg, #0000 224.5deg, #000 225deg);
+  mask-position:
+    0,
+    0 calc(var(--paper-height) - var(--cut-size));
+  mask-repeat: no-repeat, repeat-x;
+  mask-size:
+    100%,
+    var(--cut-size) var(--cut-size);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  box-sizing: border-box;
+  cursor: pointer;
+  pointer-events: all;
+  transition:
+    transform 500ms ease,
+    background-position 700ms ease;
+}
+.rp-paper:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: -4px;
+}
+
+.rp-sec {
+  height: 100%;
+  transform: translateY(calc(-1 * var(--paper-height) + 50px));
+  animation: rp-wiggle 2.75s ease infinite;
+}
+
+.rp-shadow-wrapper,
+.rp-cutter-wrapper {
+  position: absolute;
+  width: 100%;
+  height: 32px;
+  top: 0;
+  transform-style: preserve-3d;
+  perspective: calc(var(--perspective) / 1.33);
+}
+.rp-shadow {
+  position: absolute;
+  top: 1px;
+  width: 100%;
+  height: 32px;
+  background-color: #0005;
+  background-image: linear-gradient(#000, #0000 8px);
+  mask-image: linear-gradient(#000 0, #0000 70%);
+  transform: rotateX(-10deg);
+}
+.rp-cutter-wrapper {
+  mix-blend-mode: screen;
+}
+.rp-cutter {
+  position: absolute;
+  top: 1px;
+  width: 100%;
+  height: calc(var(--cut-size) + 3px);
+  background-color: #ddd;
+  background-image: linear-gradient(#000, #0000 8px);
+  mask-image:
+    linear-gradient(#000 3px, #0000 5px),
+    conic-gradient(#000 135deg, #0000 135.5deg, #0000 224.5deg, #000 225deg);
+  mask-position:
+    0,
+    calc(var(--cut-size) / 2) 3px;
+  mask-repeat: no-repeat, repeat-x;
+  mask-size:
+    100%,
+    var(--cut-size) var(--cut-size);
+  transform: rotateX(-10deg);
+}
+
+.rp-txt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  font-size: 1rem;
+  line-height: 24px;
+  white-space: nowrap;
+  color: var(--text-color);
+  text-shadow:
+    0 0.5px 1px #fffa,
+    0 -0.5px 0.5px #0009;
+  transition: opacity 250ms ease;
+}
+
+/* hover: the paper comes out further, the total shows */
+.rp:not([data-disabled]) .rp-paper:hover {
+  transform: translateY(46px);
+  background-position: 0 18px;
+}
+.rp:not([data-disabled]) .rp-paper:hover .rp-hov {
+  opacity: 0;
+}
+/* saving: it prints all the way out */
+.rp[data-busy] .rp-paper {
+  transform: translateY(84px);
+  background-position: 0 10px;
+  cursor: progress;
+}
+.rp[data-busy] .rp-hov,
+.rp[data-busy] .rp-amount {
+  opacity: 0;
+}
+.rp-paper-wrapper:has(.rp-paper:hover) .rp-sec,
+.rp[data-busy] .rp-sec {
+  animation-iteration-count: 1;
+}
+/* not ready yet (no patient or no items): still and grey */
+.rp[data-disabled] .rp-sec {
+  animation: none;
+}
+.rp[data-disabled] .rp-paper {
+  cursor: not-allowed;
+  filter: saturate(0) brightness(0.92);
+}
+.rp[data-disabled] .rp-txt {
+  opacity: 0.55;
+}
+
+@keyframes rp-wiggle {
+  8%,
+  27% {
+    transform: translateY(calc(-1 * var(--paper-height) + 50px));
+  }
+  20% {
+    transform: translateY(calc(-1 * var(--paper-height) + 60px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-sec {
+    animation: none;
+  }
+}
+/* Dashboard: "All good" is one quiet line, not an empty box. */
+.all-good {
+  padding-block: 4px;
 }

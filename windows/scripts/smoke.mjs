@@ -210,7 +210,7 @@ try {
   await page.waitForTimeout(600)
   await shot('07a-tooltip')
   await shot('07-new-sale')
-  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).click()
+  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).click({ position: { x: 120, y: 140 } }) // the paper sticks out of its slot only at the bottom
   await page.waitForSelector('text=تم إنشاء إيصال PDF', { timeout: 30000 })
   await page.waitForSelector('iframe[title=receipt]')
   await page.waitForTimeout(800)
@@ -246,7 +246,7 @@ try {
   await page.getByText('سعر القائمة').waitFor()
   await usdPrice.fill('100')
   await shot('15-usd-sale')
-  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).click()
+  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).click({ position: { x: 120, y: 140 } }) // the paper sticks out of its slot only at the bottom
   await page.waitForSelector('text=تم إنشاء إيصال PDF', { timeout: 30000 })
   await page.getByRole('link', { name: 'الرئيسية' }).click()
   await page.waitForTimeout(800)
