@@ -5,7 +5,8 @@
  *   npm run lab            build the screens, then open the lab
  *   npm run lab -- quick   skip the build (the screens of the last build)
  *   npm run lab -- live    live: every saved change to the screens shows at once on every open device
- *   npm run lab:windows / lab:ipad / lab:iphone / lab:all   open just that device (or all three), no panel;
+ *   npm run lab:windows / lab:ipad / lab:ipad-13 / lab:iphone / lab:iphone-max / lab:all   open just that device
+ *                          (iPad = iPad Air 11-inch, iPhone = iPhone 17; lab:all = laptop, iPad, iPhone), no panel;
  *                          the lab stops when they are closed. Add -- live or -- quick the same way.
  *
  * A small "Test lab" window opens with a button per device. Windows = the real desktop app (Electron). iPad and iPhone
@@ -125,11 +126,18 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebK
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const phone = { kind: 'iphone', ua: IPHONE, bezel: 14, radius: 55 }
 const pad = { kind: 'ipad', ua: IPAD, bezel: 22, radius: 18 }
-const DEVICES = {
-  ipad: { ...pad, label: 'iPad upright', w: 820, h: 1180, insets: { top: 32, bottom: 20 }, turn: 'ipad-land' },
-  'ipad-land': { ...pad, label: 'iPad sideways', land: true, w: 1180, h: 820, insets: { top: 32, bottom: 20 }, turn: 'ipad' },
-  iphone: { ...phone, label: 'iPhone', w: 393, h: 852, insets: { top: 59, bottom: 34 }, turn: 'iphone-land' },
-  'iphone-land': { ...phone, label: 'iPhone sideways', land: true, w: 852, h: 393, insets: { top: 0, bottom: 21, left: 59, right: 59 }, turn: 'iphone' }
+// Each model upright, and the same name with -land sideways (the ↻ button switches). Sizes are Apple's points.
+const MODELS = {
+  ipad: { ...pad, model: 'ipad-11', label: 'iPad Air 11-inch', w: 820, h: 1180, insets: { top: 32, bottom: 20 } },
+  'ipad-13': { ...pad, model: 'ipad-13', label: 'iPad Pro 13-inch', w: 1032, h: 1376, insets: { top: 32, bottom: 20 } },
+  iphone: { ...phone, model: 'iphone', label: 'iPhone 17', w: 402, h: 874, insets: { top: 62, bottom: 34 } },
+  'iphone-max': { ...phone, model: 'iphone-max', label: 'iPhone 17 Pro Max', w: 440, h: 956, insets: { top: 62, bottom: 34 } }
+}
+const DEVICES = {}
+for (const [name, m] of Object.entries(MODELS)) {
+  DEVICES[name] = { ...m, turn: name + '-land' }
+  DEVICES[name + '-land'] = { ...m, label: m.label + ' sideways', land: true, w: m.h, h: m.w, turn: name,
+    insets: m.kind === 'iphone' ? { top: 0, bottom: 21, left: 62, right: 62 } : m.insets }
 }
 const PANEL_W = 300
 let lang = process.argv.includes('en') ? 'en' : 'ar'
@@ -155,7 +163,9 @@ async function openDevice(name) {
   fs.mkdirSync(LAB, { recursive: true })
   fs.writeFileSync(BRIDGE, bridge)
   const url = devUrl ?? `http://127.0.0.1:${port}/index.html`
-  await sim.evaluate((_e, spec) => globalThis.labOpen(spec), { ...DEVICES[name], name, url, lang, bridge: BRIDGE })
+  const d = DEVICES[name]
+  const models = Object.entries(DEVICES).filter(([, o]) => !!o.land === !!d.land).map(([n, o]) => ({ name: n, label: o.label }))
+  await sim.evaluate((_e, spec) => globalThis.labOpen(spec), { ...d, name, url, lang, bridge: BRIDGE, models })
 }
 
 async function reset() {
@@ -180,7 +190,7 @@ code{background:#e4e4e7;border-radius:6px;padding:1px 6px} #msg{min-height:18px;
 <h1>Test lab${live ? ' · live' : ''}</h1>
 <p>Example data only: your real clinic data is never touched.<br>${live ? 'Live: a saved change shows at once.<br>' : ''}Log in as <code>${USER.username}</code> / <code>${USER.password}</code></p>
 <button class="main" data-open="windows">Windows laptop</button>
-${Object.entries(DEVICES).map(([k, d]) => `<button data-open="${k}">${d.label}</button>`).join('')}
+${Object.entries(DEVICES).filter(([, d]) => !d.land).map(([k, d]) => `<button data-open="${k}">${d.label}</button>`).join('')}
 <hr><p>Example data starts in:</p>
 <div class="row"><button data-lang="ar">عربي</button><button data-lang="en">English</button></div>
 <button data-reset>Start again with fresh example data</button>
@@ -222,6 +232,11 @@ const server = http.createServer(async (req, res) => {
       const b64 = await sim.evaluate((_e, n) => globalThis.labShot(n), p.slice(10))
       fs.writeFileSync(path.join(LAB, `shot-${p.slice(10)}.png`), Buffer.from(b64, 'base64'))
       return say('saved')
+    }
+    if (p.startsWith('/lab/runtop/') && req.method === 'POST') {
+      let js = ''
+      for await (const c of req) js += c
+      return say(JSON.stringify(await sim.evaluate((_e, [n, j]) => globalThis.labRunTop(n, j), [p.slice(12), js])))
     }
     if (p.startsWith('/lab/run/') && req.method === 'POST') {
       let js = ''

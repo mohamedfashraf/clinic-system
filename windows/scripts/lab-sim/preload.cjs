@@ -13,6 +13,8 @@ if (window === window.top) {
   window.__labClose = () => ipcRenderer.send('lab-close')
   window.__labRotate = () => ipcRenderer.send('lab-rotate')
   window.__labKey = (k) => ipcRenderer.send('lab-key', k)
+  window.__labSwitch = (name) => ipcRenderer.send('lab-switch', name)
+  window.__labTheme = () => ipcRenderer.send('lab-key', { theme: true })
   ipcRenderer.on('lab-kb-top', (_e, mode) => window.__labKb && window.__labKb(mode))
 } else {
   // The app.
@@ -33,6 +35,12 @@ if (window === window.top) {
   addEventListener('focusout', () => setTimeout(() => typeable(document.activeElement) || ipcRenderer.send('lab-kb', null), 60))
   ipcRenderer.on('lab-key', (_e, k) => {
     const el = document.activeElement
+    if (k && k.theme) {
+      // Dark/light, like switching it in the iPhone's settings: the app's own saved choice, then a fresh start of the page.
+      const dark = document.documentElement.getAttribute('data-mantine-color-scheme') === 'dark'
+      localStorage.setItem('cm.color-scheme', dark ? 'light' : 'dark')
+      return location.reload()
+    }
     if (typeof k === 'object') {
       // How much the keyboard covers: the app makes room (login, setup) or the field is scrolled into view, as iOS does.
       const kept = window.__cmKeyboard && window.__cmKeyboard(k.kb)

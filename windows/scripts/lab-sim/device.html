@@ -10,6 +10,8 @@
   .bar span { background: rgba(24, 24, 27, .82); color: #fff; padding: 5px 12px; border-radius: 12px; font-weight: 500; }
   .bar button { -webkit-app-region: no-drag; width: 28px; height: 28px; border: 0; border-radius: 12px; background: rgba(24, 24, 27, .82); color: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
   .bar button:hover { background: #27272a; }
+  .bar select { -webkit-app-region: no-drag; height: 28px; border: 0; border-radius: 12px; padding: 0 10px; background: rgba(24, 24, 27, .82); color: #fff; font: 600 13px system-ui, sans-serif; cursor: pointer; }
+  .bar select option { background: #27272a; }
   .scale { transform-origin: 0 0; }
   /* The device body: a dark rim with a thin metal edge. Drag it to move the device. */
   .body { position: relative; background: #0b0b0c; box-shadow: inset 0 0 0 2px #3f3f46, inset 0 0 0 4px #111; -webkit-app-region: drag; }
@@ -26,7 +28,8 @@
 </style>
 </head>
 <body>
-<div class="bar"><span id="name"></span>
+<div class="bar"><select id="model" title="Change the model"></select>
+  <button title="Dark or light" onclick="__labTheme()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
   <button title="Turn the device" onclick="__labRotate()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button title="Close" onclick="__labClose()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 </div>
@@ -34,7 +37,9 @@
 <script>
   const s = window.__labSpec
   const b = s.bezel
-  document.getElementById('name').textContent = s.label
+  const pick = document.getElementById('model')
+  for (const m of s.models) pick.append(new Option(m.label, m.name, false, m.name === s.name))
+  pick.onchange = () => __labSwitch(pick.value)
   document.title = s.label
   const scale = document.getElementById('scale')
   scale.style.transform = `scale(${s.scale})`
@@ -78,6 +83,8 @@
   if (s.kind === 'ipad') Object.assign(home.style, { width: '200px', marginLeft: '-100px', bottom: '6px' })
   screenEl.append(home)
 </script>
+<link rel="stylesheet" href="../../node_modules/simple-keyboard/build/css/index.css">
+<script src="../../node_modules/simple-keyboard/build/index.js"></script>
 <script src="keyboard.js"></script>
 </body>
 </html>

@@ -18,7 +18,9 @@
     "lab": "node scripts/lab.mjs",
     "lab:windows": "node scripts/lab.mjs windows",
     "lab:ipad": "node scripts/lab.mjs ipad",
+    "lab:ipad-13": "node scripts/lab.mjs ipad-13",
     "lab:iphone": "node scripts/lab.mjs iphone",
+    "lab:iphone-max": "node scripts/lab.mjs iphone-max",
     "lab:all": "node scripts/lab.mjs all",
     "recover": "node scripts/dev-recover.mjs"
   },
@@ -57,6 +59,7 @@
     "react-i18next": "^15.7.4",
     "react-router-dom": "^6.30.6",
     "recharts": "^2.15.4",
+    "simple-keyboard": "^3.8.211",
     "typescript": "~5.8",
     "vite": "^6.4.6",
     "vitest": "^3.2.7"

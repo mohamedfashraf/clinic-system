@@ -31,6 +31,10 @@ ipcMain.on('lab-rotate', (e) => {
   for (const [name, w] of devices) if (w.webContents === e.sender) { globalThis.labRotate?.(name); w.close() }
 })
 
+ipcMain.on('lab-switch', (e, target) => {
+  for (const [, w] of devices) if (w.webContents === e.sender) { fetch(LAB_URL + '/lab/open/' + target, { method: 'POST' }); w.close() }
+})
+
 globalThis.labEmit = (event, json) => {
   for (const w of devices.values()) for (const f of w.webContents.mainFrame.framesInSubtree) if (f !== w.webContents.mainFrame) f.send('lab-emit', event, json)
 }
@@ -81,3 +85,4 @@ app.on('window-all-closed', () => process.env.LAB_PANEL === '0' && app.quit())
 globalThis.labShot = async (name) => (await devices.get(name).webContents.capturePage()).toPNG().toString('base64')
 // Run a line in the app inside a device (for checking the lab itself).
 globalThis.labRun = (name, js) => devices.get(name).webContents.mainFrame.framesInSubtree.find((f) => f !== devices.get(name).webContents.mainFrame).executeJavaScript(js)
+globalThis.labRunTop = (name, js) => devices.get(name).webContents.executeJavaScript(js)
