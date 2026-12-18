@@ -1,4 +1,4 @@
-import { AppCredit, hasUpdate, IS_IOS, UpdateCheck, useUpdater } from './AppFooter'
+import { hasUpdate, IS_IOS, UpdateCheck, useUpdater } from './AppFooter'
 import { Swap } from './Swap'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink as RouterLink, useLocation, useNavigate } from 'react-router-dom'
@@ -21,7 +21,7 @@ import {
 } from '@mantine/core'
 import { Spotlight, spotlight } from '@mantine/spotlight'
 import { useMediaQuery } from '@mantine/hooks'
-import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Menu as IconMore, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers, Receipt as IconReceiptNav } from 'lucide-react'
+import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, LayoutDashboard as IconDashboard, Download as IconDownload, FileText as IconFileInvoice, KeyRound as IconKey, Lock as IconLock, LogOut as IconLogout, Menu as IconMore, Menu as IconMenu, ChevronDown as IconChevronDown, Moon as IconMoon, Plus as IconPlus, Search as IconSearch, Settings as IconSettings, Sun as IconSun, User as IconUser, Users as IconUsers, Receipt as IconReceiptNav } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
@@ -69,6 +69,19 @@ export function LangSwitch(): JSX.Element {
         { value: 'en', label: 'EN' }
       ]}
     />
+  )
+}
+
+/** Top bar: one quiet button that switches to the other language (it shows that language's name). */
+function LangButton(): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const other = i18n.language === 'ar' ? 'en' : 'ar'
+  return (
+    <Tooltip label={t('nav.language')}>
+      <ActionIcon variant="default" className="topbar-lang" aria-label={t('nav.language')} onClick={() => setLang(other)}>
+        {other === 'en' ? 'EN' : 'عربي'}
+      </ActionIcon>
+    </Tooltip>
   )
 }
 
@@ -126,6 +139,17 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   // and a slim top bar with the language and dark mode inside the user menu.
   const phoneQuery = useMediaQuery("(max-width: 760px)") ?? false
   const phone = IS_IOS && phoneQuery
+  // Side menu: a strip of icons, or open with names and groups. It takes its own room (the page moves over), never
+  // covers the page. ☰ switches and the choice is remembered on this device. Folded or open, it floats as a rounded card.
+  const [navPref, setNavPref] = useState<string | null>(() => localStorage.getItem('cm.nav-open'))
+  // Open on normal screens; a narrow one (iPad held upright, a small window) starts folded so the page keeps its room.
+  const roomy = useMediaQuery('(min-width: 1000px)', true, { getInitialValueInEffect: false }) ?? true
+  const navOpen = navPref === null ? roomy : navPref === '1'
+  const toggleNav = (): void => {
+    const v = navOpen ? '0' : '1'
+    localStorage.setItem('cm.nav-open', v)
+    setNavPref(v)
+  }
   const [updater] = useUpdater()
 
   // iPhone: tables are shown as list rows; each cell gets its column name so the row can say what each value is.
@@ -171,6 +195,17 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       box.removeEventListener('click', click)
     }
   }, [loc.pathname, loc.search])
+
+  // The top bar blends into the page; once the page is scrolled, a thin line under the bar shows where the page goes under.
+  useEffect(() => {
+    const box = scroller.current
+    if (!box) return
+    const bar = document.querySelector('.topbar')
+    const mark = (): void => void bar?.toggleAttribute('data-scrolled', box.scrollTop > 2)
+    mark()
+    box.addEventListener('scroll', mark, { passive: true })
+    return () => box.removeEventListener('scroll', mark)
+  }, [loc.pathname])
 
   // Every page opens at the top instead of keeping the previous page's scroll position.
   useEffect(() => {
@@ -227,6 +262,27 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       : [])
   ]
 
+  const tipSide = document.documentElement.dir === 'rtl' ? 'left' : 'right'
+  const GROUPS = [
+    { key: 'today', to: ['/', '/appointments', '/patients'] },
+    { key: 'money', to: ['/invoices', '/receipts'] },
+    { key: 'clinic', to: ['/inventory', '/reports'] }
+  ]
+  const groups = GROUPS.map((g) => ({ key: g.key, links: links.filter((l) => g.to.includes(l.to)) })).filter((g) => g.links.length)
+  const settingsLink = links.find((l) => l.to === '/settings')
+  const navItem = (l: (typeof links)[number]): JSX.Element => (
+    <Tooltip key={l.to} label={l.label} position={tipSide} disabled={navOpen} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
+      <NavLink
+        component={RouterLink}
+        to={l.to}
+        label={navOpen ? l.label : null}
+        aria-label={l.label}
+        leftSection={<l.icon size={18} strokeWidth={1.6} />}
+        active={isActive(l.to)}
+        className="sidenav-link"
+      />
+    </Tooltip>
+  )
   const isActive = (to: string): boolean => (to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(to))
   // Phone tab bar: the first four pages, the rest under "More" (or all of them when they fit).
   const TAB_FIRST = ['/', '/new', '/patients', '/appointments']
@@ -240,11 +296,11 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
     <AppShell
       // iPhone/iPad: both bars also cover the area behind the clock and the home bar (styles.css, --sat and --sab).
       header={{ height: IS_IOS ? `calc(${phone ? 48 : 52}px + var(--sat))` : 52 }}
-      navbar={phone ? undefined : { width: narrow ? 60 : 200, breakpoint: 0 }}
+      navbar={phone ? undefined : { width: navOpen ? 240 : 76, breakpoint: 0 }}
       footer={phone ? { height: 'calc(56px + var(--sab))' } : undefined}
       padding={0}
     >
-      <AppShell.Header>
+      <AppShell.Header className="topbar">
         <Group h="100%" px={phone ? 'sm' : 'md'} justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flexShrink: 1 }}>
             {settings?.clinicLogo && <img src={settings.clinicLogo} style={{ height: 36, maxWidth: 90, objectFit: 'contain' }} />}
@@ -253,9 +309,9 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             </Text>
           </Group>
           {(phone || !can('patients')) && <div style={{ flex: 1 }} />}
+          {/* The search sits in the middle of the window, whatever the width of the things on either side (styles.css). */}
           {!phone && can('patients') && <TextInput
-            style={{ flex: 1, maxWidth: 380, minWidth: 120 }}
-            mx="sm"
+            className="topbar-search"
             readOnly
             leftSection={<IconSearch size={16} />}
             placeholder={searchText(t('nav.searchPlaceholder'))}
@@ -271,18 +327,19 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
             <SyncBadge tiny={tiny} s={sync} />
             <UpdateNudge />
             {(can('inventory') || can('sale')) && <NoticeBell />}
-            {!phone && <LangSwitch />}
+            {!phone && <LangButton />}
             {!phone && (
               <Tooltip label={t('common.darkMode')}>
-                <ActionIcon variant="default" onClick={toggleColorScheme}>
+                <ActionIcon variant="default" onClick={toggleColorScheme} aria-label={t('common.darkMode')}>
                   <Swap k={colorScheme}>{colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}</Swap>
                 </ActionIcon>
               </Tooltip>
             )}
-            {/* Dropdown exactly as wide as the user button, edges aligned. */}
-            <Menu position="bottom-end" shadow="md" width="target" offset={4}>
+            {!phone && <div className="topbar-rule" />}
+            {/* The menu opens under the user button, at its edge. */}
+            <Menu position="bottom-end" shadow="md" width={230} offset={4}>
               <Menu.Target>
-                <Button variant="subtle" justify="flex-start" miw={tiny ? undefined : 190} px={tiny ? 4 : undefined} leftSection={
+                <Button variant="subtle" className="topbar-user" justify="flex-start" px={tiny ? 4 : undefined} rightSection={tiny || phone ? undefined : <IconChevronDown size={14} />} leftSection={
                   // iPhone: there is no side menu, so a dot says that this menu has the update button.
                   <Indicator disabled={!phone || !hasUpdate(updater)} color="red" size={9} offset={3}>
                     <Avatar size="sm" color="dark">{user?.displayName.slice(0, 1)}</Avatar>
@@ -356,29 +413,35 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
         </AppShell.Footer>
       )}
 
-      {!phone && <AppShell.Navbar p="xs">
-        <AppShell.Section grow>
-          {links.map((l) => (
-            <Tooltip key={l.to} label={l.label} position={document.documentElement.dir === "rtl" ? "left" : "right"} disabled={!narrow} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
-              <NavLink
-                component={RouterLink}
-                to={l.to}
-                label={narrow ? null : l.label}
-                aria-label={l.label}
-                leftSection={<l.icon size={18} strokeWidth={1.6} />}
-                active={l.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(l.to)}
-                style={{ borderRadius: "var(--mantine-radius-sm)", marginBottom: 1, justifyContent: narrow ? "center" : undefined }}
-                styles={narrow ? { section: { marginInline: 0 } } : undefined}
-              />
+      {!phone && <AppShell.Navbar className="sidenav" data-open={navOpen || undefined}>
+        <AppShell.Section>
+          <Tooltip label={t(navOpen ? 'nav.hideNames' : 'nav.showNames')} position={tipSide} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
+            <UnstyledButton className="sidenav-toggle" onClick={toggleNav} aria-label={t(navOpen ? 'nav.hideNames' : 'nav.showNames')} aria-expanded={navOpen}>
+              <IconMenu size={20} strokeWidth={1.6} />
+            </UnstyledButton>
+          </Tooltip>
+          {can('sale') && (
+            <Tooltip label={t('nav.newSale')} position={tipSide} disabled={navOpen} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>
+              <Button component={RouterLink} to="/new" className="sidenav-new" aria-label={t('nav.newSale')} fullWidth leftSection={navOpen ? <IconPlus size={18} /> : undefined}>
+                {navOpen ? t('nav.newSale') : <IconPlus size={20} />}
+              </Button>
             </Tooltip>
+          )}
+        </AppShell.Section>
+        <AppShell.Section grow className="sidenav-pages">
+          {groups.map((g) => (
+            <div key={g.key} className="sidenav-group">
+              {navOpen ? <div className="sidenav-label">{t(`nav.group.${g.key}`)}</div> : <div className="sidenav-rule" />}
+              {g.links.map((l) => navItem(l))}
+            </div>
           ))}
         </AppShell.Section>
         <AppShell.Section>
           {/* A new version is offered here, quietly; nothing downloads until it is clicked. */}
           <Box mb={6}>
-            <UpdateCheck onlyNews icon={narrow} />
+            <UpdateCheck onlyNews icon={!navOpen} />
           </Box>
-          <AppCredit compact={narrow} />
+          {settingsLink && navItem(settingsLink)}
         </AppShell.Section>
       </AppShell.Navbar>}
 

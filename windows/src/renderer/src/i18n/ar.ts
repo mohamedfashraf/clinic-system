@@ -64,7 +64,10 @@ const ar: Messages = {
     search: 'ابحث عن مريض',
     newShort: 'جديد',
     more: 'المزيد',
-    language: 'اللغة'
+    language: 'اللغة',
+    showNames: 'إظهار أسماء الصفحات',
+    hideNames: 'الأيقونات فقط',
+    group: { today: 'اليوم', money: 'الحسابات', clinic: 'العيادة' }
   },
   auth: {
     welcome: 'مرحباً بعودتك',
@@ -242,6 +245,7 @@ const ar: Messages = {
     performedBy: 'تمت بواسطة',
     emailDoctor: 'إرسال الإيصال للطبيب بالبريد',
     submit: 'حفظ وإنشاء الإيصال',
+    moreItems: '+{{n}} عناصر أخرى',
     printing: 'جارٍ إنشاء الإيصال…',
     payFull: 'دفع كامل',
     created: 'تم حفظ الفاتورة رقم {{number}}',

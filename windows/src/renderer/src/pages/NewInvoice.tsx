@@ -620,7 +620,7 @@ export default function NewInvoice(): JSX.Element {
               {patientId && lines.some((l) => l.unitPrice === '') && <Text size="xs" c="dimmed" ta="center">{t('invoice.typePrices', { currency: currencyLabel(currency) })}</Text>}
               {!patientId && <Text size="xs" c="dimmed" ta="center">{t('invoice.choosePatient')}</Text>}
               {patientId && lines.length === 0 && <Text size="xs" c="dimmed" ta="center">{t('invoice.noItems')}</Text>}
-              <ReceiptPrinter label={t('invoice.submit')} busyLabel={t('invoice.printing')} amount={m(total)} busy={busy} disabled={!canSubmit} />
+              <ReceiptPrinter label={t('invoice.submit')} busyLabel={t('invoice.printing')} amount={m(total)} totalLabel={t('common.total')} moreLabel={(n) => t('invoice.moreItems', { n })} items={lines.map((l) => ({ name: l.description || '—', amount: l.unitPrice === '' ? '—' : m((Number(l.qty) || 0) * Number(l.unitPrice)) }))} busy={busy} disabled={!canSubmit} />
             </Stack>
           </Card>
         </Grid.Col>

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Swap } from './Swap'
 import { ListSkeleton } from './Loading'
-import { Badge, Button, Group, Popover, Stack, Text, UnstyledButton } from '@mantine/core'
-import { CircleCheck, Cloud, CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Badge, Button, Group, Popover, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { CircleCheck, RefreshCw, RefreshCwOff, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncOverview, SyncStatus } from '@shared/types'
 import { call, showError } from '../api'
@@ -110,17 +110,20 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
   const devices = list.filter((d) => !d.blocked && !d.pending).sort((a, b) => rank(a) - rank(b) || (b.seen ?? '').localeCompare(a.seen ?? ''))
 
   const busy = s.state === 'online' && s.waiting > 0
-  const color = s.state === 'online' ? 'teal' : s.state === 'problem' ? 'red' : 'gray'
   const text = busy ? t('sync.sending', { n: s.waiting }) : t(`sync.state.${s.state}`)
-  const Icon = s.state === 'problem' ? TriangleAlert : s.state === 'connecting' || busy ? RefreshCw : s.state === 'online' ? Cloud : CloudOff
+  // Sync arrows in every state (owner's choice): still when online, turning while sending or connecting, crossed out offline.
+  const Icon = s.state === 'problem' ? TriangleAlert : s.state === 'offline' || s.state === 'off' ? RefreshCwOff : RefreshCw
   return (
     <Popover opened={open} onChange={setOpen} position="bottom-end" width={300} shadow="md" radius="sm">
       <Popover.Target>
-        <UnstyledButton onClick={() => setOpen((o) => !o)} aria-label={text} className="sync-badge">
-          <Badge size="lg" color={color} variant="light" leftSection={<Swap k={s.state === 'connecting' || busy ? 'busy' : s.state}><Icon size={14} className={s.state === 'connecting' ? 'cm-spin' : undefined} /></Swap>}>
-            {tiny ? null : text}
-          </Badge>
-        </UnstyledButton>
+        {/* A plain round cloud like the other top-bar buttons; a small dot says the state (green online, grey offline,
+            red problem), the words are in the tooltip and the window it opens. */}
+        <Tooltip label={text} disabled={open}>
+          <UnstyledButton onClick={() => setOpen((o) => !o)} aria-label={text} className="sync-badge" data-state={busy ? 'busy' : s.state}>
+            <Swap k={s.state === 'connecting' || busy ? 'busy' : s.state}><Icon size={18} strokeWidth={1.8} className={s.state === 'connecting' || busy ? 'cm-spin' : undefined} /></Swap>
+            <span className="sync-dot" />
+          </UnstyledButton>
+        </Tooltip>
       </Popover.Target>
       <Popover.Dropdown p="sm">
         <Stack gap={8}>

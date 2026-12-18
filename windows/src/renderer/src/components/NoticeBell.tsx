@@ -71,7 +71,8 @@ export function NoticeBell(): JSX.Element {
   return (
     <Popover opened={opened} onChange={(o) => !o && opened && toggle()} position="bottom-end" width={340} shadow="md" radius="sm">
       <Popover.Target>
-        <Indicator label={unread > 9 ? '9+' : unread} disabled={!unread} color="red" size={16} radius="sm" offset={3}>
+        {/* The number sits on the bell's corner (the button around it is round and wider than the bell). */}
+        <Indicator label={unread > 9 ? '9+' : unread} disabled={!unread} color="red" size={15} radius="xl" offset={9} className="bell-count">
           <ActionIcon variant="default" aria-label={t('notices.title')} onClick={toggle}>
             <Bell size={18} />
           </ActionIcon>

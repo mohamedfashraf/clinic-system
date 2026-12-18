@@ -964,15 +964,17 @@ html.ios .auth-head {
   align-items: center !important;
   margin-bottom: 28px !important;
 }
+/* The mark sits beside the name. */
 html.ios .auth-head > .mantine-Group-root {
-  flex-direction: column;
-  text-align: center;
-  gap: 14px !important;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  text-align: start;
+  gap: 12px !important;
 }
 html.ios .auth-head svg {
-  width: 76px;
-  height: 76px;
-  border-radius: 22px;
+  width: 38px;
+  height: 38px;
 }
 html.ios .auth-head .mantine-Title-root {
   font-size: 27px !important;
@@ -1291,15 +1293,17 @@ html:not(.ios) .auth-head {
   align-items: center !important;
   margin-bottom: 20px !important;
 }
+/* The mark sits beside the name. */
 html:not(.ios) .auth-head > .mantine-Group-root {
-  flex-direction: column;
-  text-align: center;
-  gap: 12px !important;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  text-align: start;
+  gap: 10px !important;
 }
 html:not(.ios) .auth-head svg {
-  width: 60px;
-  height: 60px;
-  border-radius: 17px;
+  width: 32px;
+  height: 32px;
 }
 html:not(.ios) .auth-head .mantine-Title-root {
   font-size: 22px !important;
@@ -1668,17 +1672,12 @@ html.iphone .mantine-Notifications-root[data-position^='bottom'] {
 .recharts-default-tooltip .recharts-tooltip-item {
   color: var(--mantine-color-text) !important;
 }
-/* The app's logo on its tile (components/Logo.tsx); the tile turns white in dark mode. */
+/* The app's mark (components/Logo.tsx): plain, in the text colour, no tile behind it. */
 .logo {
   flex: none;
   display: block;
-  border-radius: 23%;
-  background: #111;
-  fill: #fff;
-}
-[data-mantine-color-scheme='dark'] .logo {
-  background: #fff;
-  fill: #111;
+  fill: currentColor;
+  color: var(--mantine-color-text);
 }
 /* Where you are in the side menu: one quiet step up, so the black button stays the only loud thing on the page. */
 .mantine-AppShell-navbar .mantine-NavLink-root {
@@ -1823,8 +1822,8 @@ html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-
   place-items: center;
   width: 100%;
   height: 60px;
-  /* room for the paper when it comes out (it hangs up to 136px below the slot) */
-  margin-bottom: 80px;
+  /* room for the paper when it comes out (it hangs up to 150px below the slot) */
+  margin-bottom: 96px;
   user-select: none;
   pointer-events: none;
 }
@@ -1897,7 +1896,7 @@ html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 1rem;
+  gap: 14px;
   padding: 0.75rem 1rem;
   box-sizing: border-box;
   cursor: pointer;
@@ -1974,23 +1973,64 @@ html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-
   transition: opacity 250ms ease;
 }
 
-/* hover: the paper comes out further, the total shows */
-.rp:not([data-disabled]) .rp-paper:hover {
-  transform: translateY(46px);
-  background-position: 0 18px;
+/* The small receipt above the button text: the items, a dashed line and the total. It is inside the slot until the
+   paper comes out. */
+.rp-slip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  color: var(--text-color);
+  text-align: start;
 }
-.rp:not([data-disabled]) .rp-paper:hover .rp-hov {
+.rp-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.rp-item {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.rp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-rule {
+  height: 0;
+  margin: 3px 0;
+  border-top: 1px dashed currentColor;
+  opacity: 0.35;
+}
+.rp-total {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+/* The printing text takes the place of the button text. */
+.rp-busy {
+  position: absolute;
+  bottom: 0.75rem;
   opacity: 0;
+}
+/* hover: the paper comes out further and shows the receipt */
+.rp:not([data-disabled]) .rp-paper:hover {
+  transform: translateY(84px);
+  background-position: 0 18px;
 }
 /* saving: it prints all the way out */
 .rp[data-busy] .rp-paper {
-  transform: translateY(84px);
+  transform: translateY(100px);
   background-position: 0 10px;
   cursor: progress;
 }
-.rp[data-busy] .rp-hov,
-.rp[data-busy] .rp-amount {
+.rp[data-busy] .rp-hov {
   opacity: 0;
+}
+.rp[data-busy] .rp-busy {
+  opacity: 1;
 }
 .rp-paper-wrapper:has(.rp-paper:hover) .rp-sec,
 .rp[data-busy] .rp-sec {
@@ -2025,4 +2065,235 @@ html.ios.tight .auth-card form > .mantine-Stack-root > .mantine-Text-root:first-
 /* Dashboard: "All good" is one quiet line, not an empty box. */
 .all-good {
   padding-block: 4px;
+}
+
+/* Side menu (Layout.tsx): a floating rounded card with a gap around it, open (names in groups) or folded (icons only).
+   It has its own room (AppShell width = card + 16), so the page moves over and is never covered. */
+.mantine-AppShell-navbar.sidenav {
+  width: calc(var(--app-shell-navbar-width) - 16px) !important;
+  margin-inline-start: 8px;
+  top: calc(var(--app-shell-header-offset, 0px) + 8px) !important;
+  height: calc(100dvh - var(--app-shell-header-offset, 0px) - 16px) !important;
+  border: 1px solid var(--mantine-color-default-border) !important;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  padding: 8px !important;
+  overflow: hidden;
+  transition: width 220ms ease;
+}
+[data-mantine-color-scheme='dark'] .mantine-AppShell-navbar.sidenav {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+/* Every row is one height; folded, each icon sits in the middle of the card. */
+.sidenav .sidenav-toggle,
+.sidenav .sidenav-link,
+.sidenav .sidenav-new {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  border-radius: 10px;
+  margin-bottom: 2px;
+}
+.sidenav .sidenav-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-inline: 11px;
+  color: var(--mantine-color-dimmed);
+}
+.sidenav .sidenav-toggle:hover {
+  background: var(--hover);
+  color: var(--mantine-color-text);
+}
+.sidenav .sidenav-new {
+  margin-top: 4px;
+}
+.sidenav .sidenav-link {
+  padding-inline: 11px;
+}
+.sidenav:not([data-open]) .sidenav-toggle,
+.sidenav:not([data-open]) .sidenav-link,
+.sidenav:not([data-open]) .sidenav-new {
+  justify-content: center;
+  padding-inline: 0;
+}
+.sidenav:not([data-open]) .sidenav-link .mantine-NavLink-section {
+  margin-inline: 0;
+}
+.sidenav:not([data-open]) .sidenav-link .mantine-NavLink-body {
+  display: none;
+}
+.sidenav-pages {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.sidenav-label {
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+  padding: 16px 11px 6px;
+}
+.sidenav-rule {
+  height: 1px;
+  margin: 10px 8px;
+  background: var(--mantine-color-default-border);
+}
+.sidenav .mantine-NavLink-label,
+.sidenav .sidenav-label,
+.sidenav .sidenav-new {
+  white-space: nowrap;
+}
+/* Opening and folding slide; the page moves along with the menu. */
+.sidenav[data-open] .mantine-NavLink-label,
+.sidenav[data-open] .sidenav-label {
+  animation: sidenav-in 220ms ease;
+}
+@keyframes sidenav-in {
+  from { opacity: 0; }
+}
+.mantine-AppShell-main {
+  transition: padding-inline-start 220ms ease, padding-left 220ms ease, padding-right 220ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mantine-AppShell-navbar.sidenav, .mantine-AppShell-main { transition: none; }
+  .sidenav[data-open] .mantine-NavLink-label, .sidenav[data-open] .sidenav-label { animation: none; }
+}
+
+/* Switching pages or tabs: what appears fades in quickly (opacity only, so nothing moves). */
+.page-scroll .mantine-Tabs-panel,
+.page-scroll > * {
+  animation: page-in 160ms ease both;
+}
+@keyframes page-in {
+  from { opacity: 0; }
+}
+/* Loading shapes (components/Loading.tsx) show only when loading takes a moment: a page that is ready at once never
+   flashes grey first. Everything that loads in under 0.15 s goes straight to its content. */
+[aria-busy='true']:not(button) {
+  animation: busy-in 200ms ease 150ms both;
+}
+@keyframes busy-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-scroll > *, .page-scroll .mantine-Tabs-panel { animation: none; }
+  [aria-busy='true']:not(button) { animation: busy-in 1ms linear 150ms both; }
+}
+
+/* Top bar (Layout.tsx, .topbar): on Windows it blends into the page (same background, no line), so the floating side
+   menu is the one card in the frame. Its buttons are one kind: plain and round, grey until pointed at. */
+html:not(.ios) .mantine-AppShell-header.topbar {
+  background: #f6f6f7;
+  border-bottom-color: transparent;
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .mantine-AppShell-header.topbar {
+  background: var(--mantine-color-body);
+}
+.topbar .mantine-ActionIcon-root {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+}
+.topbar .mantine-ActionIcon-root:hover {
+  background: var(--hover);
+  color: var(--mantine-color-text);
+}
+.topbar .topbar-lang {
+  width: auto;
+  padding-inline: 10px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.topbar-rule {
+  width: 1px;
+  height: 24px;
+  margin-inline: 4px;
+  background: var(--mantine-color-default-border);
+}
+/* The same rounded corners as the letter inside it, so a narrow screen (letter only) never shows a circle. */
+.topbar .topbar-user {
+  height: 40px;
+  border-radius: 10px;
+  color: var(--mantine-color-text);
+}
+.topbar .topbar-user .mantine-Button-section[data-position='right'] {
+  margin-inline-start: 6px;
+  color: var(--mantine-color-dimmed);
+}
+/* The search stands out on the blended bar: white (dark grey in dark mode), a little taller. */
+html:not(.ios) .topbar .mantine-TextInput-input {
+  height: 38px;
+  border-radius: 10px;
+  background: #fff;
+}
+html:not(.ios)[data-mantine-color-scheme='dark'] .topbar .mantine-TextInput-input {
+  background: var(--mantine-color-dark-6);
+}
+/* The search in the exact middle of the top bar; on a narrow window it shrinks so it never covers the sides. */
+html:not(.iphone) .topbar-search {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 2 * 360px));
+  min-width: 200px;
+}
+.bell-count .mantine-Indicator-indicator {
+  font-size: 10px;
+  font-weight: 600;
+  padding-inline: 4px;
+}
+/* Online status (components/SyncBadge.tsx): a round cloud like the other top-bar buttons, with a small dot on its corner. */
+.sync-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--mantine-color-dimmed);
+}
+.sync-badge:hover {
+  background: var(--hover);
+  color: var(--mantine-color-text);
+}
+/* On the cloud's low (right) side in both languages: the cloud is not mirrored, its tall side would hide the dot. */
+.sync-dot {
+  position: absolute;
+  top: 9px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mantine-color-gray-5);
+  box-shadow: 0 0 0 2px #f6f6f7;
+}
+[data-mantine-color-scheme='dark'] .sync-dot {
+  box-shadow: 0 0 0 2px var(--mantine-color-body);
+}
+.sync-badge[data-state='online'] .sync-dot,
+.sync-badge[data-state='busy'] .sync-dot {
+  background: var(--mantine-color-teal-6);
+}
+.sync-badge[data-state='problem'] .sync-dot {
+  background: var(--mantine-color-red-6);
+}
+.sync-badge[data-state='problem'] {
+  color: var(--mantine-color-red-6);
+}
+/* Scrolled: a thin line and a very soft shadow under the blended top bar, so the page does not look cut off. */
+html:not(.ios) .mantine-AppShell-header.topbar {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+html:not(.ios) .mantine-AppShell-header.topbar[data-scrolled] {
+  border-bottom-color: var(--mantine-color-default-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+/* Connecting: an orange dot (on its way); offline stays grey. */
+.sync-badge[data-state='connecting'] .sync-dot {
+  background: var(--mantine-color-orange-6);
 }

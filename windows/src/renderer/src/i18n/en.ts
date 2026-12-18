@@ -62,7 +62,10 @@ const en = {
     search: 'Search patients',
     newShort: 'New',
     more: 'More',
-    language: 'Language'
+    language: 'Language',
+    showNames: 'Show page names',
+    hideNames: 'Icons only',
+    group: { today: 'Today', money: 'Money', clinic: 'Clinic' }
   },
   auth: {
     welcome: 'Welcome back',
@@ -240,6 +243,7 @@ const en = {
     performedBy: 'Done by',
     emailDoctor: 'Email receipt to doctor',
     submit: 'Save & create receipt',
+    moreItems: '+{{n}} more items',
     printing: 'Creating receipt…',
     payFull: 'Paid in full',
     created: 'Invoice {{number}} saved',

@@ -4,11 +4,16 @@ import { _electron as electron } from 'playwright-core'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import net from "node:net"
 
 const APP = resolve(import.meta.dirname, '..')
 const T = resolve(process.argv[2] ?? join(APP, '.smoke-data', 'sync'))
 const lang = process.argv[3] ?? 'en'
-const PORT = 8801
+// A port the computer says is free: Windows reserves whole ranges (8829-8928 here) for WSL/Hyper-V, so a guessed one can be refused.
+const PORT = await new Promise((ok, no) => {
+  const s = net.createServer().once("error", no)
+  s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)) })
+})
 // RELAY_URL + SETUP_KEY_FILE: the same run against a deployed service (made-up data; a small empty clinic stays there).
 const REAL = process.env.RELAY_URL
 const URL_ = REAL ?? `http://127.0.0.1:${PORT}`

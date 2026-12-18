@@ -1,7 +1,7 @@
 import { useSession } from '../session'
 import { ListSkeleton } from '../components/Loading'
 import { useLiveTick } from '../live'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge, Button, Card, Group, Pagination, Table, Text, TextInput, SegmentedControl, ActionIcon, Tooltip } from '@mantine/core'
 import { Users as IconPeople, Plus as IconPlus, Search as IconSearch, MessageCircle as IconWhatsapp } from 'lucide-react'
@@ -33,7 +33,11 @@ export default function Patients(): JSX.Element {
   const [formOpen, setFormOpen] = useState(false)
   const tick = useLiveTick()
 
+  // Typing in the search waits a moment (no search on every key); opening the page or changing anything else loads at once.
+  const lastQ = useRef(q)
   useEffect(() => {
+    const typing = q !== lastQ.current
+    lastQ.current = q
     const h = setTimeout(() => {
       call<{ rows: PatientListRow[]; total: number; totalOwed: Amounts }>('patients:search', { q, owingOnly: owing, limit: PAGE, offset: (page - 1) * PAGE })
         .then((r) => {
@@ -41,7 +45,7 @@ export default function Patients(): JSX.Element {
           setLoaded(true)
         })
         .catch(showError)
-    }, 200)
+    }, typing ? 200 : 0)
     return () => clearTimeout(h)
   }, [q, page, owing, tick])
 

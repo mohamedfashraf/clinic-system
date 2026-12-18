@@ -7,6 +7,7 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import net from "net"
 import { spawn, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { startEngine } from './fake-native.mjs'
@@ -14,7 +15,11 @@ import { startEngine } from './fake-native.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const RELAY = path.join(here, '../../relay')
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-ios-sync-'))
-const PORT = 8800 + Math.floor(Math.random() * 100)
+// A port the computer says is free: Windows reserves whole ranges (8829-8928 here) for WSL/Hyper-V, so a guessed one can be refused.
+const PORT = await new Promise((ok, no) => {
+  const s = net.createServer().once("error", no)
+  s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)) })
+})
 const URL_ = `http://127.0.0.1:${PORT}`
 const must = (c, m) => {
   if (!c) throw new Error('FAILED: ' + m)

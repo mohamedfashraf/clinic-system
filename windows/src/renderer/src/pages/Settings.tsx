@@ -6,7 +6,8 @@ import { ListSkeleton } from '../components/Loading'
 import { AUTHOR, IS_IOS, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
 import { L } from '../components/FieldLabel'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { PAGES, STOCK_ADD, STOCK_REMOVE, type Page } from '@shared/access'
 import { backupReason, showBackupError, BackupStatusBox, useBackupStatus } from '../components/BackupStatus'
 import { Accordion, ActionIcon, Checkbox, CloseButton, Pagination, Tooltip, UnstyledButton } from '@mantine/core'
@@ -775,8 +776,12 @@ function AuditTab(): JSX.Element {
         ? [what]
         : [...known, ...loose].filter((a) => !QUIET.includes(a))
 
+  // Typing in the search waits a moment (no search on every key); opening the tab or changing anything else loads at once.
+  const lastQ = useRef(q)
   useEffect(() => {
     let old = false
+    const typing = q !== lastQ.current
+    lastQ.current = q
     const h = setTimeout(() => {
       const term = q.trim().toLowerCase()
       call<AuditPage>('audit:list', {
@@ -791,7 +796,7 @@ function AuditTab(): JSX.Element {
       })
         .then((r) => !old && setD(r))
         .catch(showError)
-    }, 200)
+    }, typing ? 200 : 0)
     return () => {
       old = true
       clearTimeout(h)
@@ -895,6 +900,16 @@ export default function SettingsPage(): JSX.Element {
   const { settings, setSettings } = useSession()
   const [s, setS] = useState<PublicSettings | null>(settings)
   const [dirty, setDirty] = useState(false)
+  // Each tab is drawn the first time it is opened, then kept: opening Settings draws one tab, not eight.
+  const [tab, setTab] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic')
+  const [seen, setSeen] = useState<string[]>(() => [tab])
+  // A link to another tab while Settings is open (the bell, a button) switches to it.
+  const urlTab = useSearchParams()[0].get('tab')
+  useEffect(() => {
+    if (!urlTab) return
+    setTab(urlTab)
+    setSeen((p) => (p.includes(urlTab) ? p : [...p, urlTab]))
+  }, [urlTab])
   useEffect(() => {
     if (!dirty) setS(settings)
   }, [settings, dirty])
@@ -920,7 +935,12 @@ export default function SettingsPage(): JSX.Element {
   return (
     <>
       <Title order={2} mb="md" className="page-title">{t('settings.title')}</Title>
-      <Tabs className="fill" onChange={() => document.querySelector('.page-scroll')?.scrollTo(0, 0)} defaultValue={new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') ?? 'clinic'}>
+      <Tabs className="fill" value={tab} onChange={(v) => {
+        if (!v) return
+        setTab(v)
+        setSeen((p) => (p.includes(v) ? p : [...p, v]))
+        document.querySelector('.page-scroll')?.scrollTo(0, 0)
+      }}>
         <Card withBorder className="fill">
           <Tabs.List className="navbar">
             <Tabs.Tab value="clinic" leftSection={<IconBuildingHospital size={16} />}>{t('settings.clinic')}</Tabs.Tab>
@@ -932,14 +952,14 @@ export default function SettingsPage(): JSX.Element {
             <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.aboutUpdates')}</Tabs.Tab>
             <Tabs.Tab value="audit" leftSection={<IconHistory size={16} />}>{t('settings.audit')}</Tabs.Tab>
           </Tabs.List>
-          <Tabs.Panel value="clinic"><ClinicTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
-          <Tabs.Panel value="receipts"><ReceiptsTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
-          <Tabs.Panel value="users"><UsersTab /></Tabs.Panel>
-          <Tabs.Panel value="backup"><BackupTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
-          <Tabs.Panel value="laptops"><LaptopsTab /></Tabs.Panel>
-          <Tabs.Panel value="security"><SecurityTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></Tabs.Panel>
-          <Tabs.Panel value="updates"><UpdatesTab /></Tabs.Panel>
-          <Tabs.Panel value="audit"><AuditTab /></Tabs.Panel>
+          <Tabs.Panel value="clinic">{seen.includes('clinic') && <><ClinicTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></>}</Tabs.Panel>
+          <Tabs.Panel value="receipts">{seen.includes('receipts') && <><ReceiptsTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></>}</Tabs.Panel>
+          <Tabs.Panel value="users">{seen.includes('users') && <><UsersTab /></>}</Tabs.Panel>
+          <Tabs.Panel value="backup">{seen.includes('backup') && <><BackupTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></>}</Tabs.Panel>
+          <Tabs.Panel value="laptops">{seen.includes('laptops') && <><LaptopsTab /></>}</Tabs.Panel>
+          <Tabs.Panel value="security">{seen.includes('security') && <><SecurityTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></>}</Tabs.Panel>
+          <Tabs.Panel value="updates">{seen.includes('updates') && <><UpdatesTab /></>}</Tabs.Panel>
+          <Tabs.Panel value="audit">{seen.includes('audit') && <><AuditTab /></>}</Tabs.Panel>
         </Card>
       </Tabs>
     </>

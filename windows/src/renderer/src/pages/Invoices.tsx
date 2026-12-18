@@ -2,7 +2,7 @@ import { ListSkeleton } from '../components/Loading'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
 import { L } from '../components/FieldLabel'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Checkbox, Group, Pagination, Table, Text, TextInput } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
@@ -49,10 +49,14 @@ export default function Invoices(): JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, range, unpaid, page, tick])
 
+  // Typing in the search waits a moment (no search on every key); opening the page or changing anything else loads at once.
+  const lastQ = useRef(q)
   useEffect(() => {
-    const h = setTimeout(load, 200)
+    const typing = q !== lastQ.current
+    lastQ.current = q
+    const h = setTimeout(load, typing ? 200 : 0)
     return () => clearTimeout(h)
-  }, [load])
+  }, [load, q])
 
   return (
     <>

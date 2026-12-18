@@ -1,5 +1,5 @@
 import { ListSkeleton } from '../components/Loading'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Anchor, Badge, Button, Card, Group, Pagination, Table, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
@@ -30,7 +30,11 @@ export default function Receipts(): JSX.Element {
   const [data, setData] = useState<{ rows: ReceiptListRow[]; total: number }>({ rows: [], total: 0 })
   const [loaded, setLoaded] = useState(false)
 
+  // Typing in the search waits a moment (no search on every key); opening the page or changing anything else loads at once.
+  const lastQ = useRef(q)
   useEffect(() => {
+    const typing = q !== lastQ.current
+    lastQ.current = q
     const h = setTimeout(() => {
       call<{ rows: ReceiptListRow[]; total: number }>('receipts:list', {
         q,
@@ -44,7 +48,7 @@ export default function Receipts(): JSX.Element {
           setLoaded(true)
         })
         .catch(showError)
-    }, 200)
+    }, typing ? 200 : 0)
     return () => clearTimeout(h)
   }, [q, range, page, tick])
 
