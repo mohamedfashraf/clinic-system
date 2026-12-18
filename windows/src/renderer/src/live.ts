@@ -12,7 +12,7 @@ export function useLiveTick(): number {
     // Several changes in a row (e.g. a sale + its receipt) cause one reload.
     const bump = (): void => {
       if (pending) clearTimeout(pending)
-      pending = setTimeout(() => setTick((t) => t + 1), 150)
+      pending = setTimeout(() => setTick((t) => t + 1), 60)
     }
     const off = window.api.on('data:changed', bump)
     window.addEventListener('focus', bump)

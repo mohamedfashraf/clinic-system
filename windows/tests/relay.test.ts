@@ -19,10 +19,11 @@ import { invitePage, isInvitePath } from '../../relay/src/page'
 import { randomKey, unwrapKey, wrapKey } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import type { Keystore } from '../src/main/keystore'
-import { getState, letterOf, roster, setState, SyncClient, type Http, type Identity } from '../src/main/sync/client'
+import { getState, letterOf, roster, setState, signed, SyncClient, type Http, type Identity } from '../src/main/sync/client'
 import { inviteKeys, packMessage, randomId, unwrapMine, wrapFor, makeKeys, openMessage } from '../src/main/sync/crypto'
 import { applyKeep, becomeDevice, createClinic, findInvite, inviteLink, joinClinic, keepOf, loadIdentity, readInvite, readSetup, saveIdentity } from '../src/main/sync/join'
 import { attachSync, waiting } from '../src/main/sync/log'
+import { fingerprint } from '../src/main/sync/check'
 import { createPatient, searchPatients, updatePatient } from '../src/main/services/patients'
 import { createInvoice, getInvoice } from '../src/main/services/invoices'
 import { addPhotos, getPhotoDataUrl } from '../src/main/services/misc'
@@ -39,7 +40,7 @@ function service() {
     Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Buffer.isBuffer(v) ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : v]))
   const clinics = new Map<string, Relay>()
   const out0 = (path: string, r: { json?: unknown }): void => st.mitm?.(path, r)
-  const st = { on: new Set<string>(), online: true, now: 0, seen: [] as Buffer[], loseAnswer: false, calls: 0, tamper: null as ((b: Buffer) => Buffer) | null, mitm: null as ((path: string, r: { json?: unknown }) => void) | null }
+  const st = { on: new Set<string>(), online: true, now: 0, seen: [] as Buffer[], loseAnswer: false, calls: 0, live: [] as string[], tamper: null as ((b: Buffer) => Buffer) | null, mitm: null as ((path: string, r: { json?: unknown }) => void) | null }
   // Every clinic has its own database on Cloudflare; the tests look into the first one.
   const empty = (): typeof sql => {
     const x = new Database(':memory:')
@@ -68,7 +69,7 @@ function service() {
     const m = /^\/c\/([0-9a-f]{32})(\/.*)$/.exec(u.pathname)!
     if (m[2] === '/create' && headers['x-setup'] !== SETUP) return { status: 403, body: Buffer.from('{"error":"setup_key"}') }
     let relay = clinics.get(m[1])
-    if (!relay) clinics.set(m[1], (relay = new Relay(clinics.size ? empty() : sql, () => {}, store, () => 1, () => Date.now() + st.now, () => st.on)))
+    if (!relay) clinics.set(m[1], (relay = new Relay(clinics.size ? empty() : sql, (_x, what) => void st.live.push(what ?? 'new'), store, () => 1, () => Date.now() + st.now, () => st.on)))
     last = relay
     const r = await relay.handle({ method, path: m[2], query: u.searchParams, headers: (h) => headers[h] ?? null, body: new Uint8Array(body ?? Buffer.alloc(0)) })
     if (st.mitm) out0(m[2], r)
@@ -251,10 +252,11 @@ describe('the service', () => {
     expect(await code({ 'x-device': a.me.id, 'x-time': String(Date.now()), 'x-sig': '00'.repeat(64) })).toBe(401)
     const other = new SyncClient({ ...(a.client as unknown as { o: never }).o as object, me: { ...a.me, keys: makeKeys() } } as never)
     await expect(other.pull()).rejects.toThrow('unsigned')
+    // A clock that jumped (sleep, a time change) is refused once; the app compares the clocks again and goes on.
     a.client.offset = -10 * 60_000
-    await expect(a.client.pull()).rejects.toThrow('unsigned')
-    await a.client.checkTime()
+    expect((await code(signed(a.me, 'GET', '/pull', { after: '0' }, Buffer.alloc(0), Date.now() + a.client.offset).headers))).toBe(401)
     await a.client.pull()
+    expect(Math.abs(a.client.offset)).toBeLessThan(60_000)
     // Creating the clinic again, or without the setup key, is refused.
     expect((await s.http('POST', url + '/create', { 'x-setup': SETUP }, Buffer.from('{}'))).status).toBe(409)
     expect((await s.http('POST', `http://localhost/c/${randomId()}/create`, {}, Buffer.from('{}'))).status).toBe(403)
@@ -633,7 +635,7 @@ describe('the service', () => {
     s.st.on.add(b.me.id)
     let x = (await a.client.status()).devices.find((d) => d.id === b.me.id)!
     expect(x.connected).toBe(true)
-    expect(a.client.readNote(b.me.id, x.note!)).toEqual({ user: 50, version: '0.6.0' })
+    expect(a.client.readNote(b.me.id, x.note!)).toMatchObject({ user: 50, version: '0.6.0', check: null })
     expect(Buffer.from(note, 'base64').includes(Buffer.from('0.6.0'))).toBe(false)
     expect(a.client.readNote(a.me.id, x.note!)).toBe(null) // not somebody else's
     expect(a.client.readNote(b.me.id, 'rubbish')).toBe(null)
@@ -644,6 +646,65 @@ describe('the service', () => {
     s.st.on.clear()
     x = (await a.client.status()).devices.find((d) => d.id === b.me.id)!
     expect([x.connected, a.client.readNote(b.me.id, x.note!)!.user]).toEqual([false, 50])
+  })
+
+  it('the note also says what data a laptop has: the same codes on both once they have everything', async () => {
+    const s = service()
+    const a = await first(s.http)
+    const b = await add(s.http, a)
+    await sync(a, b)
+    const check = { fp: fingerprint(b.db), cur: Number(getState(b.db, 'cursor')), w: waiting(b.db) }
+    s.relay().note(b.me.id, b.client.hereNote(50, '1.7.0', check))
+    const got = a.client.readNote(b.me.id, (await a.client.status()).devices.find((d) => d.id === b.me.id)!.note!)!
+    expect(got.check).toEqual(check)
+    expect(got.check!.fp.h).toBe(fingerprint(a.db).h)
+  })
+
+  it('a change is handed over on the open line and taken at once, in order only', async () => {
+    const s = service()
+    const a = await first(s.http)
+    const b = await add(s.http, a)
+    await sync(a, b)
+    s.st.live.length = 0
+    add1(b, 'Live one')
+    await b.client.push()
+    const msg = s.st.live.find((x) => x.startsWith('msg:'))!
+    expect(s.st.live.indexOf(msg)).toBeLessThan(s.st.live.indexOf('new')) // older apps still hear \"new\"
+    const m = JSON.parse(msg.slice(4)) as { seq: number; dev: string; body: string }
+    expect(Buffer.from(m.body, 'base64').includes(Buffer.from('Live one'))).toBe(false) // still encrypted
+    expect(await a.client.takeLive({ ...m, seq: m.seq + 3 })).toBe(false) // one missing before it: the normal way
+    expect(names(a)).not.toContain('Live one')
+    const calls = s.st.calls
+    expect(await a.client.takeLive(m)).toBe(true)
+    expect(s.st.calls).toBe(calls) // no round trip
+    expect(names(a)).toContain('Live one')
+    expect(await a.client.takeLive(m)).toBe(true) // twice changes nothing
+    expect(names(a).filter((x) => x === 'Live one').length).toBe(1)
+    await sync(a, b)
+    expect(fingerprint(a.db).h).toBe(fingerprint(b.db).h)
+  })
+
+  it('a change sent on the open line is stored once, like a normal upload, and refused for a blocked laptop', async () => {
+    const s = service()
+    const a = await first(s.http)
+    const b = await add(s.http, a)
+    await sync(a, b)
+    let sent: { id: string; body: Buffer } | null = null
+    ;(b.client as unknown as { o: { live: (id: string, body: Buffer) => Promise<number | null> } }).o.live = async (id, body) => {
+      sent = { id, body }
+      return s.relay().livePush(b.me.id, id, new Uint8Array(body)).seq ?? null
+    }
+    add1(b, 'Sent live')
+    const calls = s.st.calls
+    await b.client.push()
+    expect(s.st.calls).toBe(calls) // no request of its own
+    const again = s.relay().livePush(b.me.id, sent!.id, new Uint8Array(sent!.body))
+    await sync(a)
+    expect(names(a).filter((x) => x === 'Sent live').length).toBe(1)
+    expect(again.seq).toBeGreaterThan(0) // the same id again: the same message, not a second one
+    expect(s.relay().livePush('f'.repeat(32), sent!.id, new Uint8Array(sent!.body)).error).toBe('blocked') // not a laptop of the clinic
+    await a.client.block(b.me.id)
+    expect(s.relay().livePush(b.me.id, randomId(), new Uint8Array(sent!.body)).error).toBe('blocked')
   })
 
   it('an unknown clinic id costs the service nothing', async () => {

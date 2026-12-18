@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Swap } from './Swap'
 import { ListSkeleton } from './Loading'
 import { Badge, Button, Group, Popover, Stack, Text, UnstyledButton } from '@mantine/core'
-import { Cloud, CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Cloud, CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { SyncDevice, SyncStatus } from '@shared/types'
+import type { SyncDevice, SyncOverview, SyncStatus } from '@shared/types'
 import { call, showError } from '../api'
 import { clock } from '../format'
 import { useSession } from '../session'
@@ -26,15 +26,25 @@ export function useSync(): SyncStatus | null {
   useEffect(() => {
     load()
     const off = window.api.on('data:changed', load)
-    // Windows knows at once when the network goes away.
-    const net = (): void => void call('sync:now').catch(() => {})
+    // Windows knows at once when the network goes away. Coming back to the app (iPad, another window) syncs at once too.
+    let lastNudge = 0
+    const net = (): void => {
+      if (Date.now() - lastNudge < 5_000) return
+      lastNudge = Date.now()
+      void call('sync:now').catch(() => {})
+    }
+    const seen = (): void => void (document.visibilityState === 'visible' && net())
     window.addEventListener('online', net)
     window.addEventListener('offline', net)
+    window.addEventListener('focus', net)
+    document.addEventListener('visibilitychange', seen)
     const h = setInterval(load, 5_000)
     return () => {
       off()
       window.removeEventListener('online', net)
       window.removeEventListener('offline', net)
+      window.removeEventListener('focus', net)
+      document.removeEventListener('visibilitychange', seen)
       clearInterval(h)
     }
   }, [load])
@@ -56,16 +66,41 @@ const when = (iso: string | null): string => {
   return full.startsWith(local(new Date().toISOString()).slice(0, 10)) ? clock(full.slice(11)) : clock(full)
 }
 
+const kindNames = (t: (k: string) => string, tables: string[]): string => tables.map((x) => t(`sync.kinds.${x}`)).join('، ')
+
+/** One line: do all laptops have the same data? Shown in the sync pop-up and on the Laptops page. */
+export function SameData({ check, rows, big }: { check: SyncOverview['check']; rows: SyncDevice[]; big?: boolean }): JSX.Element | null {
+  const { t, i18n } = useTranslation()
+  if (!check) return null
+  const sep = i18n.language === 'ar' ? '، ' : ', '
+  const bad = rows.filter((d) => d.check === 'differ')
+  const Icon = check === 'same' ? CircleCheck : check === 'differ' ? TriangleAlert : RefreshCw
+  const color = check === 'same' ? 'teal' : check === 'differ' ? 'red' : 'dimmed'
+  return (
+    <div className="same-data" data-check={check}>
+      <Group gap={8} wrap="nowrap" align="flex-start">
+        <Icon size={big ? 18 : 15} color={`var(--mantine-color-${color === 'dimmed' ? 'dimmed' : color + '-text'})`} className={check === 'catching' ? 'cm-spin' : undefined} style={{ flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <Text size={big ? 'sm' : 'xs'} fw={600}>{t(`sync.overall.${check}`)}</Text>
+          {check === 'differ' && <Text size="xs" c="dimmed">{bad.map((d) => `${d.name}: ${kindNames(t, d.diff).replaceAll('، ', sep)}`).join(' · ')}. {t('sync.differHint')}</Text>}
+          {check === 'catching' && <Text size="xs" c="dimmed">{t('sync.catchingHint')}</Text>}
+        </div>
+      </Group>
+    </div>
+  )
+}
+
 /** In the header of every page: Online, Offline, Sending..., or what is wrong. */
 export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null }): JSX.Element | null {
   const { t } = useTranslation()
   const { isAdmin } = useSession()
   const [open, setOpen] = useState(false)
   const [found, setList] = useState<SyncDevice[] | null>(null)
+  const [check, setCheck] = useState<SyncOverview['check']>(null)
   const list = found ?? []
   useEffect(() => {
     if (!open || !isAdmin) return
-    const load = (): void => void call<{ rows: SyncDevice[] }>('sync:devices').then((r) => setList(r.rows)).catch(() => {})
+    const load = (): void => void call<SyncOverview>('sync:devices').then((r) => { setList(r.rows); setCheck(r.check) }).catch(() => {})
     load()
     return window.api.on('data:changed', load)
   }, [open, isAdmin, s?.last])
@@ -97,6 +132,7 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
           {s.reason === 'update_needed' && <NeedUpdate />}
           {s.waiting > 0 && <Text size="xs" c="dimmed" className="num">{t('sync.waiting', { n: s.waiting })}</Text>}
           {s.missingPhotos > 0 && <Text size="xs" c="dimmed">{t('sync.photosComing', { n: s.missingPhotos })}</Text>}
+          {isAdmin && found && <SameData check={check} rows={found} />}
           {isAdmin && !found && <ListSkeleton rows={2} />}
           {devices.length > 0 && (
             <div className="who-list">

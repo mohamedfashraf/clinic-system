@@ -178,6 +178,9 @@ export const screen = {
   getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1280, height: 900 } }]
 }
 
+/** iOS: coming back to the app is seen by the page itself (sync:now). */
+export const powerMonitor = { on: (): void => undefined }
+
 export const Menu = { setApplicationMenu: (): void => undefined, buildFromTemplate: () => ({}) }
 
 // ---------- dialogs ----------

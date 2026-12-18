@@ -559,7 +559,14 @@ export interface SyncDevice {
   version: string | null
   /** Messages it has not received yet. */
   behind: number
+  /** Does it have the same data as this one? Null for this one, blocked and invited ones. */
+  check: SyncCheck | null
+  /** Kinds of data (tables) that are not the same. */
+  diff: string[]
 }
+
+/** same / still receiving (connected) / will when it is online again / not the same / it never said (older app). */
+export type SyncCheck = 'same' | 'catching' | 'away' | 'differ' | 'unknown'
 
 export interface SyncOverview {
   rows: SyncDevice[]
@@ -570,6 +577,9 @@ export interface SyncOverview {
   today: { requests: number; rows: number }
   perDay: { requests: number; rows: number }
   online: boolean
+  /** All laptops together; null when none can be compared. */
+  check: SyncCheck | null
+  checkedAt: string
 }
 
 export interface BackupStatus {

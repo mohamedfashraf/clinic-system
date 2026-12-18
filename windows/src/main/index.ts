@@ -649,7 +649,7 @@ function registerIpc(): void {
 
   // Several laptops (docs/SYNC_PLAN.md)
   handle('sync:status', 'user', () => sync.syncStatus())
-  handle('sync:now', 'user', () => sync.kick(0))
+  handle('sync:now', 'user', () => sync.nudge())
   handle<{ code?: string; name: string; password: string }>('sync:enable', 'admin', async (p, u) => {
     await auth.verifyPassword(p.password)
     await sync.enable(p)

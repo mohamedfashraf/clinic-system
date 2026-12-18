@@ -98,6 +98,27 @@ export class Clinic extends DurableObject<Env> {
       ws.serializeAttachment({ at: Date.now() })
       ws.send('pong')
     } else if (msg.startsWith('me:')) this.relay.note(this.ctx.getTags(ws)[0], msg.slice(3))
+    else if (msg.startsWith('push:')) {
+      // A change sent on the open line (apps from 1.7): stored like POST /push, answered on the same line.
+      let p: { id?: unknown; body?: unknown }
+      try {
+        p = JSON.parse(msg.slice(5)) as typeof p
+      } catch {
+        return
+      }
+      const id = String(p.id ?? '')
+      let r: { seq?: number; error?: string }
+      try {
+        r = typeof p.body === 'string' ? this.relay.livePush(this.ctx.getTags(ws)[0], id, Uint8Array.from(atob(p.body), (c) => c.charCodeAt(0))) : { error: 'bad_push' }
+      } catch {
+        r = { error: 'bad_push' }
+      }
+      try {
+        ws.send('pushed:' + JSON.stringify({ id, ...r }))
+      } catch {
+        /* closing: the laptop sends it the normal way */
+      }
+    }
   }
   webSocketClose(ws: WebSocket): void {
     try {

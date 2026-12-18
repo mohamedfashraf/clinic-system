@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ActionIcon, Alert, Badge, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Select, Skeleton, Stack, Switch, Table, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Box, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Select, Skeleton, Stack, Switch, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { Ban, Check, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SyncDevice, SyncOverview, User } from '@shared/types'
@@ -11,7 +11,7 @@ import { WhoPicker } from '../components/WhoPicker'
 import { Swap } from '../components/Swap'
 import { ListSkeleton } from '../components/Loading'
 import { useSession } from '../session'
-import { localTime, useSync } from '../components/SyncBadge'
+import { localTime, SameData, useSync } from '../components/SyncBadge'
 
 /** Settings > Laptops: several laptops on the same data. */
 export default function LaptopsTab(): JSX.Element {
@@ -179,6 +179,7 @@ function Connected(): JSX.Element {
             ? <Group gap={8} wrap="nowrap"><span className="live-dot on" /><Text size="sm" fw={600}>{t('sync.connectedCount', { n: live, of: d.rows.filter((x) => !x.blocked && !x.pending).length })}</Text></Group>
             : <Text size="sm" fw={600}>{t('sync.cantSee')}</Text>}
           <Text size="sm" c="dimmed">{t('sync.about')}</Text>
+          {d && <Box mt={8}><SameData check={d.check} rows={d.rows} big /></Box>}
         </div>
         <Button leftSection={<Plus size={16} />} onClick={() => setAdding(true)} disabled={s?.state !== 'online'}>{t('sync.add')}</Button>
       </Group>
@@ -218,6 +219,10 @@ function Connected(): JSX.Element {
                   : x.blocked ? <Badge color="red" variant="light">{t('sync.isBlocked')}</Badge>
                   : !d.online ? <Badge color="gray" variant="light">{t('sync.unknown')}</Badge>
                   : isNewer(newest, x.version) ? <Badge color="orange" variant="light">{t('sync.needsUpdate')}</Badge>
+                  : x.check === 'same' ? <Badge color="teal" variant="light">{t('sync.match.same')}</Badge>
+                  : x.check === 'differ' ? <Tooltip label={x.diff.map((k) => t(`sync.kinds.${k}`)).join(' · ')} withArrow><Badge color="red" variant="light">{t('sync.match.differ')}</Badge></Tooltip>
+                  : x.check === 'catching' ? <Badge color="orange" variant="light">{t('sync.match.catching')}</Badge>
+                  : x.check === 'away' ? <Badge color="gray" variant="light">{t('sync.match.away')}</Badge>
                   : x.behind > 0 && !x.me ? <Badge color="orange" variant="light">{t('sync.behind', { n: x.behind })}</Badge>
                   : x.connected ? <Badge color="teal" variant="light">{t('sync.upToDate')}</Badge>
                   : <Badge color="gray" variant="light">{t('sync.nothingWaiting')}</Badge>}

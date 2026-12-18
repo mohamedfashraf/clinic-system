@@ -2,6 +2,7 @@ import { createHash } from 'crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { MIGRATIONS, type DB } from '../db'
+import type { Fingerprint } from './check'
 import type { Keystore } from '../keystore'
 import { HLC, observe, tick, quietly } from './clock'
 import { inviteKeys, openMessage, packMessage, randomId, readHead, seal, sha, sign, unseal, unwrapMine, wrapFor, type Keys } from './crypto'
@@ -69,6 +70,8 @@ export interface ClientOptions {
   replace: (dbFile: Buffer) => void
   /** Space for a copy of the database. */
   tmpFile: () => string
+  /** Send on the open line when there is one: the message's number, or null to send it the normal way. */
+  live?: (id: string, body: Buffer) => Promise<number | null>
 }
 
 export interface SyncUse {
@@ -91,9 +94,18 @@ type Msg =
   /** The invited PC shows its own keys; signed with the invitation's key. */
   | { v: number; k: 'accept'; sign: string; box: string; name: string }
   /** Not a message: the note on the open line (who is logged in here). */
-  | { v: number; k: 'here'; user: number; version: string; at: number }
+  | { v: number; k: 'here'; user: number; version: string; at: number; check?: HereCheck }
   | { v: number; k: 'want'; files: string[] }
   | { v: number; k: 'restore'; gen: number; blob: string; key: string }
+
+/** In the note: a summary of this laptop's shared data, and how far it has received (sync/check.ts). */
+export interface HereCheck {
+  fp: Fingerprint
+  /** The last message of the service it has received. */
+  cur: number
+  /** Its changes not sent yet, plus received ones still waiting for what they belong to. */
+  w: number
+}
 
 interface LoginRow {
   id: string
@@ -143,15 +155,23 @@ export class SyncClient {
     return this.o.db
   }
 
-  async req(method: string, path: string, query: Record<string, string> = {}, body: Buffer = Buffer.alloc(0)): Promise<HttpRes> {
+  async req(method: string, path: string, query: Record<string, string> = {}, body: Buffer = Buffer.alloc(0), again = true): Promise<HttpRes> {
     const s = signed(this.o.me, method, path, query, body, Date.now() + this.offset)
     const r = await this.o.http(method, s.url, s.headers, method === 'GET' ? undefined : body)
     if (r.status >= 400) {
       const e = String(jsonOf(r).error ?? 'http_' + r.status)
+      // The clock is compared only now and then: it may have jumped meanwhile (sleep, a time change). Compare, then once more.
+      if (e === 'unsigned' && again) {
+        await this.checkTime()
+        this.timeChecked = Date.now()
+        return this.req(method, path, query, body, false)
+      }
       throw new SyncError(e)
     }
     return r
   }
+
+  private timeChecked = 0
 
   async checkTime(): Promise<void> {
     const before = Date.now()
@@ -164,10 +184,14 @@ export class SyncClient {
 
   /** Send and receive until nothing is left. */
   async run(): Promise<void> {
-    await this.checkTime()
+    // The clock is compared now and then, not on every run: one round trip less each time something changes.
+    if (Date.now() - this.timeChecked > 10 * 60_000) {
+      await this.checkTime()
+      this.timeChecked = Date.now()
+    }
     await this.pull()
-    await this.push()
-    await this.pull()
+    // Received again at once only when something was sent (the others' answers to it).
+    if (await this.push()) await this.pull()
     await this.photos()
     await this.tellLimits()
     await this.closeInvites()
@@ -202,18 +226,21 @@ export class SyncClient {
   }
 
   /** Who is logged in here, readable and checkable only for the other laptops. */
-  hereNote(user: number, version: string): string {
+  hereNote(user: number, version: string, check?: HereCheck): string {
     const epoch = newest(this.db)
-    const m: Msg = { v: SCHEMA, k: 'here', user, version, at: Date.now() + this.offset }
+    const m: Msg = { v: SCHEMA, k: 'here', user, version, at: Date.now() + this.offset, ...(check && { check }) }
     return packMessage(m, { clinic: this.o.me.clinic, dev: this.o.me.id, id: randomId(), epoch, key: Buffer.from(epochs(this.db)[String(epoch)], 'hex'), keys: this.o.me.keys }).toString('base64')
   }
-  readNote(dev: string, note: string | null): { user: number; version: string } | null {
+  readNote(dev: string, note: string | null): { user: number; version: string; at: number; check: HereCheck | null } | null {
     const d = roster(this.db).find((x) => x.id === dev)
     if (!d || !note) return null
     const keys = epochs(this.db)
     try {
       const m = openMessage(Buffer.from(note, 'base64'), { clinic: this.o.me.clinic, dev, pub: d.sign, key: (e) => (keys[String(e)] ? Buffer.from(keys[String(e)], 'hex') : undefined) }) as Msg
-      return m.k === 'here' ? { user: Number(m.user), version: String(m.version).slice(0, 30) } : null
+      if (m.k !== 'here') return null
+      const c = m.check
+      const ok = !!c && typeof c.fp?.h === 'string' && typeof c.fp.t === 'object' && Number.isFinite(c.cur) && Number.isFinite(c.w)
+      return { user: Number(m.user), version: String(m.version).slice(0, 30), at: Number(m.at) || 0, check: ok ? c! : null }
     } catch {
       return null
     }
@@ -237,6 +264,24 @@ export class SyncClient {
       if (tables.size) this.o.changed(tables)
       if (!j.msgs.length) break
     }
+  }
+
+  /**
+   * A message the service handed over on the open line, the moment it was sent. Taken only when it is the very next one;
+   * otherwise false, and the normal way (pull) gets everything in order.
+   */
+  async takeLive(m: { seq: number; dev: string; body: string }): Promise<boolean> {
+    const cursor = Number(getState(this.db, 'cursor') ?? 0)
+    if (!Number.isInteger(m.seq) || typeof m.dev !== 'string' || typeof m.body !== 'string') return false
+    if (m.seq <= cursor) return true
+    if (m.seq !== cursor + 1) return false
+    if (m.dev === this.o.me.id) {
+      setState(this.db, 'cursor', String(m.seq))
+      return true
+    }
+    const tables = await this.receive(m.dev, Buffer.from(m.body, 'base64'), m.seq)
+    if (tables.size) this.o.changed(tables)
+    return true
   }
 
   private async receive(dev: string, raw: Buffer, seq: number): Promise<Set<string>> {
@@ -352,14 +397,18 @@ export class SyncClient {
   async send(m: Msg, epoch = newest(this.db)): Promise<void> {
     const id = randomId()
     const body = packMessage(m, { clinic: this.o.me.clinic, dev: this.o.me.id, id, epoch, key: Buffer.from(epochs(this.db)[String(epoch)], 'hex'), keys: this.o.me.keys })
+    // The open line first; no answer in time: the normal way, with the same id, so it is never stored twice.
+    if (this.o.live && (await this.o.live(id, body).catch(() => null)) !== null) return
     await this.req('POST', '/push', { id }, body)
   }
 
-  async push(): Promise<void> {
-    await this.sendLogins()
+  /** Sends what waits here. True when something was sent. */
+  async push(): Promise<boolean> {
+    let any = await this.sendLogins()
     for (;;) {
       let { ops, upTo } = pending(this.db, 400)
-      if (!ops.length) break
+      if (!ops.length) return any
+      any = true
       // Big changes (a logo, long notes): fewer per message.
       while (ops.length > 1 && JSON.stringify(ops).length > PUSH_BYTES) ({ ops, upTo } = pending(this.db, Math.floor(ops.length / 2)))
       for (const o of ops) if (o.t === 'photos' && o.o === 'i' && PHOTO.test(String(o.d.file))) setState(this.db, 'up:' + String(o.d.file), '1')
@@ -386,17 +435,18 @@ export class SyncClient {
     if (ks) for (const r of this.loginRows(ks)) setState(this.db, 'login:' + r.id, JSON.stringify({ h: '', x: sha(Buffer.from(r.data)) }))
   }
 
-  private async sendLogins(): Promise<void> {
+  private async sendLogins(): Promise<boolean> {
     const ks = this.o.loadKeystore()
-    if (!ks) return
+    if (!ks) return false
     const rows: LoginRow[] = []
     for (const r of this.loginRows(ks)) {
       const known = JSON.parse(getState(this.db, 'login:' + r.id) ?? '{}') as { x?: string }
       if (known.x !== sha(Buffer.from(r.data))) rows.push({ ...r, h: tick(this.db) })
     }
-    if (!rows.length) return
+    if (!rows.length) return false
     await this.sendRows(rows)
     for (const r of rows) setState(this.db, 'login:' + r.id, JSON.stringify({ h: r.h, x: sha(Buffer.from(r.data)) }))
+    return true
   }
 
   /** Who may log in on this laptop. Null = everyone. */

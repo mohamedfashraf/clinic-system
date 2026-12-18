@@ -519,6 +519,11 @@ const en = {
     other: 'Not included, because currencies are never converted: {{sales}} of sales, whose stock cost {{cost}}.'
   },
   sync: {
+    overall: { same: 'All devices have the same data', catching: 'Devices are catching up…', differ: 'Some data is not the same' },
+    match: { same: 'Same data', catching: 'Catching up', away: 'Catches up when online', differ: 'Not the same' },
+    catchingHint: 'Changes are on their way. This takes a few seconds when the devices are online.',
+    differHint: 'Press Sync now. If it stays after a minute, tell us.',
+    kinds: { users: 'Users', patients: 'Patients', products: 'Products', batches: 'Stock boxes', stock_movements: 'Stock changes', services: 'Services', branches: 'Branches', product_branches: 'Products in branches', invoices: 'Sales', invoice_items: 'Sale lines', payments: 'Payments', receipts: 'Receipts', appointments: 'Appointments', photos: 'Photos', audit_log: 'Activity log', notices: 'Alerts', settings: 'Clinic settings' },
     tab: 'Laptops', title: 'Several laptops, one clinic', this: 'this one',
     about: 'Each laptop has all the data and works without internet. Changes are exchanged when it is online.',
     about1: 'Invoices and file numbers carry the laptop\'s letter, so they never clash.',

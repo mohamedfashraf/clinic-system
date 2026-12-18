@@ -16,9 +16,10 @@ vi.mock('electron', () => ({ app: { getPath: () => dir, getAppPath: () => proces
 import { randomKey } from '../src/main/crypto'
 import { migrate, openEncrypted, type DB } from '../src/main/db'
 import { BLOCK } from '../src/main/ids'
+import { differs, fingerprint } from '../src/main/sync/check'
 import { attachSync, LOCAL_COLUMNS, LOCAL_TABLES, pending, sent, sharedColumns, SYNC_TABLES, waiting, type Op } from '../src/main/sync/log'
 import { applyOps, attention, recalcBatch } from '../src/main/sync/merge'
-import { observe, tick } from '../src/main/sync/clock'
+import { observe, quietly, tick } from '../src/main/sync/clock'
 import { createPatient, deletePatient, patientBalance, updatePatient } from '../src/main/services/patients'
 import { addToBranch, adjustBatch, createProduct, deleteBranch, deleteService, discardBatch, getProduct, listBatches, listBranches, listProducts, moveBoxes, openBox, receiveStock, saveBranch, saveService, updateProduct } from '../src/main/services/inventory'
 import { addPayment, createInvoice, getInvoice, voidInvoice } from '../src/main/services/invoices'
@@ -82,6 +83,9 @@ const same = (ls: { db: DB }[]): void => {
   for (const l of ls.slice(1)) {
     const b = shared(l.db)
     for (const t of SYNC_TABLES) expect({ [t]: b[t] }).toEqual({ [t]: a[t] })
+    // The check shown in Settings > Laptops says the same.
+    expect(differs(fingerprint(l.db), fingerprint(ls[0].db))).toEqual([])
+    expect(fingerprint(l.db).h).toBe(fingerprint(ls[0].db).h)
   }
 }
 const sale = (db: DB, patientId: number, items: object[], amount = 0): number =>
@@ -133,6 +137,18 @@ describe('recording', () => {
 })
 
 describe('merging', () => {
+  it('the check of Settings > Laptops finds data that is not the same, and only that kind', () => {
+    const ls = laptops(2)
+    const [a, b] = ls
+    syncAll(ls)
+    same(ls)
+    // Changed without being recorded for the others (as a bug would).
+    quietly(b.db, () => b.db.prepare("UPDATE patients SET full_name = 'Not sent' WHERE id = (SELECT min(id) FROM patients)").run())
+    expect(differs(fingerprint(a.db), fingerprint(b.db))).toEqual(['patients'])
+    quietly(a.db, () => a.db.prepare("INSERT OR REPLACE INTO settings(key, value) VALUES ('printer', '\"x\"')").run())
+    expect(differs(fingerprint(a.db), fingerprint(b.db))).toEqual(['patients'])
+  })
+
   it('branches: made and renamed anywhere, boxes moved on two laptops end in one place, and a removed branch with boxes comes back', () => {
     const ls = laptops(2)
     const [a, b] = ls

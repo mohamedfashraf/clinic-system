@@ -37,6 +37,8 @@ const ADMIN = ['/device', '/limit', '/block', '/reset']
 export const SHARDS = 5
 const SHARD_LIMIT = 880_000_000
 const MSG_LIMIT = 500_000_000
+/** Messages up to this size are also handed over on the open lines. */
+const LIVE_BYTES = 48_000
 const PLAN = { bytes: 5_000_000_000, requests: 100_000, rows: 100_000 }
 
 /** Where the parts of files are kept (other objects, so that one clinic can use the whole 5 GB). */
@@ -66,7 +68,7 @@ export class Relay {
   constructor(
     private sql: Sql,
     /** Told after every change that other laptops should fetch. */
-    private notify: (exceptDevice: string, what?: 'new' | 'who') => void,
+    private notify: (exceptDevice: string, what?: string) => void,
     private store: Store,
     /** Rows written since the last call (Cloudflare counts them). */
     private rowsWritten: () => number,
@@ -234,6 +236,8 @@ export class Relay {
     if (had) return { status: 200, json: { seq: had.seq } } // sent again after a lost answer
     if ((this.one('SELECT COALESCE(SUM(size), 0) AS s FROM msgs')!.s as number) > MSG_LIMIT) return fail(507, 'full')
     const seq = this.store1(id, me, r.body)
+    // Small ones travel on the open lines too: the others have them at once, without asking (apps before 1.7 ignore it).
+    if (r.body.length <= LIVE_BYTES) this.notify(me, 'msg:' + JSON.stringify({ seq, dev: me, body: b64(r.body) }))
     this.notify(me)
     return { status: 200, json: { seq } }
   }
@@ -312,6 +316,21 @@ export class Relay {
     })
     this.notify(me)
     return { status: 200, json: {} }
+  }
+
+  /**
+   * An upload on the open line: the same as POST /push without a round trip of its own. The line was signed when it
+   * opened, and a laptop blocked since then has lost it (worker.ts); the laptop is checked again here all the same.
+   */
+  livePush(dev: string, id: string, body: Uint8Array): { seq?: number; error?: string } {
+    if (!this.exists()) return { error: 'no_clinic' }
+    const d = this.one('SELECT blocked, pending FROM devices WHERE id = ?', dev)
+    if (!d || d.blocked || d.pending) return { error: 'blocked' }
+    if (body.length > MAX_BODY) return { error: 'too_big' }
+    this.count()
+    const r = this.push({ method: 'POST', path: '/push', query: new URLSearchParams({ id }), headers: () => null, body }, dev)
+    const j = (r.json ?? {}) as { seq?: number; error?: string }
+    return r.status === 200 ? { seq: j.seq } : { error: j.error ?? 'http_' + r.status }
   }
 
   private store1(id: string, dev: string, body: Uint8Array): number {

@@ -214,6 +214,13 @@ try {
   await b.call('settings:save', { clinicPhone: '01005432002' })
   const t3 = await until(() => a.page.evaluate(() => [...document.querySelectorAll('input')].some((i) => i.value === '01005432002')), 'settings B to A on the screen')
   console.log('   settings on the screen', t3 + ' ms')
+  // Settings > Laptops: both say they have the same data once everything arrived.
+  const t4 = await until(async () => { const d = await a.call('sync:devices'); return d.check === 'same' && d.rows.some((r) => r.check === 'same') }, 'same data A', 20000)
+  await until(async () => (await b.call('sync:devices')).check === 'same', 'same data B', 20000)
+  console.log('   same data shown after', t4 + ' ms')
+  await a.page.evaluate(() => (location.hash = '#/settings?tab=laptops'))
+  await a.page.waitForSelector('.same-data[data-check=same]', { timeout: 20000 })
+  await a.shot('07b-same-data')
   // The receipt made on B opens on A (its PDF is made there).
   await until(async () => (await a.call('receipts:list', {})).rows.length > 0, 'receipt row')
   const rec = (await a.call('receipts:list', {})).rows[0]

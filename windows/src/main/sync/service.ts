@@ -1,11 +1,11 @@
-import { app } from 'electron'
+import { app, powerMonitor } from 'electron'
 import { isDevAccess } from '@shared/access'
 import { isNewer } from '@shared/version'
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { homedir, hostname, tmpdir } from 'os'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
-import type { SyncOverview, SyncStatus } from '@shared/types'
+import type { SyncCheck, SyncOverview, SyncStatus } from '@shared/types'
 import { migrate, openEncrypted, type DB } from '../db'
 import { AppError, assert } from '../errors'
 import { broadcastChange, onChange } from '../ipc'
@@ -15,9 +15,10 @@ import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb, setUser } fr
 import { parseAccess } from '../access'
 import * as backup from '../services/backup'
 import { getSettings, saveSettings } from '../services/settings'
-import { roster, waits, getState, setState, signed, SyncClient, SyncError, type Http, type Identity } from './client'
+import { roster, waits, getState, setState, signed, SyncClient, SyncError, type HereCheck, type Http, type Identity } from './client'
 import { applyKeep, createClinic, inviteLink, joinClinic, keepOf, loadIdentity, readSetup, saveIdentity, type Keep } from './join'
 import { syncOn, waiting } from './log'
+import { differs, fingerprint } from './check'
 import { quietly } from './clock'
 
 /*
@@ -43,6 +44,10 @@ let again = false
 let fails = 0
 let ws: WebSocket | null = null
 let hooked = false
+/** When the live line last said anything (a reply to its ping at least every 25 s). */
+let heard = 0
+let noteTimer: ReturnType<typeof setTimeout> | null = null
+let noted = ''
 
 /** The owner's setup code, if it is on this PC. It never leaves the main process; the screen only learns that it is there. */
 function savedSetup(): string | null {
@@ -97,7 +102,8 @@ export function startSync(): void {
       broadcastChange('sync:changed')
     },
     replace: (file) => replaceDatabase(file, key),
-    tmpFile: tmp
+    tmpFile: tmp,
+    live: sendLive
   })
   // Just joined: the passwords here came from the others, there is nothing to send.
   if (getState(db, 'fresh')) {
@@ -107,8 +113,19 @@ export function startSync(): void {
   if (!hooked) {
     hooked = true
     onChange((channel) => {
-      if (!channel.startsWith('sync:')) kick(400)
+      if (!channel.startsWith('sync:')) kick(100)
     })
+    // Back from sleep or a locked screen: the live line is surely dead, and the others may have sold meanwhile.
+    try {
+      const wake = (): void => {
+        closeLive()
+        kick(0)
+      }
+      powerMonitor.on('resume', wake)
+      powerMonitor.on('unlock-screen', wake)
+    } catch {
+      /* not on this device */
+    }
   }
   set('connecting')
   kick(0)
@@ -120,6 +137,9 @@ export function stopSync(): void {
   me = null
   if (timer) clearTimeout(timer)
   timer = null
+  if (noteTimer) clearTimeout(noteTimer)
+  noteTimer = null
+  noted = ''
   closeLive()
   fails = 0
   last = null
@@ -138,7 +158,11 @@ export function kick(ms: number): void {
 }
 
 async function run(): Promise<void> {
-  if (!alive() || running) return
+  if (running) {
+    again = true
+    return
+  }
+  if (!alive()) return
   running = true
   again = false
   const c = client!
@@ -155,6 +179,7 @@ async function run(): Promise<void> {
     else if (c.damaged) set('problem', 'damaged')
     else set('online')
     openLive()
+    sayLater()
   } catch (e) {
     if (c !== client) return
     if (e instanceof SyncError) {
@@ -168,7 +193,7 @@ async function run(): Promise<void> {
   } finally {
     running = false
     if (c === client && alive()) {
-      const wait = again ? 200 : state === 'online' ? (ws?.readyState === 1 ? 120_000 : 30_000) : Math.min(5_000 * 2 ** Math.min(fails, 3), 30_000)
+      const wait = again ? 100 : state === 'online' ? (ws?.readyState === 1 ? 120_000 : 30_000) : Math.min(3_000 * 2 ** Math.min(fails, 3), 15_000)
       timer = setTimeout(() => void run(), wait)
     }
   }
@@ -186,21 +211,24 @@ function openLive(): void {
     ws = sock
     let ping: ReturnType<typeof setInterval> | null = null
     sock.onopen = () => {
+      heard = Date.now()
+      noted = ''
       say()
-      // Also notices a connection that died silently (laptop lid, Wi-Fi change).
-      let heard = Date.now()
+      // Also notices a connection that died silently (laptop lid, Wi-Fi change): it answers every ping.
       sock.addEventListener('message', () => (heard = Date.now()))
       ping = setInterval(() => {
-        if (Date.now() - heard > 150_000) {
+        if (Date.now() - heard > 60_000) {
           if (ws === sock) ws = null
           if (ping) clearInterval(ping)
           sock.close()
           kick(0)
         } else if (sock.readyState === 1) sock.send('ping')
-      }, 60_000)
+      }, 25_000)
     }
     sock.onmessage = (e) => {
-      if (e.data === 'new') kick(50)
+      if (typeof e.data === 'string' && e.data.startsWith('pushed:')) answered(e.data.slice(7))
+      else if (typeof e.data === 'string' && e.data.startsWith('msg:')) live(e.data.slice(4))
+      else if (e.data === 'new') kick(50)
       if (e.data === 'who') broadcastChange('sync:who')
     }
     sock.onclose = () => {
@@ -215,11 +243,97 @@ function openLive(): void {
   }
 }
 
-/** Tell the others who is logged in here (encrypted). */
+// ---------- sending on the live line: one trip instead of a request of its own ----------
+
+const asked = new Map<string, (seq: number | null) => void>()
+/** Small messages go on the open line; the service answers with their number. Null: send it the normal way. */
+function sendLive(id: string, body: Buffer): Promise<number | null> {
+  const sock = ws
+  if (!sock || sock.readyState !== 1 || body.length > 48_000 || Date.now() - heard > 35_000) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const t = setTimeout(() => {
+      asked.delete(id)
+      resolve(null)
+    }, 2_500)
+    asked.set(id, (seq) => {
+      clearTimeout(t)
+      asked.delete(id)
+      resolve(seq)
+    })
+    try {
+      sock.send('push:' + JSON.stringify({ id, body: body.toString('base64') }))
+    } catch {
+      asked.get(id)?.(null)
+    }
+  })
+}
+function answered(text: string): void {
+  try {
+    const r = JSON.parse(text) as { id: string; seq?: number; error?: string }
+    asked.get(r.id)?.(Number.isInteger(r.seq) ? r.seq! : null)
+  } catch {
+    /* not for us */
+  }
+}
+
+/** A change that came on the live line: applied at once, without a round trip. Anything odd: the normal way. */
+function live(text: string): void {
+  const c = client
+  if (!c || !alive()) return
+  if (running) {
+    again = true
+    return
+  }
+  let m: { seq: number; dev: string; body: string }
+  try {
+    m = JSON.parse(text) as typeof m
+  } catch {
+    return kick(0)
+  }
+  running = true
+  c.takeLive(m)
+    .then((ok) => {
+      if (!ok) again = true
+    }, () => (again = true))
+    .finally(() => {
+      running = false
+      if (c !== client) return
+      // Received: a pull a moment later confirms it to the service (so it can delete it) and fetches anything missed.
+      kick(again ? 0 : 300)
+      sayLater()
+    })
+}
+
+/** What this laptop has now, for the check "do all laptops have the same data?" */
+function here(): HereCheck {
+  const early = (db!.prepare('SELECT count(*) AS c FROM sync_early').get() as { c: number }).c
+  return { fp: fingerprint(db!), cur: Number(getState(db!, 'cursor') ?? 0), w: waiting(db!) + early }
+}
+
+/** Tell the others who is logged in here and what data it has (encrypted). Only when that changed. */
 function say(): void {
   const u = currentUser()
   if (!u || !alive() || ws?.readyState !== 1) return
-  ws.send('me:' + client!.hereNote(u.id, app.getVersion()))
+  const check = here()
+  const key = [u.id, check.fp.h, check.cur, check.w].join(':')
+  if (key === noted) return
+  noted = key
+  ws.send('me:' + client!.hereNote(u.id, app.getVersion(), check))
+}
+/** After a burst of changes, once. */
+function sayLater(): void {
+  if (noteTimer) clearTimeout(noteTimer)
+  noteTimer = setTimeout(() => {
+    noteTimer = null
+    say()
+  }, 1_500)
+}
+
+/** "Sync now", the window coming back, the internet back: a run, and a new live line if the old one went quiet. */
+export function nudge(): void {
+  if (!client) return
+  if (ws && Date.now() - heard > 35_000) closeLive()
+  kick(0)
 }
 
 function closeLive(): void {
@@ -340,6 +454,10 @@ export async function devices(): Promise<SyncOverview> {
   const c = need()
   const known = roster(db!)
   const s = await c.status().catch(() => null)
+  // Compared only once both have received everything: before that they are just catching up.
+  const ours = here()
+  const done = (x: HereCheck): boolean => !!s && x.w === 0 && x.cur >= s.top
+  const checks: SyncCheck[] = []
   const name = (id: number | null): string | null =>
     id === null ? null : ((db!.prepare('SELECT display_name FROM users WHERE id = ?').get(id) as { display_name: string } | undefined)?.display_name ?? null)
   return {
@@ -347,14 +465,24 @@ export async function devices(): Promise<SyncOverview> {
     rows: known.filter((d) => !d.pending || waits(d)).map((d) => {
       const x = s?.devices.find((y) => y.id === d.id)
       const mine = d.id === me!.id
-      const note = mine ? { user: currentUser()?.id ?? null, version: app.getVersion() } : c.readNote(d.id, x?.note ?? null)
-      return { pending: d.pending ? new Date(d.exp!).toISOString() : null, id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: mine, connected: !!s && !d.blocked && (mine || !!x?.connected), user: note?.user ?? null, userName: name(note?.user ?? null), version: note?.version ?? null, users: d.users ?? null, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0 }
+      const note = mine ? { user: currentUser()?.id ?? null, version: app.getVersion(), check: null } : c.readNote(d.id, x?.note ?? null)
+      const connected = !!s && !d.blocked && (mine || !!x?.connected)
+      const other = note?.check ?? null
+      const check: SyncCheck | null = mine || d.blocked || d.pending || !s ? null
+        : !other ? 'unknown'
+        : done(ours) && done(other) ? (other.fp.h === ours.fp.h ? 'same' : 'differ')
+        : connected ? 'catching' : 'away'
+      if (check) checks.push(check)
+      return { pending: d.pending ? new Date(d.exp!).toISOString() : null, id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: mine, connected: !!s && !d.blocked && (mine || !!x?.connected), user: note?.user ?? null, userName: name(note?.user ?? null), version: note?.version ?? null, users: d.users ?? null, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0, check, diff: check === 'differ' ? differs(ours.fp, other!.fp) : [] }
     }),
     used: s?.used ?? 0,
     limit: s?.limit ?? 0,
     today: s?.today ?? { requests: 0, rows: 0 },
     perDay: s?.perDay ?? { requests: 0, rows: 0 },
-    online: !!s
+    online: !!s,
+    // The worst of all: not the same, else still catching up, else the same (laptops that never said are left out).
+    check: checks.includes('differ') ? 'differ' : checks.includes('catching') || (checks.includes('away') && !checks.includes('same')) ? 'catching' : checks.includes('same') ? 'same' : null,
+    checkedAt: new Date().toISOString()
   }
 }
 
