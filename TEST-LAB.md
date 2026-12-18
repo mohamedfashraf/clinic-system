@@ -1,4 +1,4 @@
-# Test lab simulators (iPad and iPhone)
+# Test lab (Windows laptop, iPad and iPhone simulators)
 
 The test lab shows the app as a Windows laptop, an iPad and an iPhone on this PC, with example data.
 The iPad and iPhone are simulator windows: the device is drawn (body, camera, clock, signal, Wi‑Fi, battery, home bar)
@@ -42,11 +42,11 @@ For fresh example data, delete that folder or press "Start again" in the panel.
 
 | File | What it does |
 |---|---|
-| `../lab.mjs` | Starts everything: builds the screens, the iPhone engine with example data, the panel, the devices |
-| `main.cjs` | The simulator app: the panel window and one window per device |
-| `device.html` | Draws the device (body, camera, status bar, home bar) with the app inside |
-| `keyboard.js` | The on-screen keyboard |
-| `preload.cjs` | Connects the app inside the device to the iPhone engine, the keyboard and the clock area |
+| `windows/scripts/lab.mjs` | Starts everything: builds the screens, the iPhone engine with example data, the panel, the devices |
+| `windows/scripts/lab-sim/main.cjs` | The simulator app: the panel window and one window per device |
+| `windows/scripts/lab-sim/device.html` | Draws the device (body, camera, status bar, home bar) with the app inside |
+| `windows/scripts/lab-sim/keyboard.js` | The on-screen keyboard |
+| `windows/scripts/lab-sim/preload.cjs` | Connects the app inside the device to the iPhone engine, the keyboard and the clock area |
 
 ## Good to know
 

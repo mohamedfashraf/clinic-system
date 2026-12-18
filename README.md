@@ -36,21 +36,9 @@ npm run build && npm run smoke   # end-to-end test of the real app (writes to .s
 > Running from VS Code's terminal? It sets `ELECTRON_RUN_AS_NODE=1`, which stops Electron from
 > opening a window. Run `npm run dev` from a normal terminal, or unset that variable first.
 
-### Test lab (try the app as a laptop, an iPad and an iPhone)
-```bash
-cd windows
-npm run lab:windows   # the desktop app
-npm run lab:ipad      # an iPad (simulator window)
-npm run lab:iphone    # an iPhone (simulator window)
-npm run lab:all       # all three
-npm run lab           # a small panel with a button for each
-```
-Add `-- live` to see saved changes to the screens at once (e.g. `npm run lab:ipad -- live`), or `-- quick` to skip the
-build. The iPad and iPhone are drawn as the device, with the clock, camera, home bar and an on-screen keyboard that comes
-up when a field is tapped; ↻ turns the device, ✕ closes it. They run the same engine as the real iPad app.
-More: [windows/scripts/lab-sim/README.md](windows/scripts/lab-sim/README.md).
-Log in as `doctor` / `secret123`. Everything uses example data in `windows/.lab-data/` (ignored by git): your real
-clinic data is never touched. Delete that folder (or press "Start again" in the panel) for fresh example data.
+### Test lab
+Try the app as a Windows laptop, an iPad and an iPhone on this PC (`npm run lab:ipad`, `lab:iphone`, `lab:windows`, `lab:all`):
+see [TEST-LAB.md](TEST-LAB.md).
 
 ## Releasing an update
 1. Bump `"version"` in `windows/package.json` (e.g. `0.2.0`).
