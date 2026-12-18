@@ -13,9 +13,9 @@
   .bar select { -webkit-app-region: no-drag; height: 28px; border: 0; border-radius: 12px; padding: 0 10px; background: rgba(24, 24, 27, .82); color: #fff; font: 600 13px system-ui, sans-serif; cursor: pointer; }
   .bar select option { background: #27272a; }
   .scale { transform-origin: 0 0; }
-  /* The device body: a dark rim with a thin metal edge. Drag it to move the device. */
-  .body { position: relative; background: #0b0b0c; box-shadow: inset 0 0 0 2px #3f3f46, inset 0 0 0 4px #111; -webkit-app-region: drag; }
-  .screen { position: absolute; overflow: hidden; background: #fff; -webkit-app-region: no-drag; }
+  /* The device body: one dark rim, no light edge (it showed as a white ring on a dark background). Drag it to move the device. */
+  .body { position: relative; background: #0b0b0c; -webkit-app-region: drag; }
+  .screen { position: absolute; overflow: hidden; background: #000; -webkit-app-region: no-drag; }
   iframe { border: 0; display: block; }
   /* What the phone draws over the app: the clock and battery, the camera, the home bar. They follow the app's colours. */
   .status { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: center; pointer-events: none; font-weight: 600; color: #000; }
