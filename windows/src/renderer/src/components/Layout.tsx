@@ -471,7 +471,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
         </AppShell.Section>
         <AppShell.Section>
           {/* A new version is offered here, quietly; nothing downloads until it is clicked. */}
-          <Box mb={6}>
+          <Box mb={6} className="sidenav-update">
             <UpdateCheck onlyNews icon={!navOpen} />
           </Box>
           {settingsLink && navItem(settingsLink)}
