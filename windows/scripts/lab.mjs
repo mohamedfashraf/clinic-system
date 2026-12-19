@@ -13,9 +13,10 @@
  * inside at the device's size, talking to the iPhone engine (ios/engine/fake-native.mjs): the code the iPad really runs.
  * Log in as doctor / secret123.
  */
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
+import net from 'node:net'
 import path from 'node:path'
 import { _electron as electron } from 'playwright-core'
 
@@ -63,6 +64,45 @@ if (live) {
 process.on('SIGINT', () => process.exit(0))
 
 const { startEngine } = await import('file:///' + path.join(ROOT, 'ios/engine/fake-native.mjs').replace(/\\/g, '/'))
+
+// ---------- sync: a sync service on this PC (relay/, wrangler), so the devices share one clinic ----------
+// The iPad/iPhone clinic is the first "laptop" (sync on); the Windows laptop joins it with an invitation, like a real
+// second laptop. The service keeps its data in .lab-data/relay and always uses the same port (the clinics remember it).
+const RELAY = path.join(ROOT, 'relay')
+const SETUP = 'lab-setup'
+const free = (p = 0) => new Promise((ok) => {
+  const t = net.createServer().once('error', () => ok(0))
+  t.listen(p, '127.0.0.1', () => { const n = t.address().port; t.close(() => ok(n)) })
+})
+const PORT_FILE = path.join(LAB, 'relay-port')
+// Example data from before the lab had sync (or whose port is now taken) is made again, with sync.
+let relayPort = fs.existsSync(PORT_FILE) ? await free(Number(fs.readFileSync(PORT_FILE, 'utf8'))) : 0
+if (!relayPort && fs.existsSync(LAB) && path.basename(LAB) === '.lab-data' && LAB.startsWith(APP)) {
+  for (const d of ['windows', 'ios', 'relay', 'relay-port']) fs.rmSync(path.join(LAB, d), { recursive: true, force: true })
+}
+relayPort ||= await free()
+fs.mkdirSync(LAB, { recursive: true })
+fs.writeFileSync(PORT_FILE, String(relayPort))
+const RELAY_URL = `http://127.0.0.1:${relayPort}`
+let relay = null
+function startRelay() {
+  const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }
+  delete env.ELECTRON_RUN_AS_NODE
+  relay = spawn(process.execPath, [path.join(RELAY, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--port', String(relayPort), '--ip', '127.0.0.1',
+    '--var', 'SETUP_KEY:' + SETUP, '--persist-to', path.join(LAB, 'relay')], { cwd: RELAY, env, stdio: 'ignore' })
+}
+function stopRelay() {
+  if (relay) spawnSync('taskkill', ['/pid', String(relay.pid), '/T', '/F'])
+  relay = null
+}
+process.on('exit', stopRelay)
+startRelay()
+const relayUp = async () => {
+  for (const t = Date.now(); Date.now() - t < 90000; await new Promise((r) => setTimeout(r, 300))) {
+    if (await fetch(RELAY_URL).then(() => true, () => false)) return
+  }
+  throw new Error('the sync service did not start')
+}
 
 // ---------- example data, the same on every device ----------
 const today = (h) => {
@@ -145,7 +185,17 @@ async function openWindows() {
     })
   }, [path.join(APP, 'scripts/lab-sim/laptop-bar.html'), list])
   await page.waitForLoadState()
-  if (fresh) await seed((c, p) => page.evaluate(([c, p]) => window.api.invoke(c, p), [c, p]), lang)
+  if (fresh) {
+    // A second laptop of the iPad's clinic: an invitation from there, then the same data here.
+    if (!eng) await startIos()
+    const call = async (c, p) => { const r = await page.evaluate(([c, p]) => window.api.invoke(c, p), [c, p]); if (!r.ok) throw new Error(`${c}: ${JSON.stringify(r)}`); return r.data }
+    const inv = await eng.api('sync:invite', { user: 1, shared: true, password: USER.password })
+    if (!inv.ok) throw new Error('sync:invite: ' + JSON.stringify(inv))
+    await call('sync:join', { invite: inv.data.link, password: USER.password })
+    // Its name in Settings > Laptops (not this PC's own name).
+    const me = (await call('sync:devices')).rows.find((d) => d.me)
+    if (me) await call('sync:rename', { id: me.id, name: lang === 'ar' ? 'لابتوب ويندوز' : 'Windows laptop' })
+  }
   // Straight in, as the example doctor (log out in the app to see the login screen).
   await page.evaluate((u) => window.api.invoke('auth:login', u), USER).catch(() => {})
   await page.reload()
@@ -178,7 +228,12 @@ function startIos() {
   fs.mkdirSync(data, { recursive: true })
   eng = startEngine(data, { reuse: true })
   eng.onEmit((event, json) => sim?.evaluate((_e, [e, j]) => globalThis.labEmit(e, j), [event, json]).catch(() => {}))
-  return fresh ? seed((c, p) => eng.api(c, p), lang) : Promise.resolve()
+  if (!fresh) return Promise.resolve()
+  return seed((c, p) => eng.api(c, p), lang).then(async () => {
+    await relayUp()
+    const r = await eng.api('sync:enable', { code: RELAY_URL + '/#' + SETUP, name: 'iPad', password: USER.password })
+    if (!r.ok) throw new Error('sync:enable: ' + JSON.stringify(r))
+  })
 }
 
 // The iPhone's own bridge (what Swift puts in the page), sending to the simulator instead of to Swift.
@@ -206,7 +261,11 @@ async function reset() {
   eng?.stop()
   eng = null
   // Only the lab's own folder, inside this project.
-  if (path.basename(LAB) === '.lab-data' && LAB.startsWith(APP)) fs.rmSync(LAB, { recursive: true, force: true })
+  stopRelay()
+  if (path.basename(LAB) === '.lab-data' && LAB.startsWith(APP)) {
+    for (const d of ['windows', 'ios', 'relay']) fs.rmSync(path.join(LAB, d), { recursive: true, force: true })
+  }
+  startRelay()
 }
 
 // ---------- the lab window ----------
@@ -365,4 +424,4 @@ async function quit() {
   await dev?.close()
   process.exit(0)
 }
-console.log(panel ? `Test lab is open (data in ${LAB}). Close the "Test lab" window to stop.` : `Opened: ${wanted.join(', ')} (lab at http://127.0.0.1:${port}/lab, data in ${LAB}). Close them to stop.`)
+console.log(panel ? `Test lab is open (lab at http://127.0.0.1:${port}/lab, data in ${LAB}). Close the "Test lab" window to stop.` : `Opened: ${wanted.join(', ')} (lab at http://127.0.0.1:${port}/lab, data in ${LAB}). Close them to stop.`)

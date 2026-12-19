@@ -50,6 +50,11 @@ as `doctor` / `secret123`.
 Everything lives in `windows/.lab-data/` (ignored by git). Your real clinic data is never touched.
 For fresh example data, delete that folder or press "Start again" in the panel.
 
+**Sync:** the lab starts its own sync service on this PC (from `relay/`, its data in `windows/.lab-data/relay`). The iPad/iPhone
+clinic is the first laptop with sync on, and the Windows laptop joins it with an invitation, so they share one clinic: a
+change on one shows on the other within a second, and the sync button, "Sync now" and Settings > Laptops all work. It never
+talks to the real sync service. The relay needs `npm install` in `relay/` once.
+
 ## Files
 
 | File                                    | What it does                                                                                       |
