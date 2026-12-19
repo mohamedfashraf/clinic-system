@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Laptop bar</title>
+<!-- The Windows laptop's bar in the lab: the same one as above the iPad and iPhone (device list, dark/light, close),
+     on top of the laptop's window. Lab only; scripts/lab.mjs opens it beside the real desktop app. -->
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px system-ui, sans-serif; user-select: none; }
+  .bar { height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px; position: relative; z-index: 10; }
+  .bar button { width: 28px; height: 28px; border: 0; border-radius: 12px; background: rgba(24, 24, 27, .82); color: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .bar button:hover { background: #27272a; }
+  .bar button:focus { outline: none; } .bar button:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); }
+  .bar .pick { width: auto; padding: 0 10px 0 14px; gap: 8px; display: flex; align-items: center; font: 600 13px system-ui, sans-serif; }
+  .bar .pick:hover, .bar .pick.open { background: rgba(39, 39, 42, .92); }
+  .bar .pick svg { opacity: .7; transition: transform .15s; } .bar .pick.open svg { transform: rotate(180deg); }
+  .pickwrap { position: relative; }
+  .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 100%; box-sizing: border-box; white-space: nowrap; padding: 4px; border-radius: 12px;
+    background: rgba(24, 24, 27, .97); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); display: none; }
+  .menu.open { display: block; }
+  .menu div { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 32px; padding: 0 10px; border-radius: 8px; color: #e4e4e7; cursor: pointer; font-weight: 500; }
+  .menu div:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+  .menu div.on { color: #fff; font-weight: 600; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="pickwrap"><button class="pick" id="pick" title="Switch device"><span>Windows laptop</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="menu" id="menu"></div></div>
+  <button title="Dark or light" id="theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
+  <button title="Close" id="close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+</div>
+<script>
+  const { ipcRenderer } = require('electron')
+  const list = JSON.parse(new URLSearchParams(location.search).get('list'))
+  const pick = document.getElementById('pick')
+  const menu = document.getElementById('menu')
+  const tick = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+  // The window grows while the list is open (it sits over the top of the laptop) and shrinks back after.
+  const show = (open) => {
+    menu.classList.toggle('open', open)
+    pick.classList.toggle('open', open)
+    ipcRenderer.send('lab-bar', { height: open ? 52 + menu.offsetHeight : 40 })
+  }
+  for (const d of list) {
+    const row = Object.assign(document.createElement('div'), { innerHTML: '<span>' + d.label + '</span>' + (d.name === 'windows' ? tick : '') })
+    if (d.name === 'windows') row.className = 'on'
+    row.onclick = () => { show(false); if (d.name !== 'windows') ipcRenderer.send('lab-bar', { switch: d.name }) }
+    menu.append(row)
+  }
+  pick.onclick = (e) => { e.stopPropagation(); show(!menu.classList.contains('open')) }
+  addEventListener('click', () => menu.classList.contains('open') && show(false))
+  document.getElementById('theme').onclick = () => ipcRenderer.send('lab-bar', { theme: true })
+  document.getElementById('close').onclick = () => ipcRenderer.send('lab-bar', { close: true })
+</script>
+</body>
+</html>

@@ -37,7 +37,7 @@ npm run build && npm run smoke   # end-to-end test of the real app (writes to .s
 > opening a window. Run `npm run dev` from a normal terminal, or unset that variable first.
 
 ### Test lab
-Try the app as a Windows laptop, an iPad and an iPhone on this PC (`npm run lab:ipad`, `lab:iphone`, `lab:windows`, `lab:all`):
+Try the app as a Windows laptop, an iPad and an iPhone on this PC (`npm run lab`, then switch device from the list above it):
 see [TEST-LAB.md](TEST-LAB.md).
 
 ## Releasing an update

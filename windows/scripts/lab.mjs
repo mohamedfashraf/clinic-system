@@ -2,13 +2,13 @@
  * The test lab: the app as a Windows laptop, an iPad and an iPhone on this PC, to click around in, with example data.
  * Your real clinic data is never touched: everything lives in windows/.lab-data/.
  *
- *   npm run lab            open the lab, live: every saved change (app screens and the simulator itself) shows at once
+ *   npm run lab            the iPad Air sideways; its switch turns it into the Windows laptop, the other iPad or an iPhone.
+ *                          Live: every saved change (app screens and the simulator itself) shows at once.
+ *   npm run lab -- iphone  start on another device (windows, ipad, ipad-13, iphone, iphone-max, all)
  *   npm run lab -- built   the built screens instead (builds first; add quick to use the last build)
- *   npm run lab:windows / lab:ipad / lab:ipad-13 / lab:iphone / lab:iphone-max / lab:all   open just that device
- *                          (iPad = iPad Air 11-inch, iPhone = iPhone 17; lab:all = laptop, iPad, iPhone), no panel;
- *                          the lab stops when they are closed. Add -- built the same way.
+ *   npm run lab -- panel   the old small window with a button per device
  *
- * A small "Test lab" window opens with a button per device. Windows = the real desktop app (Electron). iPad and iPhone
+ * The lab stops when the last device is closed. Windows = the real desktop app (Electron). iPad and iPhone
  * = a simulator window each (scripts/lab-sim/): the device drawn with its clock, camera and home bar, the same screens
  * inside at the device's size, talking to the iPhone engine (ios/engine/fake-native.mjs): the code the iPad really runs.
  * Log in as doctor / secret123.
@@ -111,9 +111,39 @@ async function openWindows() {
     const a = screen.getPrimaryDisplay().workArea
     const w = BrowserWindow.getAllWindows()[0]
     w.unmaximize()
-    w.setBounds({ x: a.x + left, y: a.y, width: a.width - left, height: a.height })
+    w.setBounds({ x: a.x + left, y: a.y + 40, width: a.width - left, height: a.height - 40 }) // room above for the lab's bar
   }, PANEL_W)
   app.on('close', () => { win = null; if (!sim) quit() })
+  // The same switch as on the iPad and iPhone, so the laptop is one of the devices, not a window on its own.
+  await page.exposeFunction('__labSwitch', async (name) => {
+    if (name === 'windows') return
+    await openDevice(name)
+    await app.close().catch(() => {})
+  })
+  // The same bar as above the iPad and iPhone (device list, dark/light, close), on top of the laptop's window
+  // (scripts/lab-sim/laptop-bar.html), moving with it.
+  const list = [{ name: 'windows', label: 'Windows laptop' }, ...Object.entries(DEVICES).filter(([, o]) => !o.land).map(([n, o]) => ({ name: n, label: o.label }))]
+  await page.exposeFunction('__labBarDo', async (what) => {
+    if (what.switch) { await openDevice(what.switch); await app.close().catch(() => {}) }
+  })
+  await app.evaluate(({ BrowserWindow, ipcMain, app: a }, [file, list]) => {
+    const w = BrowserWindow.getAllWindows()[0]
+    const BAR = 40
+    const bar = new BrowserWindow({ parent: w, frame: false, transparent: true, resizable: false, hasShadow: false, skipTaskbar: true,
+      backgroundColor: '#00000000', focusable: true, webPreferences: { nodeIntegration: true, contextIsolation: false } })
+    let h = BAR
+    const place = () => { if (bar.isDestroyed()) return; const b = w.getBounds(); bar.setBounds({ x: b.x, y: b.y - BAR, width: b.width, height: h }) }
+    place()
+    bar.loadFile(file, { query: { list: JSON.stringify(list) } })
+    w.on('move', place); w.on('resize', place)
+    w.on('minimize', () => bar.hide()); w.on('restore', () => { bar.show(); place() })
+    ipcMain.on('lab-bar', (_e, m) => {
+      if (m.height) { h = m.height; place() }
+      if (m.switch) w.webContents.executeJavaScript(`window.__labBarDo(${JSON.stringify({ switch: m.switch })})`)
+      if (m.theme) w.webContents.executeJavaScript("localStorage.setItem('cm.color-scheme', localStorage.getItem('cm.color-scheme') === 'dark' ? 'light' : 'dark'); location.reload()")
+      if (m.close) a.quit()
+    })
+  }, [path.join(APP, 'scripts/lab-sim/laptop-bar.html'), list])
   await page.waitForLoadState()
   if (fresh) await seed((c, p) => page.evaluate(([c, p]) => window.api.invoke(c, p), [c, p]), lang)
   // Straight in, as the example doctor (log out in the app to see the login screen).
@@ -159,12 +189,13 @@ const bridge = fs.readFileSync(path.join(ROOT, 'ios/app/Sources/ClinicManager/We
 
 let sim = null
 async function openDevice(name) {
+  if (!sim) await startSim()
   if (!eng) await startIos()
   fs.mkdirSync(LAB, { recursive: true })
   fs.writeFileSync(BRIDGE, bridge)
   const url = devUrl ?? `http://127.0.0.1:${port}/index.html`
   const d = DEVICES[name]
-  const models = Object.entries(DEVICES).filter(([, o]) => !!o.land === !!d.land).map(([n, o]) => ({ name: n, label: o.label }))
+  const models = [{ name: 'windows', label: 'Windows laptop' }, ...Object.entries(DEVICES).filter(([, o]) => !!o.land === !!d.land).map(([n, o]) => ({ name: n, label: o.label }))]
   await sim.evaluate((_e, spec) => globalThis.labOpen(spec), { ...d, name, url, lang, bridge: BRIDGE, models, login: USER })
 }
 
@@ -233,6 +264,24 @@ const server = http.createServer(async (req, res) => {
       await win.page.screenshot({ path: path.join(LAB, 'shot-windows.png') })
       return say('saved')
     }
+    // The laptop's windows (app and bar): where they are, and a picture of the bar (checks).
+    // A POST runs its body in the bar first (e.g. a click), to test the bar's buttons.
+    if (p === '/lab/bar/windows' && win) {
+      let js = ''
+      if (req.method === 'POST') for await (const c of req) js += c
+      const r = await win.app.evaluate(async ({ BrowserWindow }, js) => {
+        const all = BrowserWindow.getAllWindows()
+        const bar = all.find((w) => w.webContents.getURL().includes('laptop-bar'))
+        if (bar && js) {
+          await bar.webContents.executeJavaScript(js)
+          await new Promise((ok) => setTimeout(ok, 400))
+        }
+        const png = bar ? (await bar.webContents.capturePage()).toPNG().toString('base64') : ''
+        return { png, all: all.map((w) => ({ url: w.webContents.getURL().slice(-40), ...w.getBounds() })) }
+      }, js)
+      if (r.png) fs.writeFileSync(path.join(LAB, 'shot-laptop-bar.png'), Buffer.from(r.png, 'base64'))
+      return say(JSON.stringify(r.all))
+    }
     if (p === '/lab/hover/windows' && win && req.method === 'POST') {
       let sel = ''
       for await (const c of req) sel += c
@@ -284,9 +333,13 @@ const port = server.address().port
 
 // The simulator: the lab panel and the devices, each a window of its own (its own profile folder, never the real app's).
 // Devices named on the command line open at once, without the panel.
-const wanted = process.argv.slice(2).flatMap((a) => (a === 'all' ? ['windows', 'ipad', 'iphone'] : a === 'windows' || DEVICES[a] ? [a] : []))
-const panel = !wanted.length
-if (panel || wanted.some((d) => d !== 'windows')) {
+// One run is enough (owner): it opens one device, and the switch above it (or in the bar at the top of the laptop) turns it into
+// any other. Without a name: the iPad Air sideways, like the clinic's own iPad. "panel" = the old window of buttons.
+const named = process.argv.slice(2).flatMap((a) => (a === 'all' ? ['windows', 'ipad', 'iphone'] : a === 'windows' || DEVICES[a] ? [a] : []))
+const panel = process.argv.includes('panel')
+const wanted = named.length || panel ? named : ['ipad-land']
+let watching = false
+async function startSim() {
   const env = { ...process.env, LAB_URL: `http://127.0.0.1:${port}`, LAB_PROFILE: path.join(LAB, 'sim-profile'), LAB_PANEL: panel ? '1' : '0' }
   delete env.ELECTRON_RUN_AS_NODE
   sim = await electron.launch({ executablePath: path.join(APP, 'node_modules/electron/dist/electron.exe'), args: [path.join(APP, 'scripts/lab-sim/main.cjs')], env })
@@ -294,7 +347,8 @@ if (panel || wanted.some((d) => d !== 'windows')) {
   // The panel closed, or (without the panel) the last device: the lab stops, unless the Windows app is still open.
   sim.on('close', () => { sim = null; if (panel || !win) quit() })
   // Live: a saved simulator file (keyboard, device frame) redraws every device at once.
-  if (live) {
+  if (live && !watching) {
+    watching = true
     let wait = null
     fs.watch(path.join(APP, 'scripts/lab-sim'), (_e, f) => {
       if (!/\.(js|html|cjs)$/.test(f ?? '') || f === 'main.cjs') return
@@ -303,6 +357,7 @@ if (panel || wanted.some((d) => d !== 'windows')) {
     })
   }
 }
+if (panel || wanted.some((d) => d !== 'windows')) await startSim()
 for (const d of wanted) await (d === 'windows' ? openWindows() : openDevice(d))
 async function quit() {
   if (win) await win.app.close().catch(() => {})

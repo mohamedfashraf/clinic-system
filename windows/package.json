@@ -16,12 +16,6 @@
     "release": "electron-vite build && electron-builder --win --publish always",
     "smoke": "node scripts/smoke.mjs",
     "lab": "node scripts/lab.mjs",
-    "lab:windows": "node scripts/lab.mjs windows",
-    "lab:ipad": "node scripts/lab.mjs ipad",
-    "lab:ipad-13": "node scripts/lab.mjs ipad-13",
-    "lab:iphone": "node scripts/lab.mjs iphone",
-    "lab:iphone-max": "node scripts/lab.mjs iphone-max",
-    "lab:all": "node scripts/lab.mjs all",
     "recover": "node scripts/dev-recover.mjs"
   },
   "dependencies": {

@@ -1778,6 +1778,18 @@ html.ios .mantine-Drawer-body {
   padding-bottom: calc(var(--mb-padding, 16px) + var(--sab));
 }
 /* Just under the top bar, so the keyboard never covers it (the list stops above the keyboard, Layout.tsx). */
+/* While the search is open, its box in the top bar is hidden: it flew to the middle (Layout.tsx, flyFromField). The
+   results come in once it has arrived. */
+html.sp-fly .topbar-search {
+  visibility: hidden;
+}
+html.sp-fly .mantine-Spotlight-actionsList,
+html.sp-fly .mantine-Spotlight-empty {
+  animation: sp-results 200ms 160ms ease backwards;
+}
+@keyframes sp-results {
+  from { opacity: 0; }
+}
 /* The list of patients grows with its results and stops above the keyboard (--kb = what the keyboard covers). */
 .mantine-Spotlight-actionsList {
   max-height: calc(100dvh - var(--kb, 0px) - var(--sat, 0px) - 180px);

@@ -1,3 +1,5 @@
+ 
+
 # Test lab (Windows laptop, iPad and iPhone simulators)
 
 The test lab shows the app as a Windows laptop, an iPad and an iPhone on this PC, with example data.
@@ -6,23 +8,24 @@ and the app's real screens run inside it, on the same engine the iPad app runs.
 
 ## Start
 
-Run these in the `windows` folder:
+One command, in the `windows` folder:
 
-| Command | Opens |
-|---|---|
-| `npm run lab:ipad` | an iPad Air 11-inch |
-| `npm run lab:ipad-13` | an iPad Pro 13-inch |
-| `npm run lab:iphone` | an iPhone 17 |
-| `npm run lab:iphone-max` | an iPhone 17 Pro Max |
-| `npm run lab:windows` | the desktop app |
-| `npm run lab:all` | all three |
-| `npm run lab` | a small panel with a button for each device |
+```
+npm run lab
+```
 
-Add one of these after the command:
+It opens the iPad Air 11-inch, sideways like the clinic's iPad. Everything else is one switch away: the name above the
+device is a list (Windows laptop, iPad Air 11-inch, iPad Pro 13-inch, iPhone 17, iPhone 17 Pro Max), and the laptop has
+the same bar on top of its window (switch, dark/light, close). Picking one turns the device into it; nothing to start again.
 
-- Live by default: every saved change shows at once, in the app's screens and in the simulator itself (keyboard, frame). No restart.
-- `-- built`: use the built screens instead (builds first; add `quick` to use the last build).
-- `-- en`: start fresh example data in English (Arabic is the default).
+Live: every saved change shows at once, in the app's screens and in the simulator itself (keyboard, frame).
+
+Add one of these after `npm run lab --` when needed:
+
+- `iphone`, `windows`, `ipad` (upright), `ipad-13`, `iphone-max` or `all`: start on that device instead.
+- `built`: use the built screens instead of live ones (builds first; add `quick` to use the last build).
+- `en`: start fresh example data in English (Arabic is the default).
+- `panel`: the old small window with a button per device.
 
 Each device logs you in straight away as the example doctor. To see the login screen, log out in the app; then log in
 as `doctor` / `secret123`.
@@ -30,10 +33,11 @@ as `doctor` / `secret123`.
 ## Use
 
 - **Move** a device: drag its body or the bar above it.
-- **Change the model**: the name in the bar above the device is a list (iPad 11-inch / 13-inch, iPhone 17 / Pro Max).
+- **Switch device**: the name in the bar above the device is a list: the Windows laptop, iPad 11-inch / 13-inch,
+  iPhone 17 / Pro Max. On the laptop the same bar sits on top of the window.
 - **Dark or light**: the ◐ button in the bar.
 - **Turn** it: ↻ in the bar (upright ↔ sideways).
-- **Close** it: ✕. The lab stops when every device is closed (or when the panel is closed).
+- **Close** it: ✕. The lab stops when the last device is closed.
 - **Type:** tap a field and the on-screen keyboard slides up, iOS 27 style (see-through glass, keys sliding up, a
   pop-up over the key you press on iPhone). The globe switches Arabic/English, `123` shows numbers and symbols,
   number fields get the number pad on iPhone, and the 13-inch iPad has the number row, tab and caps lock like the real one.
@@ -48,13 +52,13 @@ For fresh example data, delete that folder or press "Start again" in the panel.
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `windows/scripts/lab.mjs` | Starts everything: builds the screens, the iPhone engine with example data, the panel, the devices |
-| `windows/scripts/lab-sim/main.cjs` | The simulator app: the panel window and one window per device |
-| `windows/scripts/lab-sim/device.html` | Draws the device (body, camera, status bar, home bar) with the app inside |
-| `windows/scripts/lab-sim/keyboard.js` | The on-screen keyboard (layouts and iOS 27 look, on simple-keyboard) |
-| `windows/scripts/lab-sim/preload.cjs` | Connects the app inside the device to the iPhone engine, the keyboard and the clock area |
+| File                                    | What it does                                                                                       |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `windows/scripts/lab.mjs`             | Starts everything: builds the screens, the iPhone engine with example data, the panel, the devices |
+| `windows/scripts/lab-sim/main.cjs`    | The simulator app: the panel window and one window per device                                      |
+| `windows/scripts/lab-sim/device.html` | Draws the device (body, camera, status bar, home bar) with the app inside                          |
+| `windows/scripts/lab-sim/keyboard.js` | The on-screen keyboard (layouts and iOS 27 look, on simple-keyboard)                               |
+| `windows/scripts/lab-sim/preload.cjs` | Connects the app inside the device to the iPhone engine, the keyboard and the clock area           |
 
 ## Good to know
 

@@ -86,6 +86,29 @@ function LangButton(): JSX.Element {
   )
 }
 
+/** Opening the search, the top bar's search box flies to the middle and becomes the search window (owner: one box,
+ *  never two): the window starts exactly where the box is, as wide as it, and moves and widens to its place while the
+ *  box hides. Closing just fades it, and the box is back. Without a box in the top bar (iPhone) it simply appears. */
+function flyFromField(): void {
+  const f = document.querySelector<HTMLElement>('.topbar-search .mantine-Input-input')
+  if (!f || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  document.documentElement.classList.add('sp-fly')
+  const go = (tries: number): void => {
+    const c = document.querySelector<HTMLElement>('.mantine-Spotlight-content')
+    if (!c) return void (tries > 0 && requestAnimationFrame(() => go(tries - 1)))
+    const a = f.getBoundingClientRect()
+    const b = c.getBoundingClientRect()
+    c.animate(
+      [
+        { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top - b.top}px)`, width: a.width + 'px', flexBasis: a.width + 'px' },
+        { transform: 'translate(0, 0)', width: b.width + 'px', flexBasis: b.width + 'px' }
+      ],
+      { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+    )
+  }
+  requestAnimationFrame(() => go(10))
+}
+
 function GlobalSearch(): JSX.Element {
   const { t } = useTranslation()
   const nav = useNavigate()
@@ -108,11 +131,14 @@ function GlobalSearch(): JSX.Element {
       nothingFound={q.trim() ? t('common.none') : t('nav.searchHint')}
       // A light dim instead of the default full-screen blur (the blur made the app stutter).
       overlayProps={{ blur: 0, backgroundOpacity: 0.3 }}
-      transitionProps={{ transition: 'fade', duration: 100 }}
+      // Shows at once (it flies in from the top-bar box, flyFromField), fades when closing.
+      transitionProps={{ transition: 'fade', duration: 0, exitDuration: 100 }}
       // Near the top, never in the middle: on iPhone/iPad the keyboard covers the lower half (the list of patients stops
       // above it, .mantine-Spotlight-actionsList in styles.css).
       centered={false}
       yOffset={80}
+      onSpotlightOpen={flyFromField}
+      onSpotlightClose={() => setTimeout(() => document.documentElement.classList.remove('sp-fly'), 100)}
       searchProps={{ leftSection: <IconSearch size={18} />, placeholder: searchText(t('nav.searchPlaceholder')) }}
       filter={(_query, actions) => actions}
       actions={rows.map((p) => ({

@@ -32,7 +32,9 @@ ipcMain.on('lab-rotate', (e) => {
 })
 
 ipcMain.on('lab-switch', (e, target) => {
-  for (const [, w] of devices) if (w.webContents === e.sender) { fetch(LAB_URL + '/lab/open/' + target, { method: 'POST' }); w.close() }
+  // Close this one only once the other is open (the Windows laptop takes a few seconds): closing the last device first
+  // would end the lab.
+  for (const [, w] of devices) if (w.webContents === e.sender) fetch(LAB_URL + '/lab/open/' + target, { method: 'POST' }).finally(() => w.close())
 })
 
 globalThis.labEmit = (event, json) => {
