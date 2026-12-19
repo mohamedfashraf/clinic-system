@@ -1,13 +1,14 @@
 import { app, BrowserWindow, clipboard, dialog, Menu, screen, shell } from 'electron'
 import { findInvite } from './sync/join'
 import * as dev from './dev'
-import { devLogEntries, startDevLog } from './devlog'
+import { devLog, devLogEntries, startDevLog } from './devlog'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { extname, join, resolve } from 'path'
 import type { DevHealth, AppStatus, AuditFilter, CreateInvoiceInput, CreateInvoiceResult, Lang, PaymentMethod, SessionUser, Settings } from '@shared/types'
 import { handle, setAllowedOrigin } from './ipc'
 import { listNotices, markNoticesRead } from './services/notices'
-import { AppError, assert } from './errors'
+import { AppError, assert, failed } from './errors'
+import { reasonOf } from '@shared/exceptions'
 import { clearSession, currentUser, getDb, getMasterKey, hasOpenDb, onSessionClosing } from './session'
 import * as sync from './sync/service'
 import { dbPath, keystorePath, photosDir } from './paths'
@@ -24,7 +25,7 @@ import * as invoices from './services/invoices'
 import * as reports from './services/reports'
 import * as misc from './services/misc'
 import * as backup from './services/backup'
-import { backupIfDue, backupStatus, reason, runBackup } from './backup-jobs'
+import { backupIfDue, backupStatus, runBackup } from './backup-jobs'
 import { getPublicSettings, getSettings, saveSettings, SYSTEM_KEYS } from './services/settings'
 import { fontsCssForPrint, generateReceipt, printHtml, renumberOldReceipts, clearReceiptCopies, ensureReceiptFile, receiptCopy } from './receipts/pdf'
 import { pendingEmailCount, processEmailQueue, queueReceiptEmail, sendReceiptEmail } from './receipts/mailer'
@@ -138,6 +139,11 @@ function createWindow(): void {
   mainWindow.webContents.on('will-navigate', (e, url) => {
     if (!isAllowedUrl(url)) e.preventDefault()
   })
+  // Errors on the screens (a page that broke, an error nobody caught) go to the developer log too.
+  mainWindow.webContents.on('console-message', (e) => {
+    const m = e as unknown as { level?: string; message?: string }
+    if (m.level === 'error') devLog('error', 'Screen:', m.message ?? '')
+  })
   mainWindow.on('closed', () => (mainWindow = null))
 
   if (isDev) mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']!)
@@ -197,7 +203,7 @@ async function receiptAfterSave(
     return { receipt }
   } catch (e) {
     console.error('receipt failed', e)
-    return { receipt: null, receiptError: e instanceof AppError ? e.code : String((e as Error).message) }
+    return { receipt: null, receiptError: e instanceof AppError ? e.code : reasonOf(e) }
   }
 }
 
@@ -393,7 +399,7 @@ function registerIpc(): void {
   handle<number>('receipts:open', 'user', async (id, u) => {
     receiptRow(id) // may they see this one?
     const err = await shell.openPath(await receiptFileFor(id, u))
-    if (err) throw new AppError('open_failed', { message: err })
+    if (err) throw failed('open_failed', err)
   })
   handle<number>('receipts:show', 'admin', async (id) => shell.showItemInFolder(await ensureReceiptFile(getDb(), id)))
   // Admin only: the Windows save window can also delete files.
@@ -441,7 +447,7 @@ function registerIpc(): void {
     try {
       await printHtml(html, { silent: s.printSilent, deviceName: s.printer, pageSize: s.receiptPaper })
     } catch (e) {
-      throw new AppError('print_failed', { message: String((e as Error).message) })
+      throw failed('print_failed', e)
     }
   })
   handle('printers:list', 'admin', async () => {
@@ -453,7 +459,7 @@ function registerIpc(): void {
     const dir = getSettings(getDb()).receiptsDir
     mkdirSync(dir, { recursive: true })
     const err = await shell.openPath(dir)
-    if (err) throw new AppError('open_failed', { message: err })
+    if (err) throw failed('open_failed', err)
   })
   handle<number>('receipts:whatsapp', 'user', async (id, u) => {
     const db = getDb()
@@ -591,7 +597,7 @@ function registerIpc(): void {
     try {
       await runBackup('daily')
     } catch (e) {
-      throw new AppError('backup_failed', { message: reason(e) })
+      throw failed('backup_failed', e)
     }
     return backupStatus()
   })

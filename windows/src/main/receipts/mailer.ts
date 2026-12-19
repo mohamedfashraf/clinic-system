@@ -3,7 +3,7 @@ import { ensureReceiptFile } from './pdf'
 import nodemailer from 'nodemailer'
 import type { Receipt } from '@shared/types'
 import type { DB } from '../db'
-import { AppError, assert } from '../errors'
+import { AppError, assert, failed } from '../errors'
 import { nowLocal } from '../util'
 import { getInvoiceDetail } from '../services/invoices'
 import { getSettings } from '../services/settings'
@@ -29,7 +29,7 @@ export async function testEmail(db: DB): Promise<void> {
       text: 'Email sending works.'
     })
   } catch (err) {
-    throw new AppError('email_failed', { message: String((err as Error).message).slice(0, 200) })
+    throw failed('email_failed', err)
   }
 }
 
@@ -61,7 +61,7 @@ export async function sendReceiptEmail(db: DB, receiptId: number): Promise<void>
   } catch (err) {
     const msg = String((err as Error).message).slice(0, 300)
     db.prepare('UPDATE receipts SET email_error = ? WHERE id = ?').run(msg, receiptId)
-    throw new AppError('email_failed', { message: msg.slice(0, 200) })
+    throw failed('email_failed', err)
   }
 }
 

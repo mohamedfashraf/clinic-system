@@ -31,6 +31,7 @@ import { MessageCircle as IconBrandWhatsapp, Banknote as IconCash, Ellipsis as I
 import { useTranslation } from 'react-i18next'
 import type { InvoiceDetail, Lang, PaymentMethod, Receipt } from '@shared/types'
 import { call, showError, showOk } from '../api'
+import { codeText, reasonText } from '../exceptions'
 import { docNo, money, qty, short } from '../format'
 import { useSession } from '../session'
 
@@ -211,7 +212,7 @@ function AddPayment({ d, onDone }: { d: InvoiceDetail; onDone: () => void }): JS
                 })
                 showOk(t('invoice.paymentAdded'))
                 pulse('payments')
-                if (r.receiptError) showError(new Error(r.receiptError))
+                if (r.receiptError) showError(new Error(t('invoice.receiptFailed', { error: codeText(r.receiptError) })))
                 onDone()
               } catch (e) {
                 showError(e)
@@ -415,7 +416,7 @@ export default function InvoiceDrawer({ invoiceId, onClose, onChanged }: { invoi
                     {r.payment_id && d.payments[0]?.id !== r.payment_id ? ` · ${t('invoice.addPayment')}` : ''}
                   </Text>
                   {r.emailed_at && <Badge size="xs" color="teal" variant="light">{t('invoice.emailed')} {short(r.emailed_at)}</Badge>}
-                  {r.email_error && !r.emailed_at && <Text size="xs" c="red" lineClamp={1}>{r.email_error}</Text>}
+                  {r.email_error && !r.emailed_at && <Text size="xs" c="red" lineClamp={1}>{reasonText(r.email_error)}</Text>}
                 </div>
                 <ReceiptActions receipt={r} onChange={load} />
               </Group>

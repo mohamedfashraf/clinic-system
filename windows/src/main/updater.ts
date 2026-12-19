@@ -3,6 +3,7 @@ import { autoUpdater } from 'electron-updater'
 import { platform } from 'os'
 import type { UpdaterStatus } from '@shared/types'
 import { findIosUpdate, openIosUpdate } from './updater-ios'
+import { reasonOf, retryOnce } from '@shared/exceptions'
 
 // iPhone/iPad: the same button, but SideStore does the installing (updater-ios.ts).
 const IOS = (platform() as string) === 'ios'
@@ -12,6 +13,16 @@ let beforeInstall: () => Promise<void> | void = () => {}
 // The check the app runs by itself is silent: nothing shows unless there is a new version.
 let quiet = false
 let found = ''
+let foundSize = 0
+// While a check or download runs, its own catch reports the error (after the quiet second try), not the event.
+let running = 0
+
+/** A failed check or download, in plain words; the technical text goes to the developer log. */
+function failed(during: 'check' | 'download', e: unknown): void {
+  const message = String((e as Error)?.message ?? e).slice(0, 300)
+  console.error(`[updater:${during}]`, message)
+  send({ state: 'error', reason: reasonOf(e), message, during, ...(during === 'download' && { version: found, size: foundSize }) })
+}
 /** Nothing new. A silent check only notes it (the About page shows it); it never replaces something more important. */
 function latest(version: string): void {
   if (!quiet || ['idle', 'not-available', 'error'].includes(status.state)) send({ state: 'not-available', version })
@@ -54,11 +65,12 @@ export function initUpdater(onBeforeInstall: () => void): void {
   })
   autoUpdater.on('update-available', (i) => {
     found = i.version
+    foundSize = (i.files ?? []).reduce((s, f) => s + (f.size ?? 0), 0)
     send({
       state: 'available',
       version: i.version,
       notes: notesToText(i.releaseNotes),
-      size: (i.files ?? []).reduce((s, f) => s + (f.size ?? 0), 0)
+      size: foundSize
     })
   })
   autoUpdater.on('update-not-available', (i) => latest(i.version))
@@ -67,7 +79,7 @@ export function initUpdater(onBeforeInstall: () => void): void {
   )
   autoUpdater.on('update-downloaded', (i) => send({ state: 'downloaded', version: i.version }))
   autoUpdater.on('error', (e) => {
-    if (!quiet) send({ state: 'error', message: String(e?.message ?? e).slice(0, 300) })
+    if (!running && !quiet) failed('check', e)
   })
 
   setTimeout(() => void check(true), 10_000)
@@ -83,18 +95,23 @@ async function check(silent: boolean): Promise<void> {
   if (downloading || status.state === 'downloaded') return
   if (silent && (status.state === 'checking' || status.state === 'available')) return
   quiet = silent
+  running++
   try {
     if (IOS) {
-      const u = await findIosUpdate()
+      // A short internet blip (the Wi-Fi reconnecting) gets one quiet second try.
+      const u = await retryOnce(() => findIosUpdate())
       if (u) {
         found = u.version
+        foundSize = u.size
         send({ state: 'available', version: u.version, notes: '', size: u.size })
       } else latest(app.getVersion())
       return
     }
-    await autoUpdater.checkForUpdates()
+    await retryOnce(() => autoUpdater.checkForUpdates())
   } catch (e) {
-    if (!quiet) send({ state: 'error', message: String((e as Error).message).slice(0, 300) })
+    if (!quiet) failed('check', e)
+  } finally {
+    running--
   }
 }
 
@@ -113,19 +130,21 @@ export async function downloadUpdate(): Promise<void> {
   downloading = true
   quiet = false
   // Show 0% right away so the button turns into the progress bar immediately.
-  if (status.state === 'available') send({ state: 'downloading', version: found, percent: 0, transferred: 0, total: status.size, bytesPerSecond: 0 })
+  if (status.state === 'available' || status.state === 'error') send({ state: 'downloading', version: found, percent: 0, transferred: 0, total: foundSize, bytesPerSecond: 0 })
+  running++
   try {
-    await autoUpdater.downloadUpdate()
+    await retryOnce(() => autoUpdater.downloadUpdate())
   } catch (e) {
-    send({ state: 'error', message: String((e as Error).message).slice(0, 300) })
+    failed('download', e)
   } finally {
+    running--
     downloading = false
   }
 }
 
 /** iPhone/iPad: a safety backup, then SideStore takes over. The button stays, in case the person cancels there. */
 async function handToSideStore(): Promise<void> {
-  if (downloading || status.state !== 'available') return
+  if (downloading || !(status.state === 'available' || (status.state === 'error' && status.during === 'download'))) return
   downloading = true
   try {
     try {

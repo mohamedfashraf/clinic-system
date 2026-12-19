@@ -6,14 +6,12 @@ import { useTranslation } from 'react-i18next'
 import type { BackupStatus as Status } from '@shared/types'
 import { call, showError, showOk } from '../api'
 import { short } from '../format'
-import i18n from '../i18n'
+import { reasonText } from '../exceptions'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
 
-/** Why a backup failed, in plain words. */
-export function backupReason(e: string): string {
-  return i18n.t(`backups.reason.${e.replace(/[.:]/g, ' ')}`, e)
-}
+/** Why a backup failed, in plain words (shared reasons; also for older stored texts). */
+export const backupReason = (e: string): string => reasonText(e)
 
 export function useBackupStatus(on: boolean): Status | null {
   const tick = useLiveTick()
@@ -30,12 +28,8 @@ export function useBackupStatus(on: boolean): Status | null {
   return s
 }
 
-/** Like showError, with the reason of a failed backup in plain words. */
-export function showBackupError(e: unknown): void {
-  const x = e as { code?: string; params?: { message?: string } }
-  if (x?.code === 'backup_failed' && x.params?.message) showError(new Error(i18n.t('backups.failed', { error: backupReason(x.params.message) })))
-  else showError(e)
-}
+/** Like showError (a failed backup already says its reason in plain words). */
+export const showBackupError = (e: unknown): void => showError(e)
 
 /** Is the data safe? One line when it is; what is wrong and the button that fixes it when it isn't. */
 export function BackupStatusBox({ s, quiet, noButton }: { s: Status | null; quiet?: boolean; noButton?: boolean }): JSX.Element | null {

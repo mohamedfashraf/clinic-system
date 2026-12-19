@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { ApiResult, Role, SessionUser } from '@shared/types'
 import { canCall, DEV_CHANNELS, STOCK_CHANNELS } from '@shared/access'
 import { AppError } from './errors'
+import { reasonOf } from '@shared/exceptions'
 import { currentUser } from './session'
 
 type Access = 'public' | 'user' | Role | 'dev' | 'stock'
@@ -52,7 +53,8 @@ export function handle<P = unknown, R = unknown>(
     } catch (err) {
       if (err instanceof AppError) return { ok: false, error: err.code, params: err.params }
       console.error(`[ipc:${channel}]`, err)
-      return { ok: false, error: 'internal', message: err instanceof Error ? err.message : String(err) }
+      // The technical text stays in the developer log; the screen says the reason in plain words.
+      return { ok: false, error: 'internal', params: { reason: reasonOf(err) } }
     }
   })
 }

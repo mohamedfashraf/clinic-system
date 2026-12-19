@@ -40,6 +40,7 @@ import type {
   Service
 } from '@shared/types'
 import { call, showError, showOk } from '../api'
+import { codeText } from '../exceptions'
 import { currencyLabel, docNo, money, parseYmd, qty as fmtQty, ymd } from '../format'
 import { useSession } from '../session'
 import { PatientPicker } from '../components/common'
@@ -245,7 +246,7 @@ export default function NewInvoice(): JSX.Element {
       })
       setResult(r)
       showOk(t('invoice.created', { number: docNo(r.number) }))
-      if (r.receiptError) showError(new Error(t('invoice.receiptFailed', { error: r.receiptError })))
+      if (r.receiptError) showError(new Error(t('invoice.receiptFailed', { error: codeText(r.receiptError) })))
     } catch (e) {
       showError(e)
     } finally {

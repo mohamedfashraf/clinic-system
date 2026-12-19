@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Anchor, Box, Button, Group, Text, Tooltip } from '@mantine/core'
-import { CircleCheck, Download, Github, RefreshCw, RotateCcw } from 'lucide-react'
+import { CircleAlert, CircleCheck, Download, Github, RefreshCw, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { UpdaterStatus } from '@shared/types'
 import { call, showError } from '../api'
+import { reasonText } from '../exceptions'
 import { useSession } from '../session'
 
 export const AUTHOR = 'mohamedfashraf'
@@ -56,7 +57,8 @@ function left(bytes: number, perSecond: number, t: (k: string, o?: Record<string
 }
 
 /** A new version waits to be installed. */
-export const hasUpdate = (u: UpdaterStatus): boolean => u.state === 'available' || u.state === 'downloading' || u.state === 'downloaded'
+export const hasUpdate = (u: UpdaterStatus): boolean =>
+  u.state === 'available' || u.state === 'downloading' || u.state === 'downloaded' || (u.state === 'error' && u.during === 'download')
 
 /**
  * The one update control. It keeps the same size in every step and only moves on when clicked:
@@ -64,6 +66,8 @@ export const hasUpdate = (u: UpdaterStatus): boolean => u.state === 'available' 
  * iPhone/iPad: Update to X -> SideStore opens and installs it.
  * `steady` (About page): "You have the latest version" stays, also after the silent check.
  * `onlyNews`: show nothing unless there is an update (sidebar). `icon`: icon-only sidebar.
+ * A failure shows in the button itself ("Couldn't check · Try again", the reason in plain words on hover), never
+ * technical text. A short internet blip is retried quietly first (main/updater.ts).
  */
 export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; icon?: boolean; steady?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
@@ -72,8 +76,9 @@ export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; ic
   const [asked, setAsked] = useState(false)
   const [handing, setHanding] = useState(false)
   useEffect(() => {
-    if (u.state !== 'not-available') return
-    const h = setTimeout(() => setAsked(false), 4000)
+    if (u.state !== 'not-available' && !(u.state === 'error' && u.during === 'check')) return
+    // 'Up to date' for 4 s, a failed check for 6 s; then the button is 'Check for updates' again.
+    const h = setTimeout(() => setAsked(false), u.state === 'error' ? 6000 : 4000)
     return () => clearTimeout(h)
   }, [u])
 
@@ -81,6 +86,10 @@ export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; ic
   if (onlyNews && !news) return null
 
   const ok = (asked || steady) && u.state === 'not-available'
+  const failedCheck = asked && u.state === 'error' && u.during === 'check'
+  const failedDownload = u.state === 'error' && u.during === 'download'
+  const failed = failedCheck || failedDownload
+  const why = u.state === 'error' ? capital(reasonText(u.reason)) : ''
   const busy = u.state === 'checking' || u.state === 'downloading'
   const pct = u.state === 'downloading' ? Math.max(0, Math.min(100, u.percent)) : 0
   const text =
@@ -89,12 +98,14 @@ export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; ic
     : u.state === 'downloaded' ? t('settings.restartToUpdate', { version: u.version })
     : u.state === 'checking' ? t('settings.checking')
     : ok ? t('settings.upToDate')
+    : failedDownload ? t('settings.downloadFailed')
+    : failedCheck ? t('settings.checkFailed')
     : t('settings.checkUpdates')
-  const Icon = news ? (u.state === 'downloaded' ? RotateCcw : Download) : ok ? CircleCheck : RefreshCw
+  const Icon = failed ? CircleAlert : news ? (u.state === 'downloaded' ? RotateCcw : Download) : ok ? CircleCheck : RefreshCw
 
   const click = (): void => {
     if (busy) return
-    if (u.state === 'available') {
+    if (u.state === 'available' || failedDownload) {
       setHanding(IS_IOS) // the backup before SideStore opens
       call('updater:download').catch(showError).finally(() => setHanding(false))
     }
@@ -107,7 +118,7 @@ export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; ic
   const filled = u.state === 'available' || u.state === 'downloaded'
   return (
     <Group gap="xs" wrap="nowrap">
-      <Tooltip label={text} disabled={!icon} position="right" withArrow>
+      <Tooltip label={failed ? (icon ? `${text}: ${why}` : why) : text} disabled={!icon && !failed} position={icon ? 'right' : 'top'} withArrow multiline maw={300}>
         <Button
           size="xs"
           // As wide as its words: never cut off.
@@ -132,28 +143,25 @@ export function UpdateCheck({ onlyNews, icon, steady }: { onlyNews?: boolean; ic
           }}
         >
           {icon ? (
-            u.state === 'downloading' ? <span className="num">{Math.floor(pct)}%</span> : <Icon size={15} />
+            u.state === 'downloading' ? <span className="num">{Math.floor(pct)}%</span> : <Icon size={15} color={failed ? 'var(--mantine-color-orange-7)' : undefined} />
           ) : (
             <Group gap={8} wrap="nowrap">
               {/* Downloading: the filling button says it already, and the numbers need the room. */}
-              {u.state !== 'downloading' && <Icon size={14} className={u.state === 'checking' ? 'cm-spin' : undefined} style={{ flexShrink: 0 }} />}
+              {u.state !== 'downloading' && (
+                <Icon size={14} className={u.state === 'checking' ? 'cm-spin' : undefined} color={failed ? 'var(--mantine-color-orange-7)' : undefined} style={{ flexShrink: 0 }} />
+              )}
               <span className={u.state === 'downloading' ? 'num ltr' : undefined}>{text}</span>
             </Group>
           )}
         </Button>
       </Tooltip>
       {!onlyNews && u.state === 'dev' && <Text size="xs" c="dimmed">{t('settings.devMode')}</Text>}
-      {!onlyNews && u.state === 'error' && (
-        // Friendly text; the technical reason is available on hover.
-        <Tooltip label={u.message} multiline w={360} withArrow>
-          <Text size="xs" c="orange.8" style={{ cursor: 'help' }}>
-            {t('settings.updateError')}
-          </Text>
-        </Tooltip>
-      )}
     </Group>
   )
 }
+
+/** 'the disk is full' -> 'The disk is full' (a reason on its own, not after a colon). */
+const capital = (s: string): string => s.charAt(0).toLocaleUpperCase() + s.slice(1)
 
 /** Footer bar pinned to the bottom of the setup and login screens. */
 export function PreAuthFooter(): JSX.Element {

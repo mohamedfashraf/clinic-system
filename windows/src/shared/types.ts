@@ -612,7 +612,9 @@ export type UpdaterStatus =
   | { state: 'not-available'; version: string }
   | { state: 'downloading'; version: string; percent: number; transferred: number; total: number; bytesPerSecond: number }
   | { state: 'downloaded'; version: string }
-  | { state: 'error'; message: string }
+  /** reason: plain words (shared/exceptions); message: the technical text, for the developer screens only.
+   *  during 'download': the update is still there, the button offers the download again. */
+  | { state: 'error'; reason: string; message: string; during: 'check' | 'download'; version?: string; size?: number }
   | { state: 'dev' }
 
 /** What the developer screens show: the app's health, never clinic data. */

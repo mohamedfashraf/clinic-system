@@ -8,7 +8,7 @@ import { migrate, MIGRATIONS, openEncrypted, type DB } from '../db'
 import { snapshot } from './backup'
 import type { Page } from '@shared/access'
 import { accessToStore, parseAccess } from '../access'
-import { AppError, assert } from '../errors'
+import { AppError, assert, failed } from '../errors'
 import { findKeystoreUser, loadKeystore, nameBelongsToOther, saveKeystore, type Keystore } from '../keystore'
 import { createDevEscrow, REQUEST_PREFIX } from '../devkey'
 import { dbPath, defaultBackupDir, keystorePath } from '../paths'
@@ -144,7 +144,7 @@ function backupBeforeMigration(db: DB, mk: Buffer): void {
       last = e
     }
   }
-  throw new AppError('premigrate_failed', { message: String((last as Error)?.message ?? last).slice(0, 200) })
+  throw failed('premigrate_failed', last)
 }
 
 export async function login(username: string, password: string): Promise<SessionUser> {

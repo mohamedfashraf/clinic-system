@@ -25,6 +25,7 @@ import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, La
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
+import { CrashGuard } from '../exceptions'
 import { patientLine } from '../format'
 import { setLang } from '../i18n'
 import { useSession } from '../session'
@@ -480,7 +481,8 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
 
       <AppShell.Main>
         <div ref={scroller} className="page-scroll">
-          {children}
+          {/* A page that breaks shows a reload message; the menu stays, and opening another page tries again. */}
+          <CrashGuard resetKey={loc.pathname}>{children}</CrashGuard>
         </div>
       </AppShell.Main>
       {can('patients') && <GlobalSearch />}

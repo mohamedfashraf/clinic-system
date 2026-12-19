@@ -9,6 +9,7 @@ import { Person } from '../components/Person'
 import { DocNo } from '../components/DocNo'
 import type { ReceiptListRow } from '@shared/types'
 import { call, showError } from '../api'
+import { reasonText } from '../exceptions'
 import { money, parseYmd, short, ymd } from '../format'
 import { useLiveTick } from '../live'
 import { useSession } from '../session'
@@ -141,7 +142,7 @@ export default function Receipts(): JSX.Element {
                       <Mail size={16} color="var(--mantine-color-dimmed)" />
                     </Tooltip>
                   ) : r.email_error ? (
-                    <Tooltip label={r.email_error} multiline w={300}>
+                    <Tooltip label={reasonText(r.email_error)} multiline w={300}>
                       <Badge size="xs" variant="light" color="red">
                         {t('receipts.emailFailed')}
                       </Badge>

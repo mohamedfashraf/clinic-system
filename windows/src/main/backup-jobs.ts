@@ -9,6 +9,7 @@ import * as backup from './services/backup'
 import { getSettings, saveSettings } from './services/settings'
 import { syncOn } from './sync/log'
 import { nowLocal } from './util'
+import { reasonOf } from '@shared/exceptions'
 
 const HOUR = 60 * 60 * 1000
 const hoursSince = (t: string | null): number => (t ? (Date.now() - new Date(t.replace(' ', 'T')).getTime()) / HOUR : Infinity)
@@ -46,13 +47,10 @@ export function backupStatus(): BackupStatus {
   }
 }
 
-/** A reason the screen can translate, or the technical text when it is something unusual. */
+/** A reason the screen can translate (shared/exceptions), or the technical text when it is something unusual (shown in words on screen, as it is to the developer). */
 export function reason(e: unknown): string {
-  const code = (e as NodeJS.ErrnoException)?.code ?? ''
-  if (code === 'ENOSPC' || code === 'SQLITE_FULL') return 'full'
-  if (['ENOENT', 'ENOTDIR', 'ENODEV', 'ENXIO', 'SQLITE_CANTOPEN'].includes(code)) return 'folder'
-  if (['EACCES', 'EPERM', 'EROFS', 'EBUSY'].includes(code)) return 'denied'
-  return String((e as Error)?.message ?? e).slice(0, 200)
+  const r = reasonOf(e)
+  return r === 'unknown' ? String((e as Error)?.message ?? e).slice(0, 200) : r
 }
 let running: Promise<void> | null = null
 
