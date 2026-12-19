@@ -33,15 +33,18 @@
         num: ['` 1 2 3 4 5 6 7 8 9 0 - = {bksp}', '{tab} [ ] { } # % ^ * + = \\', '{caps} _ | ~ < > € £ ¥ • {enter}', `{shift} ${NUM[2]} {shift}`, '{globe} {abc} {mic} {space} {abc} {hide}']
       }
     : {
-        en: [`${EN[0]} {bksp}`, `${EN[1]} {enter}`, `{shift} ${EN[2]} , . {shift}`, '{123} {globe} {mic} {space} {123} {hide}'],
-        enShift: [`${up(EN[0])} {bksp}`, `${up(EN[1])} {enter}`, `{shiftOn} ${up(EN[2])} ! ? {shiftOn}`, '{123} {globe} {mic} {space} {123} {hide}'],
-        ar: [`${AR[0]} {bksp}`, `${AR[1]} {enter}`, `${AR[2]} . ،`, '{123} {globe} {mic} {space} {123} {hide}'],
-        num: [`${NUM[0]} {bksp}`, `- / : ; ( ) $ & @ {enter}`, `{sym} ${NUM[2]} " {sym}`, '{abc} {globe} {mic} {space} {abc} {hide}'],
-        sym: [`${SYM[0]} {bksp}`, `_ \\ | ~ < > € £ ¥ {enter}`, `{123b} ${SYM[2]} • {123b}`, '{abc} {globe} {mic} {space} {abc} {hide}']
+        // Measured on the owner's iPad Air 11-inch (iPadOS 27, 2026-12-19): numbers and symbols sit small above the letters.
+        en: [`{tab} ${EN[0]} {bksp}`, `{lang} ${EN[1]} {enter}`, `{shift} ${EN[2]} , . {shift}`, '{globe} {123} {mic} {space} {123} {hide}'],
+        enShift: [`{tab} ${up(EN[0])} {bksp}`, `{lang} ${up(EN[1])} {enter}`, `{shiftOn} ${up(EN[2])} , . {shiftOn}`, '{globe} {123} {mic} {space} {123} {hide}'],
+        ar: [`{tab} ${AR[0]} {bksp}`, `{lang} ${AR[1]} {enter}`, `{shift} ${AR[2]} . {shift}`, '{globe} {123} {mic} {space} {123} {hide}'],
+        num: [`{tab} ${NUM[0]} {bksp}`, `{lang} @ # £ & * ( ) ' " {enter}`, `{sym} % - + = / ; : , . {sym}`, '{globe} {abc} {mic} {space} {abc} {hide}'],
+        sym: [`{tab} ${SYM[0]} {bksp}`, `{lang} _ \\ | ~ < > € $ ¥ {enter}`, `{123b} • … ¿ ¡ ‘ ’ « » {123b}`, '{globe} {abc} {mic} {space} {abc} {hide}']
       }
   const layouts = phone ? phoneLayouts : padLayouts
   // The number pad for number fields (iPhone; the iPad shows its number keys).
   const PADKEYS = { numeric: ['1 2 3', '4 5 6', '7 8 9', '{blank} 0 {bksp}'], decimal: ['1 2 3', '4 5 6', '7 8 9', '. 0 {bksp}'], tel: ['1 2 3', '4 5 6', '7 8 9', '+ 0 {bksp}'] }
+  // The small grey sign above each letter on the iPad (pull the key down to type it).
+  const HINT = Object.fromEntries([...'qwertyuiop'].map((c, i) => [c, '1234567890'[i]]).concat([...'asdfghjkl'].map((c, i) => [c, '@#£&*()\'"'[i]]), [...'zxcvbnm'].map((c, i) => [c, '%-+=/;:'[i]]), [[',', '!'], ['.', '?']]))
   const PADSUB = { 2: 'ABC', 3: 'DEF', 4: 'GHI', 5: 'JKL', 6: 'MNO', 7: 'PQRS', 8: 'TUV', 9: 'WXYZ' }
 
   const svg = (w, h, body, fill) => `<svg width="${w}" height="${h}" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
@@ -61,14 +64,15 @@
   // ---------- size: Apple's own iOS 27 keyboard, measured ----------
   // iPhone numbers from the Hex and Dictus keyboard projects, which measured Apple's keyboard pixel by pixel on iOS 26.5/27.2
   // (github.com/anomalyco/hex/pull/2178, github.com/getdictus/dictus-ios/pull/1026). iPad: nobody has published Apple's
-  // numbers, so the iPad keys follow the iPhone's proportions at the iPad's size.
+  // numbers: the sideways iPad was measured on the owner's own iPad Air 11-inch; upright follows it until measured too.
   const max = s.model === 'iphone-max'
   const G = phone
     ? s.land
       ? { edge: max ? 121 : 79, gap: 6, keyH: 32, pitch: 40, bar: 50, under: 2, radius: 8, font: 21.5, fnFont: 15.5 }
       : { edge: max ? 6.67 : 6.5, gap: 6, keyH: max ? 45 : 43, pitch: max ? 56 : 54, bar: 51, under: max ? 80 : 78, radius: 8, font: 24.5, fnFont: 17.75 }
-    : { edge: 6, gap: 8, keyH: s.land ? (big ? 60 : 56) : big ? 54 : 50, pitch: 0, bar: 50, under: 14, radius: 10, font: 22, fnFont: 17 }
-  if (!phone) G.pitch = G.keyH + 8
+    : s.land // iPad sideways: measured on the owner's iPad Air 11-inch (keyboard 422 tall, keys 72, letters 79 wide, 14 apart)
+      ? { edge: 15, gap: 14, keyH: big ? 64 : 72, pitch: big ? 76 : 84.5, bar: 66, under: 31, radius: 12, font: 26, fnFont: 18, hint: 15 }
+      : { edge: 10, gap: 10, keyH: big ? 50 : 54, pitch: big ? 60 : 64, bar: 56, under: 20, radius: 11, font: 22, fnFont: 16, hint: 13 } // upright: not measured yet
   const rowGap = G.pitch - G.keyH
   const css = document.createElement('style')
   css.textContent = `
@@ -82,7 +86,9 @@
       font-family: -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; }
     body[data-dark='1'] .kb { background: rgba(30, 30, 32, .74); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .16), 0 -6px 24px rgba(0, 0, 0, .3); }
     .kb.open { transform: none; }
-    .kb .simple-keyboard.hg-theme-default { background: none; padding: 0; border-radius: 0; font-family: inherit; }
+    .kb .simple-keyboard.hg-theme-default { background: none; padding: 0; border-radius: 0; font-family: inherit; font-size: ${G.font}px; }
+    /* The library's "button.hg-button { font-size: inherit }" outranks a plain .hg-button rule, so the size is set on the keyboard above. */
+    .kb button.hg-button { font-family: inherit; }
     .kb .hg-rows { display: flex; flex-direction: column; gap: ${rowGap}px; }
     .kb .hg-row { gap: ${G.gap}px; margin: 0 !important; justify-content: center; }
     .kb .hg-row .hg-button.hg-button { margin: 0; } /* beats the library's 5px key margin; placeKeys still sets its own */
@@ -106,6 +112,26 @@
     .kb .blank { visibility: hidden; }
     .kb .ar .hg-button:not(.fn):not(.space) { font-size: ${G.font + 1}px; }
     .kb .pad .hg-button { font-size: 26px; }
+    /* iPad (iPadOS 27): darker solid tray, grey keys, signs above the letters, key names in the bottom corners. */
+    body[data-dark='1'] .kb.ipad { background: rgba(33, 33, 34, .97); }
+    body[data-dark='1'] .kb.ipad .hg-button { background: rgb(68, 68, 68); }
+    .kb.ipad .hg-button { position: relative; }
+    .kb.ipad .hg-button .main { position: absolute; left: 0; right: 0; top: 70%; transform: translateY(-50%); text-align: center; font-style: normal; line-height: 1; }
+    .kb.ipad .hg-button .hint { position: absolute; left: 0; right: 0; top: 27%; transform: translateY(-50%); text-align: center; font-size: ${G.hint}px; font-style: normal; line-height: 1; color: rgba(60, 60, 67, .55); }
+    body[data-dark='1'] .kb.ipad .hg-button .hint { color: rgba(235, 235, 245, .5); }
+    .kb.ipad .hg-button.fn { align-items: flex-end; padding: 0 ${G.keyH * 0.18}px ${G.keyH * 0.17}px; }
+    .kb.ipad .hg-button.at-l { justify-content: flex-start; } .kb.ipad .hg-button.at-r { justify-content: flex-end; }
+    .kb.ipad .hg-button.fn svg { width: 1.35em; height: 1.35em; }
+    .kb.ipad .hg-button .sp { position: absolute; right: 10px; bottom: 6px; font-size: 11px; font-style: normal; opacity: .55; letter-spacing: .5px; }
+    .kb-bar { position: absolute; left: 0; right: 0; top: 0; height: ${G.bar}px; display: none; align-items: center; padding: 0 ${G.edge + 12}px; box-sizing: border-box;
+      color: rgba(60, 60, 67, .7); font-size: ${G.fnFont}px; }
+    body[data-dark='1'] .kb-bar { color: rgba(235, 235, 245, .7); }
+    .kb.ipad .kb-bar { display: flex; }
+    .kb-bar .tools, .kb-bar .arrows { display: flex; gap: 26px; flex: 0 0 22%; } .kb-bar .arrows { justify-content: flex-end; }
+    .kb-bar .words { flex: 1; display: flex; }
+    .kb-bar .words button { flex: 1; border: 0; background: none; color: inherit; font: inherit; font-size: ${G.fnFont + 1}px; color: rgba(0, 0, 0, .85); }
+    body[data-dark='1'] .kb-bar .words button { color: rgba(255, 255, 255, .88); }
+    .kb-bar .words button + button { border-left: 1px solid rgba(128, 128, 128, .35); }
     .kb-strip { position: absolute; left: 0; right: 0; bottom: 0; height: ${phone && !s.land ? G.under : 0}px; display: flex; justify-content: space-between;
       padding: 10px 22px 0; box-sizing: border-box; color: rgba(60, 60, 67, .8); }
     body[data-dark='1'] .kb-strip { color: rgba(235, 235, 245, .85); }
@@ -123,7 +149,9 @@
   const host = Object.assign(document.createElement('div'), { className: 'simple-keyboard' })
   const strip = Object.assign(document.createElement('div'), { className: 'kb-strip' })
   const pop = Object.assign(document.createElement('div'), { className: 'kb-pop' })
-  kb.append(host, strip)
+  const bar = Object.assign(document.createElement('div'), { className: 'kb-bar' })
+  if (!phone) kb.classList.add('ipad')
+  kb.append(bar, host, strip)
   screenEl.append(kb, pop)
   // Tapping the keyboard never takes the focus away from the field in the app.
   kb.addEventListener('mousedown', (e) => e.preventDefault())
@@ -141,7 +169,7 @@
     '{123}': phone ? '123' : '.?123', '{123b}': '123', '{sym}': '#+=', '{abc}': 'ABC',
     '{space}': '\u00a0', '{enter}': ''
   }
-  const fnKeys = '{shift} {shiftOn} {caps} {bksp} {globe} {mic} {emoji} {hide} {tab} {123} {123b} {sym} {abc} {enter}'
+  const fnKeys = '{lang} {shift} {shiftOn} {caps} {bksp} {globe} {mic} {emoji} {hide} {tab} {123} {123b} {sym} {abc} {enter}'
   const kbd = new SK(host, {
     layout: { ...layouts, ...PADKEYS },
     layoutName: 'ar',
@@ -193,7 +221,39 @@
   }
 
   // iOS 26/27: the space bar has no label, return is an arrow.
-  const label = () => ({ '{space}': '\u00a0', '{enter}': icons.enter })
+  const label = () => ({ '{space}': '\u00a0', '{enter}': icons.enter, '{lang}': lang === 'en' ? 'ابج' : 'ABC' })
+
+  // iPad key widths, from the owner's iPad (sideways, in points): letter 79, tab and delete 102.5, language 130.5,
+  // return 167.5, left shift 172, right shift 125.5, globe/123/mic 80, space 601, right 123 and hide 119.5.
+  const PADW = { '{tab}': 102.5, '{bksp}': 102.5, '{lang}': 130.5, '{enter}': 167.5, '{globe}': 80, '{mic}': 80, '{space}': 601, '{hide}': 119.5, '{caps}': 130.5 }
+  function placePad() {
+    if (phone || host.classList.contains('pad')) return
+    for (const row of host.querySelectorAll('.hg-row')) {
+      const keys = [...row.querySelectorAll('.hg-button')]
+      keys.forEach((b, i) => {
+        const k = b.dataset.skbtn
+        const left = i < keys.length / 2
+        let w = PADW[k] ?? 79
+        if (/^\{(shift|shiftOn|sym|123b)\}$/.test(k)) w = left ? 172 : 125.5
+        if (k === '{123}' || k === '{abc}') w = left ? 80 : 119.5
+        b.dataset.w = w
+        b.classList.toggle('at-l', left); b.classList.toggle('at-r', !left)
+        if (b.classList.contains('fn')) return
+        if (k === '{space}') { b.innerHTML = '<i class="sp">' + (lang === 'en' ? 'EN' : 'AR') + '</i>'; return }
+        const h = page === 'abc' && lang === 'en' ? HINT[k.toLowerCase()] : null
+        b.innerHTML = (h ? '<i class="hint">' + h + '</i>' : '') + '<i class="main">' + k + '</i>'
+      })
+      const sum = keys.reduce((n, b) => n + +b.dataset.w, 0)
+      const k = (s.w - 2 * G.edge - (keys.length - 1) * G.gap) / sum
+      for (const b of keys) { b.style.flex = '0 0 auto'; b.style.boxSizing = 'border-box'; b.style.width = +b.dataset.w * k + 'px' }
+    }
+    // The bar above the keys: undo, redo, paste; three word ideas; up and down.
+    const words = lang === 'en' ? ['I', 'the', 'I’m'] : ['في', 'من', 'على']
+    bar.innerHTML = '<div class="tools">' + svg(22, 22, '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>') + svg(22, 22, '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>') +
+      svg(22, 22, '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/>') + '</div><div class="words">' +
+      words.map((w) => '<button>' + w + '</button>').join('') + '</div><div class="arrows">' + svg(22, 22, '<path d="m6 15 6-6 6 6"/>') + svg(22, 22, '<path d="m6 9 6 6 6-6"/>') + '</div>'
+    for (const w of bar.querySelectorAll('.words button')) w.addEventListener('click', () => send(w.textContent + ' '))
+  }
   function draw() {
     const pad = phone && mode !== 'text'
     const name = pad ? mode : page === 'num' ? 'num' : page === 'sym' ? 'sym' : lang === 'ar' ? 'ar' : shift || caps ? 'enShift' : 'en'
@@ -201,6 +261,7 @@
     host.classList.toggle('pad', pad)
     host.classList.toggle('ar', name === 'ar')
     placeKeys()
+    placePad()
     // Number keys show their letters, as on the iPhone's number pad.
     if (pad) for (const b of host.querySelectorAll('.hg-button')) { const n = b.dataset.skbtn; if (PADSUB[n]) b.innerHTML = `<span>${n}<small>${PADSUB[n]}</small></span>` }
     strip.innerHTML = ''
@@ -218,7 +279,7 @@
     if (b === '{123}' || b === '{123b}') { page = 'num'; return draw() }
     if (b === '{sym}') { page = 'sym'; return draw() }
     if (b === '{abc}') { page = 'abc'; return draw() }
-    if (b === '{globe}') { lang = lang === 'en' ? 'ar' : 'en'; page = 'abc'; shift = false; return draw() }
+    if (b === '{globe}' || b === '{lang}') { lang = lang === 'en' ? 'ar' : 'en'; page = 'abc'; shift = false; return draw() }
     if (b === '{bksp}') return send('Backspace')
     if (b === '{enter}') return send('Enter')
     if (b === '{hide}') return send('Hide')
@@ -248,7 +309,7 @@
     if (m) {
       const again = shown && m === mode
       mode = m
-      if (!again) { page = !phone && m !== 'text' ? 'num' : 'abc'; shift = lang === 'en' && m === 'text'; caps = false; draw() }
+      if (!again) { page = !phone && m !== 'text' ? 'num' : 'abc'; shift = phone && lang === 'en' && m === 'text'; caps = false; draw() }
       kb.classList.add('open')
       shown = true
       // Once it has slid up, the app is told how much of the screen it covers.

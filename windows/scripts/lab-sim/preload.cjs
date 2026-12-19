@@ -21,6 +21,12 @@ if (window === window.top) {
   window.__cmLabPost = (m) => (m.look ? void ipcRenderer.send('lab-look', m.look) : ipcRenderer.invoke('lab-api', m.channel, m.payload))
   ipcRenderer.on('lab-emit', (_e, event, json) => window.__cmEmit && window.__cmEmit(event, JSON.parse(json)))
   try { localStorage.getItem('cm.lang') || localStorage.setItem('cm.lang', spec.lang) } catch {}
+  // The app inside the frame must see an iPhone or iPad, as on the device (the bridge picks html.iphone from these).
+  // setUserAgent on the window does not reach the frame's navigator, so it is set here too.
+  Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => spec.ua, configurable: true })
+  Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5, configurable: true })
+  Object.defineProperty(Screen.prototype, 'width', { get: () => spec.w, configurable: true })
+  Object.defineProperty(Screen.prototype, 'height', { get: () => spec.h, configurable: true })
   window.eval(spec.bridgeText)
   // Straight in: the first time a device opens, it logs in as the example doctor (log out in the app to see the login screen).
   if (spec.login && !sessionStorage.getItem('cm-lab-in')) {
