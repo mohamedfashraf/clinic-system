@@ -75,10 +75,17 @@ const free = (p = 0) => new Promise((ok) => {
   t.listen(p, '127.0.0.1', () => { const n = t.address().port; t.close(() => ok(n)) })
 })
 const PORT_FILE = path.join(LAB, 'relay-port')
-// Example data from before the lab had sync (or whose port is now taken) is made again, with sync.
-let relayPort = fs.existsSync(PORT_FILE) ? await free(Number(fs.readFileSync(PORT_FILE, 'utf8'))) : 0
-if (!relayPort && fs.existsSync(LAB) && path.basename(LAB) === '.lab-data' && LAB.startsWith(APP)) {
-  for (const d of ['windows', 'ios', 'relay', 'relay-port']) fs.rmSync(path.join(LAB, d), { recursive: true, force: true })
+let relayPort = 0
+if (fs.existsSync(PORT_FILE)) {
+  // Its port in use = a lab is already open (its sync service): never a second one on the same data.
+  relayPort = await free(Number(fs.readFileSync(PORT_FILE, 'utf8')))
+  if (!relayPort) {
+    console.log('The test lab is already open (or its sync service is still closing). Use the open one, or close it first.')
+    process.exit(1)
+  }
+} else if (['windows', 'ios'].some((d) => fs.existsSync(path.join(LAB, d))) && path.basename(LAB) === '.lab-data' && LAB.startsWith(APP)) {
+  // Example data from before the lab had sync: made again, with sync.
+  for (const d of ['windows', 'ios', 'relay']) fs.rmSync(path.join(LAB, d), { recursive: true, force: true })
 }
 relayPort ||= await free()
 fs.mkdirSync(LAB, { recursive: true })

@@ -63,7 +63,8 @@
   addEventListener('click', () => { menu.classList.remove('open'); pick.classList.remove('open') })
   document.title = s.label
   const scale = document.getElementById('scale')
-  scale.style.transform = `scale(${s.scale})`
+  // zoom, not a scale transform: a transform draws the app full size and then shrinks it like a picture (blurry).
+  scale.style.zoom = s.scale
   const body = document.getElementById('body')
   Object.assign(body.style, { width: s.w + 2 * b + 'px', height: s.h + 2 * b + 'px', borderRadius: s.radius + b + 'px' })
   const screenEl = document.getElementById('screen')
