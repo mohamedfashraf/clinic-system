@@ -1778,44 +1778,6 @@ html.ios .mantine-Drawer-body {
   padding-bottom: calc(var(--mb-padding, 16px) + var(--sab));
 }
 /* Just under the top bar, so the keyboard never covers it (the list stops above the keyboard, Layout.tsx). */
-/* The top bar's search box grows into the search window (Layout.tsx, growFromField): same place, same height, then
-   wider, and the results drop out of it. Only one search box is ever on screen. */
-html.sp-from-field .topbar-search {
-  visibility: hidden;
-}
-html.sp-from-field .mantine-Spotlight-inner {
-  padding: 0 !important;
-  display: block;
-}
-html.sp-from-field .mantine-Spotlight-content {
-  position: fixed;
-  top: var(--sp-y);
-  left: var(--sp-x);
-  transform: translateX(-50%) !important;
-  width: var(--sp-w1);
-  max-width: none !important;
-  animation: sp-grow 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-html.sp-from-field .mantine-Spotlight-search {
-  --input-height: var(--sp-h);
-  height: var(--sp-h);
-  min-height: var(--sp-h);
-}
-html.sp-from-field .mantine-Spotlight-actionsList,
-html.sp-from-field .mantine-Spotlight-empty {
-  animation: sp-drop 220ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-@keyframes sp-grow {
-  from { width: var(--sp-w0); }
-}
-@keyframes sp-drop {
-  from { opacity: 0; transform: translateY(-6px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  html.sp-from-field .mantine-Spotlight-content,
-  html.sp-from-field .mantine-Spotlight-actionsList,
-  html.sp-from-field .mantine-Spotlight-empty { animation: none; }
-}
 /* The list of patients grows with its results and stops above the keyboard (--kb = what the keyboard covers). */
 .mantine-Spotlight-actionsList {
   max-height: calc(100dvh - var(--kb, 0px) - var(--sat, 0px) - 180px);

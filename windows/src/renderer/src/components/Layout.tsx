@@ -86,23 +86,6 @@ function LangButton(): JSX.Element {
   )
 }
 
-/** The search box in the top bar grows into the search window (owner: "the search bar in the header moves to the big
- *  one so I don't have 2"): the window opens exactly where the box is, as wide as it, then widens while the results drop
- *  out of it. The box itself hides meanwhile. Without a box in the top bar (iPhone) it opens near the top as before. */
-function growFromField(): void {
-  const f = document.querySelector<HTMLElement>('.topbar-search .mantine-Input-input')
-  const html = document.documentElement
-  if (!f) return html.classList.remove('sp-from-field')
-  const r = f.getBoundingClientRect()
-  const set = (k: string, v: number): void => html.style.setProperty(k, v + 'px')
-  set('--sp-x', r.left + r.width / 2)
-  set('--sp-y', r.top)
-  set('--sp-h', r.height)
-  set('--sp-w0', r.width)
-  set('--sp-w1', Math.max(r.width, Math.min(640, innerWidth - 32)))
-  html.classList.add('sp-from-field')
-}
-
 function GlobalSearch(): JSX.Element {
   const { t } = useTranslation()
   const nav = useNavigate()
@@ -130,8 +113,6 @@ function GlobalSearch(): JSX.Element {
       // above it, .mantine-Spotlight-actionsList in styles.css).
       centered={false}
       yOffset={80}
-      onSpotlightOpen={growFromField}
-      onSpotlightClose={() => setTimeout(() => document.documentElement.classList.remove('sp-from-field'), 120)}
       searchProps={{ leftSection: <IconSearch size={18} />, placeholder: searchText(t('nav.searchPlaceholder')) }}
       filter={(_query, actions) => actions}
       actions={rows.map((p) => ({
