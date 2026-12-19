@@ -1,12 +1,15 @@
 /* ---------- Corners: ONE rule for the whole app (CLAUDE.md "Corners"; tests/ui-rules.test.ts checks it) ----------
    --cm-corner        the one corner, 12px, for everything standing on the page: cards, fields, buttons, menus, pop-ups,
-                      tooltips, the side menu, the top bar (the theme's radius "sm" is the same 12px, App.tsx).
+                      the side menu, the top bar (the theme's radius "sm" is the same 12px, App.tsx).
+   --cm-corner-tip    tooltips, 8px: a one-line tooltip is 32px tall, so 12 made it look like a pill (owner, 2026-12-19);
+                      8 on 32 is the same shape as 12 on a 48px field.
    --cm-corner-small  small things that must never turn into pills or circles: labels, row highlights, the menu tab.
    --mantine-radius-sm "the corner here": 12 on the page, smaller inside a card or a pop-up (see "Nested corners" at the
                       end). Use it for anything that can sit inside a card; never type a corner size by hand. */
 :root {
   --cm-corner: 12px;
   --cm-corner-small: 6px;
+  --cm-corner-tip: 8px;
 }
 /* Field labels: 8px above their field, so the label clearly belongs to it without sitting on it. */
 .mantine-InputWrapper-label {
@@ -1001,11 +1004,13 @@ html.ios .auth-head .mantine-Text-root {
   font-size: 15px !important;
   margin-top: 6px;
 }
-/* Language switch in the top corner of the screen. */
+/* Language switch in the top corner of the SCREEN (as on Windows), well away from the logo and the fields (owner,
+   2026-12-19: inside the card it sat too close to both). Under the clock and battery. */
 html.ios .auth-head > .mantine-SegmentedControl-root {
-  position: absolute;
-  top: -30px;
-  inset-inline-end: -6px;
+  position: fixed;
+  top: calc(var(--sat, 0px) + 12px);
+  inset-inline-end: 16px;
+  z-index: 3;
 }
 /* Steps: just the numbers, as a slim progress row. */
 html.ios .auth-card .mantine-Stepper-stepBody {
@@ -1601,8 +1606,9 @@ html.ios .mantine-Card-root {
 html.iphone .page-scroll .mantine-Table-table {
   width: auto;
 }
-html.ios[data-mantine-color-scheme='dark'] .navbar {
-  background: transparent;
+/* The Settings bar stays on top while the page scrolls: solid, the colour of its card, or the page shows through it. */
+html.ios .mantine-Card-root > .navbar {
+  background: var(--ios-card);
 }
 /* The line under a row of tabs stays whole while the tabs scroll sideways. */
 html.ios .mantine-Tabs-list[data-orientation='horizontal']::before {
@@ -1771,8 +1777,52 @@ html.ios .mantine-Modal-content[data-full-screen] .mantine-Modal-header {
 html.ios .mantine-Drawer-body {
   padding-bottom: calc(var(--mb-padding, 16px) + var(--sab));
 }
+/* Just under the top bar, so the keyboard never covers it (the list stops above the keyboard, Layout.tsx). */
+/* The top bar's search box grows into the search window (Layout.tsx, growFromField): same place, same height, then
+   wider, and the results drop out of it. Only one search box is ever on screen. */
+html.sp-from-field .topbar-search {
+  visibility: hidden;
+}
+html.sp-from-field .mantine-Spotlight-inner {
+  padding: 0 !important;
+  display: block;
+}
+html.sp-from-field .mantine-Spotlight-content {
+  position: fixed;
+  top: var(--sp-y);
+  left: var(--sp-x);
+  transform: translateX(-50%) !important;
+  width: var(--sp-w1);
+  max-width: none !important;
+  animation: sp-grow 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html.sp-from-field .mantine-Spotlight-search {
+  --input-height: var(--sp-h);
+  height: var(--sp-h);
+  min-height: var(--sp-h);
+}
+html.sp-from-field .mantine-Spotlight-actionsList,
+html.sp-from-field .mantine-Spotlight-empty {
+  animation: sp-drop 220ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes sp-grow {
+  from { width: var(--sp-w0); }
+}
+@keyframes sp-drop {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.sp-from-field .mantine-Spotlight-content,
+  html.sp-from-field .mantine-Spotlight-actionsList,
+  html.sp-from-field .mantine-Spotlight-empty { animation: none; }
+}
+/* The list of patients grows with its results and stops above the keyboard (--kb = what the keyboard covers). */
+.mantine-Spotlight-actionsList {
+  max-height: calc(100dvh - var(--kb, 0px) - var(--sat, 0px) - 180px);
+  overflow-y: auto;
+}
 html.ios .mantine-Spotlight-inner {
-  padding-top: calc(var(--sat) + 8px);
+  padding-top: calc(var(--sat) + 64px);
 }
 html.ios .dev-console > header {
   padding-top: calc(10px + var(--sat));
@@ -2155,7 +2205,12 @@ html.ios .sidenav .sidenav-edge {
   padding-inline: 13px; /* 18px icons: their middle is 22, like the 20px + */
 }
 .sidenav .sidenav-new {
-  padding-inline: 12px;
+  padding-inline: 11px;
+  /* A solid button looks bigger than the soft grey of the current page at the same size (owner: "the add button is
+     bigger than the hover"), so it is drawn 1px smaller on every side: the two then look the same. */
+  width: calc(100% - 2px);
+  height: 38px;
+  margin: 1px 1px 3px;
 }
 .sidenav .sidenav-new .mantine-Button-inner {
   justify-content: flex-start;
@@ -2362,16 +2417,21 @@ html:not(.ios) .mantine-AppShell-header.topbar[data-scrolled] {
 /* ---------- Nested corners (CLAUDE.md "Corners"): something close inside a rounded thing follows its curve ----------
    --mantine-radius-sm is "the corner here": 12 on the page, smaller inside a card. Each level works out its own from the
    level around it: inner = outer - gap, but never less than half the outer (the rule's middle part). */
-/* Inside a card, a pop-up or a notice (login and setup too: their fields match the app's) (12 outside, 12-16px away): half the card's corner, 6 (7 on iPhone/iPad, 16px away). */
+/* Inside a card, a pop-up (also the small ones, like the sync window's "Sync now") or a notice (login and setup too: their
+   fields match the app's, and so does the update button at the bottom of those screens) (12 outside, 12-16px away): half the card's corner, 6 (7 on iPhone/iPad, 16px away). */
 .mantine-Card-root > *,
 .mantine-Modal-body,
-.mantine-Notification-root > * {
+.mantine-Notification-root > *,
+.mantine-Popover-dropdown > *,
+.preauth-footer {
   --mantine-radius-sm: 6px;
   --mantine-radius-default: 6px;
 }
 html.ios .mantine-Card-root > *,
 html.ios .mantine-Modal-body,
-html.ios .mantine-Notification-root > * {
+html.ios .mantine-Notification-root > *,
+html.ios .mantine-Popover-dropdown > *,
+html.ios .preauth-footer {
   --mantine-radius-sm: 7px;
   --mantine-radius-default: 7px;
 }

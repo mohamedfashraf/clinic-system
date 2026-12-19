@@ -2,12 +2,11 @@
  * The test lab: the app as a Windows laptop, an iPad and an iPhone on this PC, to click around in, with example data.
  * Your real clinic data is never touched: everything lives in windows/.lab-data/.
  *
- *   npm run lab            build the screens, then open the lab
- *   npm run lab -- quick   skip the build (the screens of the last build)
- *   npm run lab -- live    live: every saved change to the screens shows at once on every open device
+ *   npm run lab            open the lab, live: every saved change (app screens and the simulator itself) shows at once
+ *   npm run lab -- built   the built screens instead (builds first; add quick to use the last build)
  *   npm run lab:windows / lab:ipad / lab:ipad-13 / lab:iphone / lab:iphone-max / lab:all   open just that device
  *                          (iPad = iPad Air 11-inch, iPhone = iPhone 17; lab:all = laptop, iPad, iPhone), no panel;
- *                          the lab stops when they are closed. Add -- live or -- quick the same way.
+ *                          the lab stops when they are closed. Add -- built the same way.
  *
  * A small "Test lab" window opens with a button per device. Windows = the real desktop app (Electron). iPad and iPhone
  * = a simulator window each (scripts/lab-sim/): the device drawn with its clock, camera and home bar, the same screens
@@ -25,7 +24,8 @@ const ROOT = path.resolve(APP, '..')
 const LAB = path.join(APP, '.lab-data')
 const RENDERER = path.join(APP, 'out/renderer')
 const USER = { username: 'doctor', password: 'secret123' }
-const live = process.argv.includes('live')
+// Live by default (owner: "updates real time, no need to restart"): saved screen changes show at once. "built" = the built screens.
+const live = !process.argv.includes('built')
 const quick = process.argv.includes('quick') || (live && fs.existsSync(path.join(APP, 'out/main')))
 
 const run = (cmd, args, cwd) => {
@@ -228,6 +228,22 @@ const server = http.createServer(async (req, res) => {
       const r = await eng.api(channel, payload ? JSON.parse(payload) : undefined)
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(r))
     }
+    // The Windows app: a picture, or run a bit of code in it (for checks).
+    if (p === '/lab/shot/windows' && win) {
+      await win.page.screenshot({ path: path.join(LAB, 'shot-windows.png') })
+      return say('saved')
+    }
+    if (p === '/lab/hover/windows' && win && req.method === 'POST') {
+      let sel = ''
+      for await (const c of req) sel += c
+      await win.page.hover(sel, { force: true })
+      return say('hovered')
+    }
+    if (p === '/lab/run/windows' && win && req.method === 'POST') {
+      let js = ''
+      for await (const c of req) js += c
+      return say(JSON.stringify(await win.page.evaluate(js)))
+    }
     if (p.startsWith('/lab/shot/')) {
       const b64 = await sim.evaluate((_e, n) => globalThis.labShot(n), p.slice(10))
       fs.writeFileSync(path.join(LAB, `shot-${p.slice(10)}.png`), Buffer.from(b64, 'base64'))
@@ -277,6 +293,15 @@ if (panel || wanted.some((d) => d !== 'windows')) {
   sim.evaluate(() => (globalThis.labRotate = (name) => fetch(process.env.LAB_URL + '/lab/turn/' + name, { method: 'POST' })))
   // The panel closed, or (without the panel) the last device: the lab stops, unless the Windows app is still open.
   sim.on('close', () => { sim = null; if (panel || !win) quit() })
+  // Live: a saved simulator file (keyboard, device frame) redraws every device at once.
+  if (live) {
+    let wait = null
+    fs.watch(path.join(APP, 'scripts/lab-sim'), (_e, f) => {
+      if (!/\.(js|html|cjs)$/.test(f ?? '') || f === 'main.cjs') return
+      clearTimeout(wait)
+      wait = setTimeout(() => sim?.evaluate(() => globalThis.labReload()).catch(() => {}), 150)
+    })
+  }
 }
 for (const d of wanted) await (d === 'windows' ? openWindows() : openDevice(d))
 async function quit() {

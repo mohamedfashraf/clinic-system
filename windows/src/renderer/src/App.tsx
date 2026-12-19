@@ -123,7 +123,7 @@ const theme = createTheme({
     Modal: Modal.extend({ defaultProps: { radius: 'sm', centered: true, zIndex: 250, transitionProps: IS_IOS ? { transition: 'slide-up', duration: 260, timingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)' } : { transition: 'pop', duration: 150, timingFunction: 'cubic-bezier(0.2, 0.7, 0.2, 1)' } } }),
     // iPhone/iPad: side panels slide in from their side (Mantine picks it, also in Arabic), like the pop-ups.
     Drawer: Drawer.extend({ defaultProps: { transitionProps: IS_IOS ? { duration: 260, timingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)' } : { transition: 'fade', duration: 120 } } }),
-    Tooltip: Tooltip.extend({ defaultProps: { radius: 'sm' } }),
+    Tooltip: Tooltip.extend({ defaultProps: { radius: 'var(--cm-corner-tip)' } }),
     Notification: Notification.extend({ defaultProps: { radius: 'sm' } }),
     Stepper: Stepper.extend({ defaultProps: { radius: 'sm' } }),
     // iPhone/iPad: the calendar opens as a pop-up in the middle instead of a small dropdown (that can run off the screen

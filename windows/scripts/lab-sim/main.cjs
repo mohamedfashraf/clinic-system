@@ -68,7 +68,16 @@ globalThis.labOpen = (spec) => {
   w.loadFile(path.join(__dirname, 'device.html'))
   devices.set(spec.name, w)
   w.on('closed', () => devices.delete(spec.name))
+  // The bar on top is how a device is moved: never let it go above the screen (it can't be grabbed back there).
+  w.on('moved', () => {
+    const [x, y] = w.getPosition()
+    const top = screen.getDisplayNearestPoint({ x, y }).workArea.y
+    if (y < top) w.setPosition(x, top)
+  })
 }
+
+/** Live: a simulator file was saved (keyboard, frame, status bar): every device redraws, the page stays where it was. */
+globalThis.labReload = () => { for (const w of devices.values()) w.webContents.reloadIgnoringCache() }
 
 globalThis.labCloseDevices = () => { for (const w of devices.values()) w.close() }
 

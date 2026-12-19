@@ -20,8 +20,8 @@ Run these in the `windows` folder:
 
 Add one of these after the command:
 
-- `-- live`: every saved change to the screens shows at once (example: `npm run lab:ipad -- live`).
-- `-- quick`: skip the build and use the screens of the last build.
+- Live by default: every saved change shows at once, in the app's screens and in the simulator itself (keyboard, frame). No restart.
+- `-- built`: use the built screens instead (builds first; add `quick` to use the last build).
 - `-- en`: start fresh example data in English (Arabic is the default).
 
 Each device logs you in straight away as the example doctor. To see the login screen, log out in the app; then log in
@@ -59,7 +59,7 @@ For fresh example data, delete that folder or press "Start again" in the panel.
 ## Good to know
 
 - The devices use their own profile folder (`.lab-data/sim-profile`), never the real app's.
-- A change to the engine (`windows/src/main`) needs the lab started again. `-- live` only covers the screens.
+- A change to the engine (`windows/src/main`) needs the lab started again. Live covers the screens and the simulator files.
 - Text uses the PC's fonts: an iPhone/iPad uses Apple's own (SF Pro, SF Arabic), so letters look a little different there.
 - This is close to an iPhone, not an exact copy. Before a release the real checks still run: `ios/engine/preview.mjs`
   and the app on a real iPad.

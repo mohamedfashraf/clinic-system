@@ -12,12 +12,16 @@
   .bar button:hover { background: #27272a; }
   /* Model picker: our own menu (the Windows drop-down was blue and square). Corners: 12 outside, 8 inside (12 - 4 padding). */
   .bar .pick { width: auto; padding: 0 10px 0 14px; gap: 8px; display: flex; align-items: center; font: 600 13px system-ui, sans-serif; position: relative; }
+  .bar .pick span { background: none; padding: 0; border-radius: 0; }
+  .bar button:focus { outline: none; } .bar button:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); }
+  .bar .pick:hover, .bar .pick.open { background: rgba(39, 39, 42, .92); }
+  .pickwrap { position: relative; -webkit-app-region: no-drag; }
   .bar .pick svg { opacity: .7; transition: transform .15s; } .bar .pick.open svg { transform: rotate(180deg); }
-  .menu { position: absolute; top: 38px; left: 50%; transform: translateX(-50%); z-index: 20; min-width: 220px; padding: 4px; border-radius: 12px;
+  .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 100%; box-sizing: border-box; white-space: nowrap; padding: 4px; border-radius: 12px;
     background: rgba(24, 24, 27, .97); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); display: none; -webkit-app-region: no-drag; }
   .menu.open { display: block; }
   .menu div { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 32px; padding: 0 10px; border-radius: 8px; color: #e4e4e7; cursor: pointer; font-weight: 500; }
-  .menu div:hover { background: #3f3f46; color: #fff; }
+  .menu div:hover { background: rgba(255, 255, 255, .08); color: #fff; }
   .menu div.on { color: #fff; font-weight: 600; }
   .scale { transform-origin: 0 0; }
   /* The device body: one dark rim, no light edge (it showed as a white ring on a dark background). Drag it to move the device. */
@@ -35,8 +39,8 @@
 </style>
 </head>
 <body>
-<div class="bar"><button class="pick" id="model" title="Change the model"><span id="model-name"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-  <div class="menu" id="menu"></div>
+<div class="bar"><div class="pickwrap"><button class="pick" id="model" title="Change the model"><span id="model-name"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+  <div class="menu" id="menu"></div></div>
   <button title="Dark or light" onclick="__labTheme()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
   <button title="Turn the device" onclick="__labRotate()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button title="Close" onclick="__labClose()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
