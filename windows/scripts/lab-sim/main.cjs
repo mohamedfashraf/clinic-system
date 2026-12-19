@@ -5,6 +5,7 @@
  */
 const { app, BrowserWindow, ipcMain, screen } = require('electron')
 const path = require('path')
+const { spawnSync } = require('child_process')
 const fs = require('fs')
 
 const LAB_URL = process.env.LAB_URL
@@ -42,17 +43,60 @@ globalThis.labEmit = (event, json) => {
 }
 
 const TOOLBAR = 40
+const BAR_W = 400
+// Size: the device's real size, or as big as fits the screen (the ruler button; remembered between runs).
+// Real size = the screen's real pixels per inch (screen-dpi.ps1) against the device's points per inch:
+// iPads 264 ppi at 2x = 132, iPhone 17 / Pro Max 460 ppi at 3x = 153.3.
+const SIZE_FILE = path.join(process.env.LAB_PROFILE, 'lab-size.json')
+// Real size by default (owner: "be the actual iPad size"); the ruler button switches to fit the screen.
+let real = true
+try { real = JSON.parse(fs.readFileSync(SIZE_FILE, 'utf8')).real !== false } catch {}
+const dpis = new Map() // display id -> real pixels per inch
+function screenDpi(d) {
+  if (!dpis.has(d.id)) {
+    const p = screen.dipToScreenPoint({ x: d.bounds.x + 10, y: d.bounds.y + 10 })
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'screen-dpi.ps1'), String(Math.round(p.x)), String(Math.round(p.y))], { encoding: 'utf8' })
+    const n = Number(String(r.stdout).trim())
+    dpis.set(d.id, n > 30 && n < 1000 ? n : 0)
+  }
+  return dpis.get(d.id)
+}
+function sizeFor(spec, d) {
+  const a = d.workArea
+  const W = spec.w + 2 * spec.bezel
+  const H = spec.h + 2 * spec.bezel
+  const fit = Math.min(1, (a.height - TOOLBAR - 16) / H, (a.width - 330) / W)
+  const dpi = real ? screenDpi(d) : 0
+  // Bigger than the screen at real size: as big as fits (the button says so).
+  const scale = dpi ? Math.min(fit, dpi / d.scaleFactor / (spec.kind === 'iphone' ? 460 / 3 : 132)) : fit
+  // Never narrower than the bar above it (a small phone at real size on a big screen); the device sits in the middle.
+  return { scale, real: !!dpi, cut: !!dpi && scale === fit, width: Math.max(BAR_W, Math.ceil(W * scale)), height: Math.ceil(H * scale) + TOOLBAR }
+}
+ipcMain.on('lab-size', () => {
+  real = !real
+  fs.writeFileSync(SIZE_FILE, JSON.stringify({ real }))
+  for (const w of devices.values()) {
+    const spec = specs.get(w.webContents.id)
+    const b = w.getBounds()
+    const z = sizeFor(spec, screen.getDisplayMatching(b))
+    spec.scale = z.scale
+    w.setResizable(true)
+    w.setBounds({ x: b.x, y: b.y, width: z.width, height: z.height })
+    w.setResizable(false)
+    w.webContents.send('lab-scale', z)
+  }
+})
+
 globalThis.labOpen = (spec) => {
   const old = devices.get(spec.name)
   if (old) return old.focus()
   const a = screen.getPrimaryDisplay().workArea
-  const W = spec.w + 2 * spec.bezel
-  const H = spec.h + 2 * spec.bezel
-  const scale = Math.min(1, (a.height - TOOLBAR - 16) / H, (a.width - 330) / W)
+  const z = sizeFor(spec, screen.getPrimaryDisplay())
+  const scale = z.scale
   const n = devices.size
   const w = new BrowserWindow({
     x: a.x + 310 + 28 * n, y: a.y + 8 + 24 * n,
-    width: Math.ceil(W * scale), height: Math.ceil(H * scale) + TOOLBAR,
+    width: z.width, height: z.height,
     frame: false, transparent: true, resizable: false, hasShadow: false, maximizable: false,
     title: spec.label, backgroundColor: '#00000000',
     webPreferences: {
@@ -60,7 +104,7 @@ globalThis.labOpen = (spec) => {
       nodeIntegrationInSubFrames: true, contextIsolation: false, sandbox: false
     }
   })
-  specs.set(w.webContents.id, { ...spec, scale })
+  specs.set(w.webContents.id, { ...spec, scale, real: z.real, cut: z.cut })
   w.webContents.setUserAgent(spec.ua)
   // Errors in the device's page go to the lab's log.
   const log = (t) => fs.appendFileSync(path.join(path.dirname(process.env.LAB_PROFILE), 'sim.log'), `[${spec.label}] ${t}\n`)

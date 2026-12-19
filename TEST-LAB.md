@@ -37,6 +37,9 @@ as `doctor` / `secret123`.
   iPhone 17 / Pro Max. On the laptop the same bar sits on top of the window.
 - **Dark or light**: the ◐ button in the bar.
 - **Turn** it: ↻ in the bar (upright ↔ sideways).
+- **Real size** (the ruler in the bar, on by default): the device is as big as the real one in your hand, measured from
+  your screen's own size. Click it to fit the screen instead; the lab remembers the choice. A device bigger than the screen
+  is shown as big as fits.
 - **Close** it: ✕. The lab stops when the last device is closed.
 - **Type:** tap a field and the on-screen keyboard slides up, iOS 27 style (see-through glass, keys sliding up, a
   pop-up over the key you press on iPhone). The globe switches Arabic/English, `123` shows numbers and symbols,

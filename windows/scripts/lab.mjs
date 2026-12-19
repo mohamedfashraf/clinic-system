@@ -212,7 +212,7 @@ async function openWindows() {
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const phone = { kind: 'iphone', ua: IPHONE, bezel: 14, radius: 55 }
-const pad = { kind: 'ipad', ua: IPAD, bezel: 22, radius: 18 }
+const pad = { kind: 'ipad', ua: IPAD, bezel: 50, radius: 18 } // bezel: an iPad Air's ~9.7 mm black border (247.6 mm body, 227 mm screen), so the real size matches the one in your hand
 // Each model upright, and the same name with -land sideways (the ↻ button switches). Sizes are Apple's points.
 const MODELS = {
   ipad: { ...pad, model: 'ipad-11', label: 'iPad Air 11-inch', w: 820, h: 1180, insets: { top: 32, bottom: 20 } },

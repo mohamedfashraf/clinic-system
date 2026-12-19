@@ -12,6 +12,8 @@ if (window === window.top) {
   ipcRenderer.on('lab-look-top', (_e, look) => document.body && (document.body.dataset.dark = look.dark ? '1' : ''))
   window.__labClose = () => ipcRenderer.send('lab-close')
   window.__labRotate = () => ipcRenderer.send('lab-rotate')
+  window.__labSize = () => ipcRenderer.send('lab-size')
+  ipcRenderer.on('lab-scale', (_e, z) => window.__labOnScale?.(z))
   window.__labKey = (k) => ipcRenderer.send('lab-key', k)
   window.__labSwitch = (name) => ipcRenderer.send('lab-switch', name)
   window.__labTheme = () => ipcRenderer.send('lab-key', { theme: true })
