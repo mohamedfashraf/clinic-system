@@ -85,7 +85,7 @@
     .kb .simple-keyboard.hg-theme-default { background: none; padding: 0; border-radius: 0; font-family: inherit; }
     .kb .hg-rows { display: flex; flex-direction: column; gap: ${rowGap}px; }
     .kb .hg-row { gap: ${G.gap}px; margin: 0 !important; justify-content: center; }
-    .kb .hg-row .hg-button { margin: 0; }
+    .kb .hg-row .hg-button.hg-button { margin: 0; } /* beats the library's 5px key margin; placeKeys still sets its own */
     /* Keys slide up from the bottom when it opens, row after row (iOS 27). */
     .kb .hg-row { transform: translateY(28px); opacity: 0; transition: transform .38s cubic-bezier(.2, .85, .25, 1), opacity .25s; }
     .kb.open .hg-row { transform: none; opacity: 1; }
@@ -139,7 +139,7 @@
     '{shift}': icons.shift, '{shiftOn}': icons.shiftOn, '{caps}': icons.caps, '{bksp}': icons.bksp, '{globe}': icons.globe, '{mic}': icons.mic,
     '{emoji}': icons.emoji, '{hide}': icons.hide, '{tab}': icons.tab, '{blank}': ' ',
     '{123}': phone ? '123' : '.?123', '{123b}': '123', '{sym}': '#+=', '{abc}': 'ABC',
-    '{space}': '', '{enter}': ''
+    '{space}': '\u00a0', '{enter}': ''
   }
   const fnKeys = '{shift} {shiftOn} {caps} {bksp} {globe} {mic} {emoji} {hide} {tab} {123} {123b} {sym} {abc} {enter}'
   const kbd = new SK(host, {
@@ -193,7 +193,7 @@
   }
 
   // iOS 26/27: the space bar has no label, return is an arrow.
-  const label = () => ({ '{space}': '', '{enter}': icons.enter })
+  const label = () => ({ '{space}': '\u00a0', '{enter}': icons.enter })
   function draw() {
     const pad = phone && mode !== 'text'
     const name = pad ? mode : page === 'num' ? 'num' : page === 'sym' ? 'sym' : lang === 'ar' ? 'ar' : shift || caps ? 'enShift' : 'en'
