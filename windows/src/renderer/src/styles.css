@@ -2397,19 +2397,21 @@ html:not(.ios) .mantine-AppShell-header.topbar[data-scrolled] {
    --mantine-radius-sm is "the corner here": 12 on the page, smaller inside a card. Each level works out its own from the
    level around it: inner = outer - gap, but never less than half the outer (the rule's middle part). */
 /* Inside a card, a pop-up (also the small ones, like the sync window's "Sync now") or a notice (login and setup too: their
-   fields match the app's) (12 outside, 12-16px away): half the card's corner, 6 (7 on iPhone/iPad, 16px away).
-   Not the footer of login/setup: it is a plain strip, so its update button stands alone with the page corner (owner). */
+   fields match the app's, and so does the update button at the bottom of those screens: owner, the same corner as the
+   Log in button beside it) (12 outside, 12-16px away): half the card's corner, 6 (7 on iPhone/iPad, 16px away). */
 .mantine-Card-root > *,
 .mantine-Modal-body,
 .mantine-Notification-root > *,
-.mantine-Popover-dropdown > * {
+.mantine-Popover-dropdown > *,
+.preauth-footer {
   --mantine-radius-sm: 6px;
   --mantine-radius-default: 6px;
 }
 html.ios .mantine-Card-root > *,
 html.ios .mantine-Modal-body,
 html.ios .mantine-Notification-root > *,
-html.ios .mantine-Popover-dropdown > * {
+html.ios .mantine-Popover-dropdown > *,
+html.ios .preauth-footer {
   --mantine-radius-sm: 7px;
   --mantine-radius-default: 7px;
 }
