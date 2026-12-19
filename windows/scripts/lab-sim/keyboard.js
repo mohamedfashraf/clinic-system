@@ -58,57 +58,65 @@
     tab: svg(22, 22, '<path d="M4 12h14M14 8l4 4-4 4M20 6v12"/>')
   }
 
-  // ---------- look: iOS 27 Liquid Glass ----------
-  const keyH = phone ? (s.land ? 34 : 44) : big ? 58 : 60
-  const rowGap = phone ? (s.land ? 6 : 11) : 10
-  const colGap = phone ? 6 : 9
-  const radius = phone ? 10 : 12
+  // ---------- size: Apple's own iOS 27 keyboard, measured ----------
+  // iPhone numbers from the Hex and Dictus keyboard projects, which measured Apple's keyboard pixel by pixel on iOS 26.5/27.2
+  // (github.com/anomalyco/hex/pull/2178, github.com/getdictus/dictus-ios/pull/1026). iPad: nobody has published Apple's
+  // numbers, so the iPad keys follow the iPhone's proportions at the iPad's size.
+  const max = s.model === 'iphone-max'
+  const G = phone
+    ? s.land
+      ? { edge: max ? 121 : 79, gap: 6, keyH: 32, pitch: 40, bar: 50, under: 2, radius: 8, font: 21.5, fnFont: 15.5 }
+      : { edge: max ? 6.67 : 6.5, gap: 6, keyH: max ? 45 : 43, pitch: max ? 56 : 54, bar: 51, under: max ? 80 : 78, radius: 8, font: 24.5, fnFont: 17.75 }
+    : { edge: 6, gap: 8, keyH: s.land ? (big ? 60 : 56) : big ? 54 : 50, pitch: 0, bar: 50, under: 14, radius: 10, font: 22, fnFont: 17 }
+  if (!phone) G.pitch = G.keyH + 8
+  const rowGap = G.pitch - G.keyH
   const css = document.createElement('style')
   css.textContent = `
-    .kb { direction: ltr; position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; box-sizing: border-box; padding: ${phone ? 8 : 10}px ${phone ? 4 : 8}px 0;
-      border-radius: ${phone ? 32 : 24}px ${phone ? 32 : 24}px 0 0; transform: translateY(102%);
+    .kb { direction: ltr; position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; box-sizing: border-box;
+      padding: ${G.bar}px ${G.edge}px ${G.under}px; transform: translateY(102%);
+      border-radius: ${phone ? 30 : 22}px ${phone ? 30 : 22}px 0 0;
       transition: transform .34s cubic-bezier(.2, .85, .25, 1);
-      background: linear-gradient(rgba(250, 250, 252, .62), rgba(232, 233, 238, .74));
-      backdrop-filter: blur(28px) saturate(180%); -webkit-app-region: no-drag;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 .5px rgba(255, 255, 255, .5), 0 -8px 30px rgba(0, 0, 0, .06);
+      /* Liquid Glass: a see-through tray over the page. */
+      background: rgba(242, 242, 246, .72); backdrop-filter: blur(30px) saturate(180%); -webkit-app-region: no-drag;
+      box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .95), 0 -6px 24px rgba(0, 0, 0, .05);
       font-family: -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; }
-    body[data-dark='1'] .kb { background: linear-gradient(rgba(58, 58, 62, .55), rgba(28, 28, 31, .72));
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 .5px rgba(255, 255, 255, .08), 0 -8px 30px rgba(0, 0, 0, .3); }
+    body[data-dark='1'] .kb { background: rgba(30, 30, 32, .74); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .16), 0 -6px 24px rgba(0, 0, 0, .3); }
     .kb.open { transform: none; }
     .kb .simple-keyboard.hg-theme-default { background: none; padding: 0; border-radius: 0; font-family: inherit; }
     .kb .hg-rows { display: flex; flex-direction: column; gap: ${rowGap}px; }
-    .kb .hg-row { gap: ${colGap}px; margin: 0 !important; justify-content: center; }
-    .kb .hg-row .hg-button { margin: 0 !important; }
-    /* Keys slide up from the bottom when it opens, row after row. */
+    .kb .hg-row { gap: ${G.gap}px; margin: 0 !important; justify-content: center; }
+    .kb .hg-row .hg-button { margin: 0; }
+    /* Keys slide up from the bottom when it opens, row after row (iOS 27). */
     .kb .hg-row { transform: translateY(28px); opacity: 0; transition: transform .38s cubic-bezier(.2, .85, .25, 1), opacity .25s; }
     .kb.open .hg-row { transform: none; opacity: 1; }
     ${[0, 1, 2, 3, 4].map((i) => `.kb.open .hg-row:nth-child(${i + 1}) { transition-delay: ${0.03 + (4 - i) * 0.025}s; }`).join('\n')}
-    .kb .hg-button { height: ${keyH}px; flex: 1 1 0; min-width: 0; border-radius: ${radius}px; border: 0; padding: 0;
-      background: rgba(255, 255, 255, .86); color: #000; font-size: ${phone ? 23 : 21}px; font-weight: 400;
-      box-shadow: 0 1px 0 rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255, 255, 255, .9); display: flex; align-items: center; justify-content: center; }
-    .kb .hg-button.fn { background: rgba(255, 255, 255, .42); font-size: ${phone ? 16 : 17}px; }
-    .kb .hg-button.hg-activeButton { background: rgba(255, 255, 255, .42); }
-    .kb .hg-button.fn.hg-activeButton { background: rgba(255, 255, 255, .95); }
-    body[data-dark='1'] .kb .hg-button { background: rgba(255, 255, 255, .22); color: #fff; box-shadow: 0 1px 0 rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .12); }
-    body[data-dark='1'] .kb .hg-button.fn { background: rgba(255, 255, 255, .09); }
-    body[data-dark='1'] .kb .hg-button.hg-activeButton { background: rgba(255, 255, 255, .09); }
-    body[data-dark='1'] .kb .hg-button.fn.hg-activeButton { background: rgba(255, 255, 255, .3); }
+    /* iOS 27 keys: white (all of them, in light mode), no shadow, no edge; grey only while pressed. */
+    .kb .hg-button { height: ${G.keyH}px; flex: 1 1 0; min-width: 0; border-radius: ${G.radius}px; border: 0; padding: 0; box-shadow: none;
+      background: #fff; color: #000; font-size: ${G.font}px; font-weight: 400; display: flex; align-items: center; justify-content: center; }
+    .kb .hg-button.fn { font-size: ${G.fnFont}px; }
+    .kb .hg-button.hg-activeButton { background: rgb(222, 222, 222); }
+    .kb .hg-button.fn.hg-activeButton, .kb .hg-button.space.hg-activeButton { background: rgb(197, 197, 201); }
+    body[data-dark='1'] .kb .hg-button { background: rgb(61, 61, 61); color: #fff; }
+    body[data-dark='1'] .kb .hg-button.hg-activeButton { background: rgb(105, 105, 105); }
+    body[data-dark='1'] .kb .hg-button.fn.hg-activeButton, body[data-dark='1'] .kb .hg-button.space.hg-activeButton { background: rgb(131, 131, 131); }
+    .kb .hg-button svg { width: 1.1em; height: 1.1em; }
     .kb .hg-button span { pointer-events: none; display: flex; flex-direction: column; align-items: center; line-height: 1; }
     .kb .hg-button small { font-size: 10px; font-weight: 600; letter-spacing: 2px; margin-top: 2px; }
-    .kb .w15 { flex-grow: 1.45; } .kb .w2 { flex-grow: 2; } .kb .w25 { flex-grow: 2.5; } .kb .space { flex-grow: ${phone ? 5 : 7}; }
+    .kb .w15 { flex-grow: 1.45; } .kb .w2 { flex-grow: 2; } .kb .w25 { flex-grow: 2.5; } .kb .space { flex-grow: 7; }
     .kb .blank { visibility: hidden; }
-    /* Arabic letters are drawn smaller than Latin ones at the same size: a bit bigger, like on the iPhone. */
-    .kb .ar .hg-button:not(.fn):not(.space) { font-size: ${phone ? 26 : 25}px; }
-    .kb .pad .hg-button { height: ${phone ? 47 : 56}px; font-size: 26px; }
-    .kb-strip { height: ${phone && !s.land ? 72 : s.land && phone ? 20 : 18}px; display: flex; justify-content: space-between; padding: 8px 20px 0; color: rgba(60, 60, 67, .75); }
-    body[data-dark='1'] .kb-strip { color: rgba(235, 235, 245, .8); }
-    .kb-strip button { border: 0; background: none; color: inherit; padding: 4px; }
-    /* iOS 27: a rounded pop-up above the key you press. */
+    .kb .ar .hg-button:not(.fn):not(.space) { font-size: ${G.font + 1}px; }
+    .kb .pad .hg-button { font-size: 26px; }
+    .kb-strip { position: absolute; left: 0; right: 0; bottom: 0; height: ${phone && !s.land ? G.under : 0}px; display: flex; justify-content: space-between;
+      padding: 10px 22px 0; box-sizing: border-box; color: rgba(60, 60, 67, .8); }
+    body[data-dark='1'] .kb-strip { color: rgba(235, 235, 245, .85); }
+    .kb-strip button { border: 0; background: none; color: inherit; padding: 4px; height: 34px; }
+    /* iOS 27 pop-up: a rounded bubble over the key you press (23 wider than the key, 65 tall, corner 12). */
     .kb-pop { position: absolute; z-index: 6; pointer-events: none; display: none; align-items: center; justify-content: center;
-      background: #fff; color: #000; border-radius: 12px; font-size: 32px; box-shadow: 0 4px 14px rgba(0, 0, 0, .22); }
-    body[data-dark='1'] .kb-pop { background: #6c6c70; color: #fff; }
+      background: #fff; color: #000; border-radius: 12px; font-size: 36.5px; box-shadow: 0 2px 12px rgba(0, 0, 0, .2); }
+    body[data-dark='1'] .kb-pop { background: rgb(105, 105, 105); color: #fff; }
   `
-  document.head.append(css)
+  // After simple-keyboard's own stylesheet, so these sizes win.
+  document.body.append(css)
 
   const screenEl = document.getElementById('screen')
   const kb = Object.assign(document.createElement('div'), { className: 'kb' })
@@ -153,13 +161,46 @@
     onKeyPress: (b) => press(b)
   })
 
-  const label = () => ({ '{space}': lang === 'ar' ? 'مسافة' : 'space', '{enter}': phone ? (lang === 'ar' ? 'إدخال' : 'return') : icons.enter })
+  function placeKeys() {
+    if (!phone || host.classList.contains('pad')) return
+    const inner = s.w - 2 * G.edge
+    const rows = host.querySelectorAll('.hg-row')
+    const first = rows[0].querySelectorAll('.hg-button').length
+    const W = (inner - (first - 1) * G.gap) / first // a letter key
+    const W10 = (inner - 9 * G.gap) / 10 // a letter key on a 10-key row: Apple's bottom row follows it
+    for (const b of host.querySelectorAll('.hg-button')) { b.style.flex = '0 0 auto'; b.style.width = W + 'px'; b.style.marginLeft = b.style.marginRight = '' }
+    // Row 3: shift and delete wider, with the extra room between them and the letters.
+    const r3 = [...rows[2].querySelectorAll('.hg-button')]
+    const letters3 = r3.filter((b) => !b.classList.contains('fn'))
+    const fns = r3.filter((b) => b.classList.contains('fn'))
+    const fnW = s.land ? W * 1.33 : W * 1.27
+    for (const b of fns) b.style.width = fnW + 'px'
+    if (fns.length === 2) {
+      const spare = (inner - letters3.length * W - (r3.length - 1) * G.gap - 2 * fnW) / 2
+      fns[0].style.marginRight = fns[1].style.marginLeft = Math.max(0, spare) + 'px'
+    } else if (fns.length === 1) fns[0].style.width = Math.max(fnW, inner - letters3.length * W - (r3.length - 1) * G.gap) + 'px'
+    // Row 4 (Apple's places): upright, 123 and emoji end where z ends, space runs x..n, return m..edge;
+    // sideways, 123 on q, emoji on w, space e..i, return o..p.
+    const r4 = [...rows[3].querySelectorAll('.hg-button')]
+    const span = (n) => n * W10 + (n - 1) * G.gap
+    if (s.land) { r4[0].style.width = r4[1].style.width = W10 + 'px'; r4[2].style.width = span(5) + 'px'; r4[3].style.width = span(2) + 'px' }
+    else {
+      const left = W10 * 1.27 + (inner - 7 * W10 - 8 * G.gap - 2 * W10 * 1.27) / 2 + G.gap + W10 // shift + room + z
+      r4[0].style.width = r4[1].style.width = (left - G.gap) / 2 + 'px'
+      r4[2].style.width = span(5) + 'px'
+      r4[3].style.width = inner - left - span(5) - 2 * G.gap + 'px'
+    }
+  }
+
+  // iOS 26/27: the space bar has no label, return is an arrow.
+  const label = () => ({ '{space}': '', '{enter}': icons.enter })
   function draw() {
     const pad = phone && mode !== 'text'
     const name = pad ? mode : page === 'num' ? 'num' : page === 'sym' ? 'sym' : lang === 'ar' ? 'ar' : shift || caps ? 'enShift' : 'en'
     kbd.setOptions({ layoutName: layouts[name] || PADKEYS[name] ? name : 'num', display: { ...display, ...label() } })
     host.classList.toggle('pad', pad)
     host.classList.toggle('ar', name === 'ar')
+    placeKeys()
     // Number keys show their letters, as on the iPhone's number pad.
     if (pad) for (const b of host.querySelectorAll('.hg-button')) { const n = b.dataset.skbtn; if (PADSUB[n]) b.innerHTML = `<span>${n}<small>${PADSUB[n]}</small></span>` }
     strip.innerHTML = ''
@@ -195,9 +236,9 @@
     const r = b.getBoundingClientRect()
     const box = screenEl.getBoundingClientRect()
     const z = s.scale
-    const w = (r.width / z) * 1.5
-    const h = (r.height / z) * 1.25
-    Object.assign(pop.style, { display: 'flex', width: w + 'px', height: h + 'px', left: (r.left - box.left) / z + r.width / z / 2 - w / 2 + 'px', top: (r.top - box.top) / z - h - 6 + 'px' })
+    const w = r.width / z + 23.33
+    const h = 65
+    Object.assign(pop.style, { display: 'flex', width: w + 'px', height: h + 'px', left: (r.left - box.left) / z + r.width / z / 2 - w / 2 + 'px', top: (r.top - box.top) / z - h - 3.5 + 'px' })
     pop.textContent = b.textContent
   })
   addEventListener('pointerup', () => (pop.style.display = 'none'))

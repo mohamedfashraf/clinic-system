@@ -22,6 +22,11 @@ if (window === window.top) {
   ipcRenderer.on('lab-emit', (_e, event, json) => window.__cmEmit && window.__cmEmit(event, JSON.parse(json)))
   try { localStorage.getItem('cm.lang') || localStorage.setItem('cm.lang', spec.lang) } catch {}
   window.eval(spec.bridgeText)
+  // Straight in: the first time a device opens, it logs in as the example doctor (log out in the app to see the login screen).
+  if (spec.login && !sessionStorage.getItem('cm-lab-in')) {
+    sessionStorage.setItem('cm-lab-in', '1')
+    ipcRenderer.invoke('lab-api', 'auth:login', JSON.stringify(spec.login)).then((r) => JSON.parse(r).ok && location.reload())
+  }
   // The keyboard: comes up for a field you can type in (the number pad for number fields), goes when nothing is.
   const typeable = (el) => el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color|hidden)$/.test(el.type) && !el.readOnly))
   const kindOf = (el) => {

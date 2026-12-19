@@ -24,7 +24,8 @@ Add one of these after the command:
 - `-- quick`: skip the build and use the screens of the last build.
 - `-- en`: start fresh example data in English (Arabic is the default).
 
-Log in as `doctor` / `secret123`.
+Each device logs you in straight away as the example doctor. To see the login screen, log out in the app; then log in
+as `doctor` / `secret123`.
 
 ## Use
 

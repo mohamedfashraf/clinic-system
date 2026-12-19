@@ -115,10 +115,10 @@ async function openWindows() {
   }, PANEL_W)
   app.on('close', () => { win = null; if (!sim) quit() })
   await page.waitForLoadState()
-  if (fresh) {
-    await seed((c, p) => page.evaluate(([c, p]) => window.api.invoke(c, p), [c, p]), lang)
-    await page.reload()
-  }
+  if (fresh) await seed((c, p) => page.evaluate(([c, p]) => window.api.invoke(c, p), [c, p]), lang)
+  // Straight in, as the example doctor (log out in the app to see the login screen).
+  await page.evaluate((u) => window.api.invoke('auth:login', u), USER).catch(() => {})
+  await page.reload()
 }
 
 // ---------- iPad and iPhone: simulator windows, on the iPhone engine ----------
@@ -165,7 +165,7 @@ async function openDevice(name) {
   const url = devUrl ?? `http://127.0.0.1:${port}/index.html`
   const d = DEVICES[name]
   const models = Object.entries(DEVICES).filter(([, o]) => !!o.land === !!d.land).map(([n, o]) => ({ name: n, label: o.label }))
-  await sim.evaluate((_e, spec) => globalThis.labOpen(spec), { ...d, name, url, lang, bridge: BRIDGE, models })
+  await sim.evaluate((_e, spec) => globalThis.labOpen(spec), { ...d, name, url, lang, bridge: BRIDGE, models, login: USER })
 }
 
 async function reset() {
