@@ -3167,3 +3167,24 @@ html.fit .insights-tabs .insight-split > .insight-col::before {
   width: 1px;
   background: var(--mantine-color-default-border);
 }
+/* "More below", easier to notice (owner: the grey one was hard to see): the main button's colours, bigger, a clearer bounce. */
+[data-more]::after {
+  width: 36px;
+  height: 36px;
+  margin-top: -36px;
+  bottom: 14px;
+  border: 0;
+  background-color: var(--mantine-color-dark-7);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14'/%3E%3Cpath d='m19 12-7 7-7-7'/%3E%3C/svg%3E");
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  animation: cm-more 1.2s ease-in-out infinite;
+}
+:root[data-mantine-color-scheme='dark'] [data-more]::after {
+  background-color: var(--mantine-color-gray-0);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2318181b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14'/%3E%3Cpath d='m19 12-7 7-7-7'/%3E%3C/svg%3E");
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+@keyframes cm-more {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(7px); }
+}
