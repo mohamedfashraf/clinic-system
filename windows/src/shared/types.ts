@@ -113,7 +113,7 @@ export interface ProductWithStock extends Product {
   opened_boxes: number
   next_expiry: string | null
   /** Where it is (branches that have some), whatever branch was asked for. */
-  branches: { branch_id: number; stock: number }[]
+  branches: { branch_id: number; stock: number; usable: number }[]
   /** The branches it is kept in, also without stock. */
   branch_ids: number[]
 }
@@ -351,7 +351,7 @@ export interface Appointment {
   start_at: string
   duration_min: number
   type: string | null
-  status: 'scheduled' | 'done' | 'cancelled' | 'no_show'
+  status: 'scheduled' | 'arrived' | 'done' | 'cancelled' | 'no_show'
   notes: string | null
 }
 

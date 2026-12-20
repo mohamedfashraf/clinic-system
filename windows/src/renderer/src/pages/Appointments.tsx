@@ -20,7 +20,7 @@ import { useSession } from '../session'
 import { PageHeader, PatientPicker, confirmAction } from '../components/common'
 import { Empty } from '../components/Empty'
 
-const STATUS_COLOR: Record<string, string> = { scheduled: 'dark', done: 'teal', cancelled: 'gray', no_show: 'red' }
+const STATUS_COLOR: Record<string, string> = { scheduled: 'dark', arrived: 'orange', done: 'teal', cancelled: 'gray', no_show: 'red' }
 
 interface FormState {
   id?: number
@@ -153,7 +153,7 @@ export default function Appointments(): JSX.Element {
                         </Badge>
                       </Menu.Target>
                       <Menu.Dropdown>
-                        {(['scheduled', 'done', 'no_show', 'cancelled'] as const).map((s) => (
+                        {(['scheduled', 'arrived', 'done', 'no_show', 'cancelled'] as const).map((s) => (
                           <Menu.Item key={s} onClick={() => setStatus(a, s)}>{t(`appointments.status.${s}`)}</Menu.Item>
                         ))}
                       </Menu.Dropdown>

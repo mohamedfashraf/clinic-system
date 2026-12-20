@@ -24,8 +24,9 @@ const stockSql = (branchId?: number | null): string => {
   return `
   SELECT p.*,
     COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id${here} AND (b.status IN ('sealed','opened') OR b.qty_remaining < 0)), 0) AS stock,
-    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id${here} AND (b.qty_remaining < 0 OR (b.status IN ('sealed','opened')
-      AND (b.expiry_date IS NULL OR b.expiry_date >= date('now','localtime'))))), 0) AS usable,
+    -- What a sale can really take (the same boxes consumeStock takes): open or sealed, not expired, something left.
+    COALESCE((SELECT SUM(qty_remaining) FROM batches b WHERE b.product_id = p.id${here} AND b.qty_remaining > 0 AND b.status IN ('sealed','opened')
+      AND (b.expiry_date IS NULL OR b.expiry_date >= date('now','localtime'))), 0) AS usable,
     (SELECT count(*) FROM batches b WHERE b.product_id = p.id${here} AND b.status = 'sealed') AS sealed_boxes,
     (SELECT count(*) FROM batches b WHERE b.product_id = p.id${here} AND b.status = 'opened') AS opened_boxes,
     (SELECT MIN(expiry_date) FROM batches b WHERE b.product_id = p.id${here} AND b.status IN ('sealed','opened') AND b.expiry_date IS NOT NULL) AS next_expiry
@@ -38,10 +39,13 @@ export function listProducts(db: DB, opts: { includeInactive?: boolean; branchId
     .all() as ProductWithStock[]
   const parts = db
     .prepare(
-      `SELECT product_id, branch_id, ROUND(SUM(qty_remaining), 2) AS stock FROM batches
+      `SELECT product_id, branch_id, ROUND(SUM(qty_remaining), 2) AS stock,
+       ROUND(SUM(CASE WHEN qty_remaining > 0 AND status IN ('sealed','opened')
+         AND (expiry_date IS NULL OR expiry_date >= date('now','localtime')) THEN qty_remaining ELSE 0 END), 2) AS usable
+       FROM batches
        WHERE status IN ('sealed','opened') OR qty_remaining < 0 GROUP BY product_id, branch_id ORDER BY branch_id`
     )
-    .all() as { product_id: number; branch_id: number; stock: number }[]
+    .all() as { product_id: number; branch_id: number; stock: number; usable: number }[]
   const at = new Map<number, ProductWithStock['branches']>()
   // Kept in a branch: chosen for it, or it has boxes there anyway (moved by another laptop).
   const kept = new Map<number, Set<number>>()
@@ -50,7 +54,7 @@ export function listProducts(db: DB, opts: { includeInactive?: boolean; branchId
   for (const x of db.prepare('SELECT product_id, branch_id FROM product_branches WHERE active = 1').all() as { product_id: number; branch_id: number }[]) keep(x.product_id, x.branch_id)
   for (const { product_id, ...x } of parts) {
     keep(product_id, x.branch_id)
-    if (x.stock !== 0) at.set(product_id, [...(at.get(product_id) ?? []), x])
+    if (x.stock !== 0) at.set(product_id, [...(at.get(product_id) ?? []), { ...x, usable: round2(x.usable) }])
   }
   for (const r of rows) {
     r.stock = round2(r.stock)

@@ -102,7 +102,7 @@ describe('branches', () => {
     expect(listProducts(db, { branchId: z }).map((x) => [x.name, x.stock, x.sealed_boxes, x.next_expiry])).toEqual([['Filler', 0, 0, null]])
     receiveStock(db, user, { productId: p, boxes: 3, branchId: z, expiryDate: '2026-01-01' })
     expect([stock(db), stock(db, 1), stock(db, z)]).toEqual([10, 4, 6])
-    expect(listProducts(db)[0].branches).toEqual([{ branch_id: 1, stock: 4 }, { branch_id: z, stock: 6 }])
+    expect(listProducts(db)[0].branches).toEqual([{ branch_id: 1, stock: 4, usable: 4 }, { branch_id: z, stock: 6, usable: 0 }])
     expect(expiringBatches(db)[0].branch_name).toBe('Zayed')
     expect(() => receiveStock(db, user, { productId: p, boxes: 1, branchId: 99 })).toThrow('branch_not_found')
   })

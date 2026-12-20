@@ -91,14 +91,27 @@ function LangButton(): JSX.Element {
 
 /** Opening the search, the top bar's search box flies to the middle and becomes the search window (owner: one box,
  *  never two): the window starts exactly where the box is, as wide as it, and moves and widens to its place while the
- *  box hides. Closing just fades it, and the box is back. Without a box in the top bar (iPhone) it simply appears. */
+ *  box hides. Closing reverses the move. Without a box in the top bar (iPhone) it simply appears. */
+/** What a close left behind (its held end frames, the search field's sizes), so a quick reopen starts clean. */
+function clearFlight(): void {
+  for (const el of document.querySelectorAll<HTMLElement>('.mantine-Spotlight-content, .mantine-Spotlight-search, .mantine-Spotlight-content .mantine-Input-section, .mantine-Spotlight-content .mantine-Input-section svg')) {
+    el.getAnimations().forEach((a) => a.cancel())
+  }
+  const search = document.querySelector<HTMLElement>('.mantine-Spotlight-search')
+  if (search) for (const p of ['--cm-spotlight-input-height', '--input-height', '--input-size']) search.style.removeProperty(p)
+}
+
 function flyFromField(): void {
+  const root = document.documentElement
+  root.classList.remove('sp-back')
+  clearFlight()
   const f = document.querySelector<HTMLElement>('.topbar-search .mantine-Input-input')
   if (!f || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  document.documentElement.classList.add('sp-fly')
+  root.classList.add('sp-fly')
   const go = (tries: number): void => {
     const c = document.querySelector<HTMLElement>('.mantine-Spotlight-content')
     if (!c) return void (tries > 0 && requestAnimationFrame(() => go(tries - 1)))
+    clearFlight()
     const a = f.getBoundingClientRect()
     const b = c.getBoundingClientRect()
     c.animate(
@@ -118,19 +131,58 @@ const BACK_MS = 220
 function flyToField(): void {
   const root = document.documentElement
   const f = document.querySelector<HTMLElement>('.topbar-search .mantine-Input-input')
-  const c = document.querySelector<HTMLElement>('.mantine-Spotlight-content')
-  if (!f || !c || matchMedia('(prefers-reduced-motion: reduce)').matches) return void root.classList.remove('sp-fly', 'sp-back')
+  if (!f || matchMedia('(prefers-reduced-motion: reduce)').matches) return void root.classList.remove('sp-fly', 'sp-back')
   root.classList.add('sp-back')
-  const a = f.getBoundingClientRect()
-  const b = c.getBoundingClientRect()
-  c.animate(
-    [
-      { transform: 'translate(0, 0)', width: b.width + 'px', flexBasis: b.width + 'px', height: b.height + 'px' },
-      { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top - b.top}px)`, width: a.width + 'px', flexBasis: a.width + 'px', height: a.height + 'px' }
-    ],
-    { duration: BACK_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }
-  )
-  setTimeout(() => root.classList.remove('sp-fly', 'sp-back'), BACK_MS)
+  requestAnimationFrame(() => {
+    const c = document.querySelector<HTMLElement>('.mantine-Spotlight-content')
+    if (!root.classList.contains('sp-back')) return // reopened before this frame: nothing to close
+    if (!f.isConnected || !c) return void root.classList.remove('sp-fly', 'sp-back')
+    const a = f.getBoundingClientRect()
+    const b = c.getBoundingClientRect()
+    const motion: KeyframeAnimationOptions = { duration: BACK_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }
+    c.animate(
+      [
+        { transform: 'translate(0, 0)', width: b.width + 'px', flexBasis: b.width + 'px', height: b.height + 'px' },
+        { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top - b.top}px)`, width: a.width + 'px', flexBasis: a.width + 'px', height: a.height + 'px' }
+      ],
+      motion
+    )
+    const search = document.querySelector<HTMLElement>('.mantine-Spotlight-search')
+    if (search) {
+      const from = getComputedStyle(search)
+      const to = getComputedStyle(f)
+      search.style.setProperty('--cm-spotlight-input-height', from.height)
+      search.style.setProperty('--input-height', 'var(--cm-spotlight-input-height)')
+      search.style.setProperty('--input-size', 'var(--cm-spotlight-input-height)')
+      search.animate(
+        [
+          { '--cm-spotlight-input-height': from.height, fontSize: from.fontSize, lineHeight: from.lineHeight, paddingInlineStart: from.paddingInlineStart, paddingInlineEnd: from.paddingInlineEnd },
+          { '--cm-spotlight-input-height': to.height, fontSize: to.fontSize, lineHeight: to.lineHeight, paddingInlineStart: to.paddingInlineStart, paddingInlineEnd: to.paddingInlineEnd }
+        ],
+        motion
+      )
+      const section = search.parentElement?.querySelector<HTMLElement>('.mantine-Input-section')
+      const fieldSection = f.parentElement?.querySelector<HTMLElement>('.mantine-Input-section')
+      if (section && fieldSection) {
+        const fromSection = section.getBoundingClientRect()
+        const toSection = fieldSection.getBoundingClientRect()
+        section.animate(
+          [{ width: `${fromSection.width}px`, height: `${fromSection.height}px` }, { width: `${toSection.width}px`, height: `${toSection.height}px` }],
+          motion
+        )
+        const icon = section.querySelector<SVGElement>('svg')
+        const fieldIcon = fieldSection.querySelector<SVGElement>('svg')
+        if (icon && fieldIcon) {
+          const fromIcon = icon.getBoundingClientRect()
+          const toIcon = fieldIcon.getBoundingClientRect()
+          icon.animate(
+            [{ width: `${fromIcon.width}px`, height: `${fromIcon.height}px` }, { width: `${toIcon.width}px`, height: `${toIcon.height}px` }],
+            motion
+          )
+        }
+      }
+    }
+  })
 }
 
 function GlobalSearch(): JSX.Element {
@@ -156,7 +208,15 @@ function GlobalSearch(): JSX.Element {
       // A light dim instead of the default full-screen blur (the blur made the app stutter).
       overlayProps={{ blur: 0, backgroundOpacity: 0.3 }}
       // Shows at once and stays solid while closing: it flies in from the top-bar box and back into it (flyFromField, flyToField).
-      transitionProps={{ transition: { in: { opacity: 1 }, out: { opacity: 1 }, transitionProperty: 'opacity' }, duration: 0, exitDuration: BACK_MS }}
+      transitionProps={{
+        transition: { in: { opacity: 1 }, out: { opacity: 1 }, transitionProperty: 'opacity' },
+        duration: BACK_MS,
+        exitDuration: BACK_MS,
+        onExited: () => {
+          clearFlight()
+          document.documentElement.classList.remove('sp-fly', 'sp-back')
+        }
+      }}
       // Near the top, never in the middle: on iPhone/iPad the keyboard covers the lower half (the list of patients stops
       // above it, .mantine-Spotlight-actionsList in styles.css).
       centered={false}
@@ -232,6 +292,21 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
     const mo = new MutationObserver(label)
     mo.observe(box, { childList: true, characterData: true, subtree: true })
     return () => mo.disconnect()
+  }, [phone])
+  // The search sits in the exact middle of the window (owner): it is as wide as fits between the wider of the two sides
+  // (the clinic name, the buttons on the right), measured here as --topbar-side.
+  useEffect(() => {
+    const row = document.querySelector<HTMLElement>('.topbar-row')
+    if (!row) return
+    const measure = (): void => {
+      const kids = [...row.children].filter((x) => !x.classList.contains('topbar-search')) as HTMLElement[]
+      const side = Math.max(0, ...[kids[0], kids[kids.length - 1]].filter(Boolean).map((k) => k.getBoundingClientRect().width))
+      document.documentElement.style.setProperty('--topbar-side', Math.ceil(side) + 'px')
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    for (const k of row.children) ro.observe(k)
+    return () => ro.disconnect()
   }, [phone])
   // A small bouncing arrow wherever there is more to scroll to (scroll-hint.ts).
   useEffect(() => watchScrollHints(), [])
@@ -372,7 +447,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
       padding={0}
     >
       <AppShell.Header className="topbar">
-        <Group h="100%" px={phone ? 'sm' : 'md'} justify="space-between" wrap="nowrap">
+        <Group h="100%" px={phone ? 'sm' : 'md'} justify="space-between" wrap="nowrap" className="topbar-row">
           <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flexShrink: 1 }}>
             {settings?.clinicLogo && <img src={settings.clinicLogo} style={{ height: 36, maxWidth: 90, objectFit: 'contain' }} />}
             <Text fw={600} size={phone ? 'md' : 'lg'} truncate="end" maw={phone ? 150 : tiny ? 160 : 320}>

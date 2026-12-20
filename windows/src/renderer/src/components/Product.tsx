@@ -273,9 +273,11 @@ export function ProductForm({ opened, branches, branch, onClose, product, onSave
             <FreePick label={<L k="inventory.category" />} group="categories" keys={CATEGORIES} value={f.category ?? ''} onChange={(v) => set('category', v)} />
           </SimpleGrid>
           {branches.many && (
-            <Input.Wrapper label={<L k="branches.keptIn" />} labelProps={{ mb: 4 }}>
+            // One line, the label beside the branches (owner: the pop-up must not scroll with several branches).
+            <Group gap={10} wrap="nowrap" align="center" className="kept-in">
+              <Text size="sm" fw={500} style={{ whiteSpace: 'nowrap' }}><L k="branches.keptIn" /></Text>
               <Chip.Group multiple value={inside.map(String)} onChange={(v) => setInside(v.map(Number))}>
-                <Group gap={6}>
+                <Group gap={6} style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
                   {branches.list.map((b) => {
                     // Where it still has boxes it can't be taken away.
                     const has = !!(product as ProductWithStock | null)?.branches?.some((x) => x.branch_id === b.id)
@@ -283,7 +285,7 @@ export function ProductForm({ opened, branches, branch, onClose, product, onSave
                   })}
                 </Group>
               </Chip.Group>
-            </Input.Wrapper>
+            </Group>
           )}
 
           <ChoicePick k="inventory.inside" group="containers" keys={CONTAINERS} none={t('inventory.pick.none')} value={f.container ?? ''} onChange={(v) => set('container', v)} />

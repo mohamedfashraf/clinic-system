@@ -14,7 +14,7 @@ import { getPatient } from './patients'
 
 // ---------- Appointments ----------
 
-const APPT_STATUS = ['scheduled', 'done', 'cancelled', 'no_show']
+const APPT_STATUS = ['scheduled', 'arrived', 'done', 'cancelled', 'no_show']
 
 export function listAppointments(db: DB, from: string, to: string): Appointment[] {
   return db

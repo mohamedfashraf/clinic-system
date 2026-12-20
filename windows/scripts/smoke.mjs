@@ -49,6 +49,40 @@ try {
   await page.waitForSelector('text=المحصّل اليوم', { timeout: 15000 })
   await shot('04-dashboard')
 
+  step('global search closes with its return animation')
+  const searchField = page.locator('.topbar-search .mantine-Input-input')
+  if (!(await searchField.count())) throw new Error('the top-bar search field is missing')
+  await page.locator('.topbar-search').click()
+  await page.waitForFunction(() => document.documentElement.classList.contains('sp-fly'), null, { timeout: 5000 })
+  await page.waitForFunction(() => {
+    const content = document.querySelector('.mantine-Spotlight-content')
+    return !!content && !content.getAnimations().some((animation) => animation.playState === 'running')
+  }, null, { polling: 'raf', timeout: 5000 })
+  await page.evaluate(() => {
+    window.__cmOriginalAnimate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const animation = window.__cmOriginalAnimate.apply(this, args)
+      if (this.matches('.mantine-Spotlight-content')) {
+        const text = document.querySelector('.mantine-Spotlight-actionsList')
+        window.__cmSearchClose = {
+          duration: animation.effect.getTiming().duration,
+          closing: document.documentElement.classList.contains('sp-back'),
+          textFadeMs: text ? parseFloat(getComputedStyle(text).transitionDuration) * 1000 : Infinity
+        }
+      } else if (this.matches('.mantine-Spotlight-search') && window.__cmSearchClose) {
+        window.__cmSearchClose.inputDuration = animation.effect.getTiming().duration
+        const topbar = document.querySelector('.topbar-search .mantine-Input-input')
+        window.__cmSearchClose.inputHeight = animation.effect.getKeyframes().at(-1)?.['--cm-spotlight-input-height']
+        window.__cmSearchClose.topbarHeight = topbar?.getBoundingClientRect().height
+      }
+      return animation
+    }
+  })
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => window.__cmSearchClose?.duration === 220 && window.__cmSearchClose?.inputDuration === 220 && parseFloat(window.__cmSearchClose?.inputHeight) === window.__cmSearchClose?.topbarHeight && window.__cmSearchClose?.closing && window.__cmSearchClose?.textFadeMs <= 50, null, { polling: 'raf', timeout: 5000 })
+  await page.evaluate(() => { Element.prototype.animate = window.__cmOriginalAnimate })
+  await page.waitForFunction(() => !document.documentElement.classList.contains('sp-back'), null, { timeout: 5000 })
+
   step('add product + receive 3 boxes')
   await page.getByRole('link', { name: 'المخزون' }).click()
   await page.getByRole('button', { name: 'منتج جديد' }).first().click()
@@ -115,6 +149,71 @@ try {
   await page.waitForTimeout(800)
   const brs = await page.evaluate(() => window.api.invoke('branches:list').then((r) => r.data))
   if (brs.map((b) => b.boxes).join() !== '3,2') throw new Error('boxes per branch: ' + JSON.stringify(brs))
+  step('sale item is clearly unavailable after switching to a branch without it')
+  const branchPageHash = await page.evaluate(() => location.hash)
+  const branchCase = await page.evaluate(async () => {
+    const patientResult = await window.api.invoke('patients:create', { full_name: 'اختبار الفرع', phone: '01055554444' })
+    if (!patientResult.ok) throw new Error('could not create branch test patient: ' + JSON.stringify(patientResult))
+    let productsResult = await window.api.invoke('products:list')
+    const product = productsResult.data.find((p) => p.name === 'خيط خاص')
+    if (!product) throw new Error('missing main-branch-only sale product')
+    const received = await window.api.invoke('products:receive', { productId: product.id, boxes: 1, branchId: 1 })
+    if (!received.ok) throw new Error('could not stock the main-branch-only product: ' + JSON.stringify(received))
+    const [branchesResult, refreshedProducts] = await Promise.all([
+      window.api.invoke('branches:list'),
+      window.api.invoke('products:list')
+    ])
+    const main = branchesResult.data.find((b) => b.id === 1)
+    const other = branchesResult.data.find((b) => b.id !== 1)
+    const stockedProduct = refreshedProducts.data.find((p) => p.name === 'خيط خاص')
+    if (!main || !other || !stockedProduct) throw new Error('missing branch-sale test data')
+    return {
+      mainName: main.name || 'الفرع الرئيسي',
+      otherName: other.name,
+      mainUsable: stockedProduct.branches.find((b) => b.branch_id === main.id)?.usable ?? 0,
+      otherUsable: stockedProduct.branches.find((b) => b.branch_id === other.id)?.usable ?? 0,
+      unit: stockedProduct.unit
+    }
+  })
+  const saleQty = Number((branchCase.otherUsable + 0.5).toFixed(2))
+  if (saleQty <= 0 || saleQty > branchCase.mainUsable) throw new Error('invalid branch-sale test quantities: ' + JSON.stringify(branchCase))
+  await page.getByRole('link', { name: 'زيارة / بيع جديد' }).click()
+  const saleBranch = page.getByRole('textbox', { name: 'الفرع' })
+  await saleBranch.click()
+  await page.getByRole('option', { name: branchCase.mainName }).click()
+  await page.getByPlaceholder('ابحث واختر المريض').click()
+  await page.getByRole('option', { name: 'اختبار الفرع' }).click()
+  await page.getByPlaceholder('إضافة منتج').click()
+  await page.getByRole('option', { name: /خيط خاص/ }).click()
+  const branchLineQty = page.getByRole('textbox', { name: 'الكمية' }).last()
+  if ((await page.locator('.sale-qty-unit').last().textContent())?.trim() !== branchCase.unit) throw new Error('product unit is missing from the sale quantity field')
+  await branchLineQty.fill('')
+  if ((await branchLineQty.inputValue()) !== '') throw new Error('cleared sale quantity was replaced with zero')
+  await branchLineQty.fill(String(saleQty))
+  const qtyControls = page.locator('.sale-line .sale-num').first().locator('.mantine-NumberInput-control')
+  if (await qtyControls.count() !== 2) throw new Error('sale quantity increment/decrement controls are missing')
+  await qtyControls.first().click()
+  if (Number(await branchLineQty.inputValue()) !== saleQty + 1) throw new Error('sale quantity increment did not work')
+  await qtyControls.nth(1).click()
+  if (Number(await branchLineQty.inputValue()) !== saleQty) throw new Error('sale quantity decrement did not work')
+  await saleBranch.click()
+  await page.getByRole('option', { name: branchCase.otherName }).click()
+  await page.locator('.cm-toast-error').waitFor()
+  await page.locator('.cm-toast-error').getByText('تغيير الفرع', { exact: false }).waitFor()
+  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).waitFor()
+  if (await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).isEnabled()) throw new Error('sale can be saved with insufficient branch stock')
+  if (await page.getByRole('textbox', { name: 'الكمية' }).count()) throw new Error('branch switch did not remove the unavailable product')
+  await saleBranch.click()
+  await page.getByRole('option', { name: branchCase.mainName }).click()
+  if (await page.getByRole('textbox', { name: 'الكمية' }).count()) throw new Error('removed product unexpectedly returned after switching branches')
+  await page.getByPlaceholder('إضافة منتج').click()
+  await page.getByRole('option', { name: /خيط خاص/ }).click()
+  if ((await page.getByRole('textbox', { name: 'الوصف' }).last().getAttribute('aria-invalid')) !== 'false') throw new Error('available product was still invalid after re-adding')
+  await page.evaluate((hash) => (location.hash = hash), branchPageHash)
+  const inventoryBranch = page.getByRole('textbox', { name: 'الفرع' })
+  await inventoryBranch.click()
+  await page.getByRole('option', { name: branchCase.otherName }).click()
+  await page.getByRole('row', { name: /Juvederm/ }).waitFor()
   await page.getByRole('row', { name: /Juvederm/ }).getByText('Juvederm Voluma').click()
   await page.getByRole('dialog').getByRole('button', { name: 'تعديل الكمية' }).first().click()
   await page.getByRole('menuitem', { name: 'نقل إلى فرع آخر' }).click()
@@ -123,7 +222,7 @@ try {
   await page.getByRole('button', { name: 'نقل', exact: true }).click()
   await page.waitForTimeout(800)
   const movedTo = await page.evaluate(() => window.api.invoke('branches:list').then((r) => r.data))
-  if (movedTo.map((b) => b.boxes).join() !== '5,0') throw new Error('moved boxes: ' + JSON.stringify(movedTo))
+  if (movedTo.map((b) => b.boxes).join() !== '6,0') throw new Error('moved boxes: ' + JSON.stringify(movedTo))
   await page.keyboard.press('Escape')
   await page.waitForTimeout(400)
   // Two of them go back, so the rest of this run sees both branches.
@@ -193,10 +292,10 @@ try {
   await shot('07c-own-price')
   await page.locator('.sale-default').click()
   if ((await linePrice.inputValue()) !== '6,000') throw new Error('not back to the default price: ' + (await linePrice.inputValue()))
-  // The visit's details are small buttons that open their field (new sale, 2.4.0).
+  // The visit's details are small buttons that open a short pick list (2.5.0): something new is typed and picked with Enter.
   await page.locator('.detail-chip', { hasText: 'المنطقة المعالجة' }).click()
-  await page.locator('.mantine-Popover-dropdown input').fill('الخدود')
-  await page.keyboard.press('Escape')
+  await page.locator('.detail-pop input').fill('الخدود')
+  await page.keyboard.press('Enter')
   if (!(await page.locator('.detail-chip[data-filled]', { hasText: 'الخدود' }).count())) throw new Error('the area chip does not show what was typed')
   // 10% discount via the % switch, then back to amount
   await page.getByText('%', { exact: true }).click()
@@ -207,9 +306,10 @@ try {
   const paid = page.getByLabel('المدفوع الآن')
   await paid.fill('5000')
   await page.locator('.detail-chip', { hasText: 'تمت بواسطة' }).click()
-  const doneBy = page.locator('.mantine-Popover-dropdown input')
+  const doneBy = page.locator('.detail-pop input')
   await doneBy.fill('المساعدة نور')
-  await page.keyboard.press('Escape')
+  await page.locator('.detail-pop .pick-row', { hasText: 'المساعدة نور' }).click() // what was typed, picked with a click
+  if (!(await page.locator('.detail-chip[data-filled]', { hasText: 'المساعدة نور' }).count())) throw new Error('the done-by chip does not show the picked name')
   // hover an ⓘ help icon on the sale (the unit price's)
   await page.locator('.sale svg.lucide-info >> visible=true').first().hover()
   await page.waitForTimeout(600)

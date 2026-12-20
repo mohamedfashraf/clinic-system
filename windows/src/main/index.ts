@@ -286,6 +286,15 @@ function registerIpc(): void {
   handle('users:list', 'admin', () => auth.listUsers())
   // Names only, for the "Done by" picker on the sale screen (any logged-in user).
   handle('users:names', 'user', () => auth.listUsers().filter((x) => x.active).map((x) => x.display_name))
+  // The areas treated most often, for the quick picks of "Area treated" on the sale screen.
+  handle('invoices:areas', 'user', () =>
+    (getDb()
+      .prepare(
+        `SELECT TRIM(area_treated) AS a FROM invoices WHERE TRIM(COALESCE(area_treated, '')) <> ''
+         GROUP BY TRIM(area_treated) ORDER BY count(*) DESC, max(date) DESC LIMIT 5`
+      )
+      .all() as { a: string }[]).map((r) => r.a)
+  )
   handle<auth.UserInput>('users:create', 'admin', (p) => auth.createUser(p))
   handle<{ id: number; username?: string; displayName?: string; role?: 'admin' | 'staff'; access?: Page[] | null; active?: boolean; dev?: boolean; stock?: number }>('users:update', 'admin', (p) =>
     auth.updateUser(p.id, p)

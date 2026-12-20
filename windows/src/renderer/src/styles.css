@@ -1,6 +1,8 @@
 /* ---------- Corners: ONE rule for the whole app (CLAUDE.md "Corners"; tests/ui-rules.test.ts checks it) ----------
-   --cm-corner        the one corner, 12px, for everything standing on the page: cards, fields, buttons, menus, pop-ups,
+   --cm-corner        the one corner, 12px, for everything standing on the page: cards, fields, menus, pop-ups,
                       the side menu, the top bar (the theme's radius "sm" is the same 12px, App.tsx).
+   --cm-corner-button every button and every hover highlight, 8px (owner, 2026-12-20: rows, tabs, menu items, page-title buttons, buttons in cards and pop-ups, icon
+                      buttons, the menu's New sale all match). Set once at the end of this file, never per button.
    --cm-corner-tip    tooltips, 8px: a one-line tooltip is 32px tall, so 12 made it look like a pill (owner, 2026-12-19);
                       8 on 32 is the same shape as 12 on a 48px field.
    --cm-corner-small  small things that must never turn into pills or circles: labels, row highlights, the menu tab.
@@ -11,6 +13,7 @@
   --cm-corner: 12px;
   --cm-corner-small: 6px;
   --cm-corner-tip: 8px;
+  --cm-corner-button: 8px;
   --cm-corner-bar: 4px;
 }
 /* Field labels: 8px above their field, so the label clearly belongs to it without sitting on it. */
@@ -375,13 +378,13 @@ html.ios .mantine-Card-root > .navbar {
   background: var(--mantine-color-dark-6);
 }
 
-/* A control inside a field: 4px from every edge of it. */
+/* A control inside a field: 5px from every edge of it (owner: 3-4 was too tight). */
 .in-field {
   justify-content: flex-end;
-  padding-inline-end: 3px;
+  padding-inline-end: 4px; /* + the field's border = 5, the same as above and below */
 }
 .unit-switch {
-  height: 28px;
+  height: 24px;
   padding: 2px;
   background: var(--mantine-color-gray-light);
 }
@@ -389,7 +392,7 @@ html.ios .mantine-Card-root > .navbar {
   width: 42px;
 }
 .unit-switch .mantine-SegmentedControl-label {
-  height: 24px;
+  height: 20px;
   padding: 0;
   display: flex;
   align-items: center;
@@ -554,22 +557,22 @@ html.ios .mantine-Card-root > .navbar {
   pointer-events: none;
 }
 .mantine-Table-tbody .mantine-Table-tr[data-hover] > .mantine-Table-td:first-child::before {
-  inset-inline-start: 5px;
-  border-start-start-radius: 6px;
-  border-end-start-radius: 6px;
+  inset-inline-start: 3px; /* 1px border + 3 = 4 from the card edge: 12 - 4 = 8, the corners share one centre (nested rule) */
+  border-start-start-radius: var(--cm-corner-button);
+  border-end-start-radius: var(--cm-corner-button);
 }
 .mantine-Table-tbody .mantine-Table-tr[data-hover] > .mantine-Table-td:last-child::before {
-  inset-inline-end: 5px;
-  border-start-end-radius: 6px;
-  border-end-end-radius: 6px;
+  inset-inline-end: 3px;
+  border-start-end-radius: var(--cm-corner-button);
+  border-end-end-radius: var(--cm-corner-button);
 }
 .rows > button::before {
-  inset: 3px 5px;
-  border-radius: var(--cm-corner-small);
+  inset: 3px; /* 4 from the card edge with its border: 12 - 4 = 8 (nested rule) */
+  border-radius: var(--cm-corner-button);
 }
 .mantine-Tabs-tab::before {
   inset: 5px 4px;
-  border-radius: var(--cm-corner-small);
+  border-radius: var(--cm-corner-button);
 }
 .mantine-Table-tbody .mantine-Table-tr[data-hover]:hover > .mantine-Table-td::before,
 .rows > button:hover::before,
@@ -891,6 +894,11 @@ html.ios .mantine-Menu-dropdown {
 html.ios .mantine-Menu-dropdown,
 html.ios .mantine-Popover-dropdown {
   border-radius: var(--cm-corner);
+  border-color: var(--ios-line);
+}
+/* the pointer of a pop-up is part of it: same colour and line (owner: it did not blend in on the iPad) */
+html.ios .mantine-Popover-arrow {
+  background: var(--ios-card);
   border-color: var(--ios-line);
 }
 html.ios .mantine-Menu-item {
@@ -1780,6 +1788,11 @@ html.ios .mantine-Drawer-body {
   padding-bottom: calc(var(--mb-padding, 16px) + var(--sab));
 }
 /* Just under the top bar, so the keyboard never covers it (the list stops above the keyboard, Layout.tsx). */
+@property --cm-spotlight-input-height {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 50px;
+}
 /* While the search is open, its box in the top bar is hidden: it flew to the middle (Layout.tsx, flyFromField). The
    results come in once it has arrived. */
 html.sp-fly .topbar-search {
@@ -2216,8 +2229,12 @@ html.ios .sidenav .sidenav-edge {
 }
 .sidenav-rule {
   height: 1px;
-  margin: 10px 8px;
+  margin: 13px 8px;
   background: var(--mantine-color-default-border);
+}
+/* The same space above and below every line, 13px (owner). New sale has 3px of its own under it, so the first line takes 3 less. */
+.sidenav-group:first-child .sidenav-rule {
+  margin-top: 10px;
 }
 .sidenav .mantine-NavLink-label,
 .sidenav .sidenav-label,
@@ -2323,20 +2340,14 @@ html:not(.ios)[data-mantine-color-scheme='dark'] .topbar .mantine-TextInput-inpu
 }
 /* The search: between the clinic name and the buttons, taking the room left over (it can never run into them).
    On a wide window there is room for it in the exact middle of the top bar. */
+/* The search is always in the exact middle of the window (owner): as wide as fits between the wider of the two sides
+   (--topbar-side, measured in Layout.tsx) with 24px to spare, at most 440px. */
 html:not(.iphone) .topbar-search {
-  flex: 1 1 0;
-  min-width: 120px;
-  max-width: 440px;
-  margin-inline: 16px;
-}
-@media (min-width: 1400px) {
-  html:not(.iphone) .topbar-search {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 440px;
-    margin: 0;
-  }
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(120px, calc(100vw - 2 * var(--topbar-side, 400px) - 48px), 440px);
+  margin: 0;
 }
 .bell-count .mantine-Indicator-indicator {
   font-size: 10px;
@@ -2434,7 +2445,8 @@ html.ios .preauth-footer {
 .mantine-Input-section .mantine-Button-root,
 .mantine-Input-section .mantine-ActionIcon-root,
 .mantine-PasswordInput-visibilityToggle {
-  border-radius: max(calc(var(--mantine-radius-sm) - 4px), calc(var(--mantine-radius-sm) / 2));
+  /* !important: inside a field the nested rule wins over the 8px of every other button */
+  border-radius: max(calc(var(--mantine-radius-sm) - 4px), calc(var(--mantine-radius-sm) / 2)) !important;
 }
 /* ...and the switch's own inside (2px padding). */
 .unit-switch .mantine-SegmentedControl-indicator,
@@ -3331,7 +3343,7 @@ html.sp-back .mantine-Spotlight-actionsList,
 html.sp-back .mantine-Spotlight-empty,
 html.sp-back .mantine-Spotlight-footer {
   opacity: 0;
-  transition: opacity 80ms ease;
+  transition: opacity 35ms ease-out;
 }
 html.sp-back .mantine-Spotlight-content {
   overflow: hidden;
@@ -3503,6 +3515,7 @@ html .changes-bar.checkout.checkout {
 }
 .checkout .co-save {
   margin-inline-start: auto;
+  align-self: center;
 }
 /* Fields on the dark bar: dark, with light text. */
 .checkout .mantine-Input-input {
@@ -3566,6 +3579,25 @@ html .changes-bar.checkout.checkout {
 .checkout .mantine-SegmentedControl-indicator,
 .checkout .mantine-SegmentedControl-control {
   border-radius: calc(var(--cm-corner-small) - 2px);
+}
+/* A switch inside a field takes its height from the field: 5px from the top, the bottom and the side on every screen
+   (owner: on the iPad the field is taller and the gaps were 6 / 6 / 5). */
+.in-field .unit-switch {
+  height: calc(var(--input-height) - 10px);
+}
+.in-field .unit-switch .mantine-SegmentedControl-label {
+  height: calc(var(--input-height) - 14px);
+}
+/* The EGP/% switch inside a 6px field, 5px from its edges: half the field corner (nested rule); its own inside 2px less.
+   Its track is a visible step lighter than the bar, so its edge (and the even gap around it) can be seen. */
+.checkout .in-field .mantine-SegmentedControl-root.unit-switch {
+  background: rgba(255, 255, 255, 0.09);
+  border-radius: calc(var(--cm-corner-small) / 2) !important;
+}
+.checkout .unit-switch .mantine-SegmentedControl-indicator,
+.checkout .unit-switch .mantine-SegmentedControl-control,
+.checkout .unit-switch .mantine-SegmentedControl-label {
+  border-radius: calc(var(--cm-corner-small) / 3);
 }
 /* The bar keeps one row (owner: it must fit): Remaining sits under the total, the receipt language is a chip, and on a
    narrow bar Save is just "Save". */
@@ -3682,3 +3714,210 @@ html.fit .fits .dash .whole .table-box {
     min-height: 130px;
   }
 }
+/* New product on a short window with several branches (owner: no scrolling pop-up): the choice buttons are a little
+   lower. */
+@media (max-height: 700px) {
+  .mantine-Modal-body [role='radio'].mantine-Button-root {
+    height: 30px;
+  }
+}
+/* iPhone/iPad: the column titles that stay on top while a list scrolls get the card's own colour (owner: the rows
+   showed through them; on iOS the titles were see-through). */
+html.ios.fit .fits .table-box > table > thead,
+html.ios.fit .fits .mantine-Card-root.fill > table > thead {
+  background: var(--ios-card);
+}
+/* Dashboard numbers: their row is laid out by the page's width (Dashboard.tsx, SimpleGrid type="container"). */
+.dash-stats {
+  container-type: inline-size;
+  flex-shrink: 0;
+}
+/* Dashboard on a short window (owner: a card was out of the layout): every card can go down to its title and one whole
+   row, the chart to a slim strip, and the number cards are lower, so the page always fits. */
+@media (max-height: 760px) {
+  html.fit .fits .dash > .col > .mantine-Card-root:has(.table-box) {
+    min-height: 112px;
+  }
+  html.fit .fits .dash > .col > .mantine-Card-root.grow:has(.dash-chart) {
+    min-height: 128px !important;
+  }
+  html.fit .fits .dash .dash-chart {
+    min-height: 40px !important;
+  }
+  .dash-stats .stat {
+    padding-block: 10px;
+  }
+}
+/* Smaller windows (owner: "card and text size does not get small"): the whole app (text, fields, buttons, spacing, all
+   of Mantine's sizes) scales down a little, in two steps, so a small laptop sees the same layout, just smaller. Never
+   below 88%, so text stays readable. Not on iPhone/iPad: they have their own sizes. */
+@media (max-width: 1279px), (max-height: 799px) {
+  html:not(.ios) {
+    --mantine-scale: 0.94;
+  }
+}
+@media (max-width: 1099px), (max-height: 699px) {
+  html:not(.ios) {
+    --mantine-scale: 0.88;
+  }
+}
+/* The side menu keeps its exact room when the app scales down (owner: the folded menu's + was crushed): 240 open,
+   76 folded, as in Layout.tsx; its card inside is measured in px. */
+html:not(.ios) .mantine-AppShell-root:has(.sidenav[data-open]) {
+  --app-shell-navbar-width: 240px;
+  --app-shell-navbar-offset: 240px;
+}
+html:not(.ios) .mantine-AppShell-root:has(.sidenav:not([data-open])) {
+  --app-shell-navbar-width: 76px;
+  --app-shell-navbar-offset: 76px;
+}
+/* Folded menu: the + sits in the middle of its button at full size (no side padding to squeeze it). */
+.sidenav:not([data-open]) .sidenav-new {
+  padding-inline: 0;
+}
+.sidenav:not([data-open]) .sidenav-new .mantine-Button-inner {
+  justify-content: center;
+}
+/* Corners never scale (owner: every button's corner must match): Mantine's corner is the app's ONE corner, 12px, at
+   every window size, the same as --cm-corner. */
+html {
+  --mantine-radius-sm: var(--cm-corner);
+  --mantine-radius-default: var(--cm-corner);
+}
+/* Recent sales as small receipts side by side (owner chose B). They sit 16px inside their card, so they take the small
+   corner (nesting rule). Next to the chart they are one row (the rest is under View all), so the card is always one
+   row high and never cut; staff without the chart see every sale, row after row. */
+.sale-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+.sale-tiles.one-row {
+  grid-template-rows: auto;
+  grid-auto-rows: 0;
+  row-gap: 0;
+  overflow: hidden;
+}
+.sale-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--cm-corner-small);
+  transition: background-color 120ms ease;
+}
+.sale-tile:hover {
+  background: var(--mantine-color-default-hover);
+}
+.sale-tiles.one-row .sale-tile:nth-child(n + 2) {
+  border-color: var(--mantine-color-default-border);
+}
+html.fit .fits .dash > .col > .mantine-Card-root.sales-card {
+  flex: none;
+  min-height: 0;
+}
+
+/* Dashboard, today's appointments (owner chose "Next up"): the next visit big with its buttons, the rest of the day as rows. */
+.next-up {
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--cm-corner-small);
+  background: var(--mantine-color-default-hover);
+}
+.appt-rows > [data-past] {
+  opacity: 0.55;
+}
+.appt-count {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+/* A field that is selected: a calm mid-grey edge, not the black (white in dark mode) of the main button (owner, 2026-12-20). */
+html .mantine-Input-input {
+  --input-bd-focus: var(--mantine-color-gray-5);
+}
+html[data-mantine-color-scheme='dark'] .mantine-Input-input {
+  --input-bd-focus: var(--mantine-color-dark-2);
+}
+
+/* The visit-detail pop-ups (DetailChip, owner chose A): name on top, quick picks, a field for something new. Everything
+   inside sits 3px from the edge: 1px border + 3 = 4, 12 - 4 = 8, the button corner (nested rule). */
+.detail-pop.mantine-Popover-dropdown {
+  padding: 3px;
+}
+.detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 6px 10px 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.detail-head-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mantine-color-dimmed);
+}
+.pick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 14px;
+  border-radius: var(--cm-corner-button);
+  transition: background-color 120ms ease;
+}
+.pick-row:hover,
+.pick-row[data-selected] {
+  background: var(--mantine-color-default-hover);
+}
+.pick-row[data-selected] {
+  font-weight: 600;
+}
+.pick-row-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pick-sep {
+  height: 1px;
+  margin: 3px 7px;
+  background: var(--mantine-color-default-border);
+}
+.detail-pop .mantine-Input-input {
+  border-radius: var(--cm-corner-button);
+}
+.detail-pop .detail-body {
+  padding: 0 0 0;
+}
+.detail-pop .detail-body .mantine-DatePicker-levelsGroup {
+  padding: 0 4px 4px;
+}
+
+/* Every button AND every hover highlight has the same corner (owner, 2026-12-20): buttons, menu and list choices. Wins over
+   any corner set elsewhere. (Row and tab highlights use the same variable above.) Things deeper inside a card follow the
+   nested rule instead: the side menu items, New sale and the sales tiles are 9-13px from their card edge, so 12 / 2 = 6. */
+.sidenav .sidenav-new,
+.sidenav .sidenav-link,
+.sale-tile {
+  border-radius: var(--cm-corner-small) !important;
+}
+.mantine-Button-root,
+.mantine-ActionIcon-root,
+.mantine-Menu-item,
+.mantine-Combobox-option,
+.mantine-NavLink-root {
+  border-radius: var(--cm-corner-button) !important;
+}
+

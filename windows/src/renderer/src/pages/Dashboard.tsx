@@ -10,7 +10,6 @@ import {
   SegmentedControl,
   SimpleGrid,
   Stack,
-  Table,
   Text,
   Title,
   Tooltip as MTooltip,
@@ -33,11 +32,9 @@ import {
 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useTranslation } from 'react-i18next'
-import { Person } from '../components/Person'
 import { BackupStatusBox, useBackupStatus } from '../components/BackupStatus'
 import { Amount } from '../components/Amount'
-import { DocNo } from '../components/DocNo'
-import type { DashboardData } from '@shared/types'
+import type { Appointment, DashboardData } from '@shared/types'
 import { call, showError } from '../api'
 import { axisMoney, daysUntil, docNo, money, qty, short, timeOf } from '../format'
 import { useLiveTick } from '../live'
@@ -48,7 +45,6 @@ import { DashboardSkeleton } from '../components/Loading'
 import PatientForm from '../components/PatientForm'
 import InvoiceDrawer from '../components/InvoiceDrawer'
 import { SectionCard } from '../components/SectionCard'
-import { TableBox } from '../components/TableBox'
 import { StatCard } from '../components/StatCard'
 
 /** One stat card. The number is the card; `extra` holds the comparison badge or a hint. */
@@ -77,10 +73,11 @@ export default function Dashboard(): JSX.Element {
   const [chart, setChart] = useState<'month' | 'year'>('month')
   const [newPatient, setNewPatient] = useState(false)
   const [invoiceId, setInvoiceId] = useState<number | null>(null)
+  const [again, setAgain] = useState(0)
 
   useEffect(() => {
     call<DashboardData>('reports:dashboard', { currency: cur }).then(setD).catch(showError)
-  }, [tick, cur])
+  }, [tick, cur, again])
 
   const backup = useBackupStatus(isAdmin)
 
@@ -202,6 +199,30 @@ export default function Dashboard(): JSX.Element {
       ? d.daily.map((x) => ({ label: x.day.slice(8), revenue: x.revenue }))
       : d.monthly.map((x) => ({ label: x.month.slice(2), revenue: x.revenue }))
 
+  // Today's appointments: the next visit still to come (or going on now) is shown big, with its buttons.
+  const now = Date.now()
+  const at0 = (a: Appointment): number => new Date(a.start_at.replace(' ', 'T')).getTime()
+  const next = d.todayAppointments.find((a) => a.status === 'scheduled' && at0(a) + (a.duration_min || 30) * 60000 > now)
+  const untilText = (a: Appointment): string => {
+    const min = Math.round((at0(a) - now) / 60000)
+    if (min <= 0) return t('dashboard.nowOn')
+    return min < 60 ? t('dashboard.inMin', { n: min }) : t('dashboard.inHours', { h: Math.floor(min / 60), m: min % 60 })
+  }
+  const setStatus = (a: Appointment, status: Appointment['status']): void => {
+    call('appointments:save', { ...a, status }).then(() => setAgain((x) => x + 1)).catch(showError)
+  }
+  const remindAppt = (a: Appointment): void => {
+    call('app:whatsapp', {
+      phone: a.patient_phone,
+      text: t('appointments.reminderText', {
+        name: a.patient_name,
+        clinic: (rtl && settings?.clinicNameAr) || settings?.clinicName,
+        date: a.start_at.slice(0, 10),
+        time: timeOf(a.start_at)
+      })
+    }).catch(showError)
+  }
+
   const appointments = can('appointments') && (
             <Section
               className="grow whole"
@@ -219,34 +240,83 @@ export default function Dashboard(): JSX.Element {
                   </Button>
                 </Empty>
               ) : (
-                <div className="rows">
-                  {d.todayAppointments.map((a) => (
-                    <UnstyledButton
-                      key={a.id}
-                      onClick={() => can('patients') && nav(`/patients/${a.patient_id}`)}
-                      style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}
-                    >
-                      <Group wrap="nowrap" gap="md">
-                        <Text fw={600} className="num" w={76}>
-                          {timeOf(a.start_at)}
+                <>
+                  {next && (
+                    <div className="next-up">
+                      <Text size="xs" c="dimmed" className="num">
+                        {t('dashboard.nextUp')} · {untilText(next)} · {timeOf(next.start_at)}
+                      </Text>
+                      <Text fw={600} size="lg" truncate>
+                        {next.patient_name}
+                      </Text>
+                      {next.type && (
+                        <Text size="sm" c="dimmed" truncate>
+                          {next.type}
                         </Text>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <Text fw={500} truncate>
-                            {a.patient_name}
-                          </Text>
-                          {a.type && (
-                            <Text size="xs" c="dimmed" truncate>
-                              {a.type}
-                            </Text>
-                          )}
-                        </div>
-                        <Badge variant="light" color={a.status === 'done' ? 'teal' : a.status === 'scheduled' ? 'dark' : 'gray'}>
-                          {t(`appointments.status.${a.status}`)}
-                        </Badge>
+                      )}
+                      <Group gap={8} mt={10} wrap="nowrap">
+                        <Button size="compact-sm" onClick={() => setStatus(next, 'arrived')}>
+                          {t('appointments.status.arrived')}
+                        </Button>
+                        {can('patients') && (
+                          <Button size="compact-sm" variant="default" onClick={() => nav(`/patients/${next.patient_id}`)}>
+                            {t('dashboard.openFile')}
+                          </Button>
+                        )}
+                        {next.patient_phone && (
+                          <MTooltip label={t('appointments.reminder')}>
+                            <ActionIcon variant="default" size={26} aria-label={t('appointments.reminder')} onClick={() => remindAppt(next)}>
+                              <MessageCircle size={14} />
+                            </ActionIcon>
+                          </MTooltip>
+                        )}
                       </Group>
-                    </UnstyledButton>
-                  ))}
-                </div>
+                    </div>
+                  )}
+                  <div className="rows appt-rows">
+                    {d.todayAppointments
+                      .filter((a) => a.id !== next?.id)
+                      .map((a) => (
+                        <UnstyledButton
+                          key={a.id}
+                          onClick={() => can('patients') && nav(`/patients/${a.patient_id}`)}
+                          data-past={['done', 'cancelled', 'no_show'].includes(a.status) || undefined}
+                        >
+                          <Group wrap="nowrap" gap="md">
+                            <Text fw={600} className="num" w={76}>
+                              {timeOf(a.start_at)}
+                            </Text>
+                            <Text fw={500} truncate style={{ flex: 1, minWidth: 0 }}>
+                              {a.patient_name}
+                            </Text>
+                            {a.status === 'arrived' ? (
+                              <Button
+                                size="compact-xs"
+                                variant="default"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setStatus(a, 'done')
+                                }}
+                              >
+                                {t('appointments.status.arrived')} · {t('appointments.status.done')}
+                              </Button>
+                            ) : (
+                              <Text size="xs" c="dimmed" truncate maw="40%">
+                                {a.status === 'scheduled' ? a.type : t(`appointments.status.${a.status}`)}
+                              </Text>
+                            )}
+                          </Group>
+                        </UnstyledButton>
+                      ))}
+                  </div>
+                  <Text size="xs" c="dimmed" className="num appt-count">
+                    {t('dashboard.dayCount', {
+                      total: d.todayAppointments.length,
+                      done: d.todayAppointments.filter((a) => a.status === 'done').length,
+                      left: d.todayAppointments.filter((a) => a.status === 'scheduled' || a.status === 'arrived').length
+                    })}
+                  </Text>
+                </>
               )}
             </Section>
   )
@@ -285,8 +355,10 @@ export default function Dashboard(): JSX.Element {
 
       {isAdmin && <BackupStatusBox s={backup} quiet />}
 
-      {/* Stats: one style for all */}
-      <SimpleGrid cols={{ base: 2, md: isAdmin ? 4 : 2 }} spacing="sm">
+      {/* Stats: one style for all. One row of four whenever the page is 640px wide or more (owner: on a small window two
+          rows took half the height); the width of the page, not the window, decides. */}
+      <div className="dash-stats">
+      <SimpleGrid type="container" cols={{ base: 2, '640px': isAdmin ? 4 : 2 }} spacing={{ base: 'sm' }}>
         {isAdmin && (
           <Stat
             label={t('dashboard.todayRevenue')}
@@ -323,6 +395,7 @@ export default function Dashboard(): JSX.Element {
           }
         />}
       </SimpleGrid>
+      </div>
 
       {/* Two columns of equal height: the chart (staff: the sales) and today's appointments take the free space. */}
       <div className="dash">
@@ -365,7 +438,7 @@ export default function Dashboard(): JSX.Element {
               </Section>
             )}
             {can('invoices') && <Section
-              className={isAdmin ? 'whole' : 'grow whole'}
+              className={isAdmin ? 'sales-card' : 'grow sales-card'}
               title={t('dashboard.recentSales')}
               action={
                 <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/invoices')}>
@@ -380,35 +453,29 @@ export default function Dashboard(): JSX.Element {
                   </Button>
                 </Empty>
               ) : (
-                <TableBox>
-                  <Table highlightOnHover verticalSpacing={6} className="recent-sales">
-                    <Table.Tbody>
-                      {d.recentSales.map((s) => {
-                        const remaining = Math.round((s.total - s.paid) * 100) / 100
-                        return (
-                          <Table.Tr key={s.invoice_id} className="clickable-row" onClick={() => setInvoiceId(s.invoice_id)}>
-                            <Table.Td><Person name={s.patient_name} sub={<span className="num">{s.date}</span>} /></Table.Td>
-                            <Table.Td w={90}><DocNo n={s.number} /></Table.Td>
-                            <Table.Td className="num" ta="end" fw={600}>
-                              {money(s.total, s.currency)}
-                            </Table.Td>
-                            <Table.Td ta="end" style={{ whiteSpace: "nowrap" }}>
-                              {remaining > 0 ? (
-                                <Badge size="sm" variant="light" color="red">
-                                  <span className="word">{t('invoice.remaining')} </span>{money(remaining, s.currency)}
-                                </Badge>
-                              ) : (
-                                <Badge size="sm" variant="light" color="teal">
-                                  {t('invoice.payFull')}
-                                </Badge>
-                              )}
-                            </Table.Td>
-                          </Table.Tr>
-                        )
-                      })}
-                    </Table.Tbody>
-                  </Table>
-                </TableBox>
+                // The last sales as small receipts side by side (owner chose B): one row next to the chart, so nothing is
+                // ever cut; staff (no chart) see them all, in as many rows as it takes.
+                <div className={isAdmin ? 'sale-tiles one-row' : 'sale-tiles'}>
+                  {d.recentSales.map((s) => {
+                    const remaining = Math.round((s.total - s.paid) * 100) / 100
+                    return (
+                      <UnstyledButton key={s.invoice_id} className="sale-tile" onClick={() => setInvoiceId(s.invoice_id)}>
+                        <Text fw={600} size="lg" className="num" truncate>{money(s.total, s.currency)}</Text>
+                        <Group gap={6} wrap="nowrap" justify="space-between">
+                          <Text size="sm" truncate>{s.patient_name}</Text>
+                          {remaining > 0 ? (
+                            <Badge size="sm" variant="light" color="red" style={{ flexShrink: 0 }}>
+                              {money(remaining, s.currency)} {t('dashboard.left')}
+                            </Badge>
+                          ) : (
+                            <Badge size="sm" variant="light" color="teal" style={{ flexShrink: 0 }}>{t('invoice.payFull')}</Badge>
+                          )}
+                        </Group>
+                        <Text size="xs" c="dimmed" className="num" truncate>{docNo(s.number)} · {s.date}</Text>
+                      </UnstyledButton>
+                    )
+                  })}
+                </div>
               )}
             </Section>}
         </div>

@@ -1,6 +1,6 @@
 import { useLiveTick } from '../live'
 import { L } from '../components/FieldLabel'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ActionIcon,
@@ -45,19 +45,22 @@ import { codeText } from '../exceptions'
 import { currencyLabel, docNo, money, parseYmd, qty as fmtQty, ymd } from '../format'
 import { useSession } from '../session'
 import { PatientPicker } from '../components/common'
-import { DetailChip } from '../components/DetailChip'
+import { DetailChip, NoteBox, PickList } from '../components/DetailChip'
 import { Amount } from '../components/Amount'
 import { Empty } from '../components/Empty'
 import { BranchSelect, useBranches, useMyBranch } from '../components/Branches'
+import { keptInBranch, usableInBranch, usableInOtherBranches } from '../sale-stock'
+import type { SaleProductStock } from '../sale-stock'
 import PatientForm from '../components/PatientForm'
 import { METHODS, ReceiptActions, ReceiptView } from '../components/InvoiceDrawer'
 
-interface Line extends Omit<InvoiceItemInput, 'unitPrice'> {
+interface Line extends Omit<InvoiceItemInput, 'unitPrice' | 'qty'> {
   /** '' = not typed yet (sale in another currency). */
   unitPrice: number | ''
+  qty: number | ''
   key: number
   unit?: string
-  stock?: number
+  productStock?: SaleProductStock
   /** Catalog price, in the main currency. In another currency the price is typed; nothing is converted. */
   basePrice?: number
 }
@@ -138,6 +141,7 @@ export default function NewInvoice(): JSX.Element {
   // Who did the procedure (doctor or assistant). Printed on the receipt.
   const [performedBy, setPerformedBy] = useState(user?.displayName ?? '')
   const [staffNames, setStaffNames] = useState<string[]>([])
+  const [areas, setAreas] = useState<string[]>([])
   const tick = useLiveTick()
   // Products come out of the branch this device works in.
   const branches = useBranches()
@@ -158,6 +162,7 @@ export default function NewInvoice(): JSX.Element {
   useEffect(() => {
     call<Service[]>('services:list').then(setServices).catch(showError)
     call<string[]>('users:names').then(setStaffNames).catch(() => {})
+    call<string[]>('invoices:areas').then(setAreas).catch(() => {})
   }, [tick])
   useEffect(() => {
     // Two branches picked quickly: only the last answer counts.
@@ -202,8 +207,8 @@ export default function NewInvoice(): JSX.Element {
   const addProduct = (p: ProductWithStock): void =>
     setLines((l) => {
       const existing = l.find((x) => x.kind === 'product' && x.productId === p.id)
-      if (existing) return l.map((x) => (x === existing ? { ...x, qty: Math.round((Number(x.qty) + (p.usual_qty ?? 1)) * 100) / 100 } : x))
-      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: p.usual_qty ?? 1, unitPrice: startPrice(p.sell_price), basePrice: p.sell_price, unit: p.unit, stock: p.stock }]
+      if (existing) return l.map((x) => (x === existing ? { ...x, qty: Math.round((Number(x.qty) + (p.usual_qty ?? 1)) * 100) / 100, productStock: p } : x))
+      return [...l, { key: keySeq++, kind: 'product', productId: p.id, description: p.name, qty: p.usual_qty ?? 1, unitPrice: startPrice(p.sell_price), basePrice: p.sell_price, unit: p.unit, productStock: p }]
     })
 
   const addCustom = (): void => setLines((l) => [...l, { key: keySeq++, kind: 'custom', description: '', qty: 1, unitPrice: foreign ? '' : 0 }])
@@ -253,6 +258,39 @@ export default function NewInvoice(): JSX.Element {
     } finally {
       setBusy(false)
     }
+  }
+
+  const hasStockIssue = (line: Line): boolean => {
+    if (line.kind !== 'product') return false
+    const product = products.find((p) => p.id === line.productId) ?? line.productStock
+    return !product || !keptInBranch(product, branchId) || Number(line.qty) > usableInBranch(product, branchId)
+  }
+  const stockIssue = lines.some(hasStockIssue)
+  // Picking another branch (only the person's own pick, never a branch list that changed on its own): a product that
+  // branch does not keep goes, with where it is instead. One it keeps but has too little of (even none) stays and is
+  // marked (owner): the amount can be lowered, or the branch changed back.
+  const pickBranch = (to: number): void => {
+    setBranch(to)
+    if (!branches.many || to === branch) return
+    const removed = lines.filter((line) => {
+      if (line.kind !== 'product') return false
+      const product = products.find((p) => p.id === line.productId) ?? line.productStock
+      return !product || !keptInBranch(product, to)
+    })
+    if (!removed.length) return
+    const removedKeys = new Set(removed.map((line) => line.key))
+    setLines((current) => current.filter((line) => !removedKeys.has(line.key)))
+    const alternatives = removed.flatMap((line) => {
+      const product = products.find((p) => p.id === line.productId) ?? line.productStock
+      return product
+        ? usableInOtherBranches(product, to).map((x) => `${line.description} — ${branches.name(x.branch_id)}: ${fmtQty(x.usable)} ${line.unit ?? ''}`)
+        : []
+    })
+    showError(new Error(t('invoice.branchRemovedToast', {
+      branch: branches.name(to),
+      products: removed.map((line) => line.description).join(', '),
+      availability: alternatives.length ? t('invoice.otherBranchStock', { branches: alternatives.join(' · ') }) : ''
+    })))
   }
 
   // ---------- success screen: what to do next, in one click ----------
@@ -332,9 +370,15 @@ export default function NewInvoice(): JSX.Element {
   )
 
   const lineRow = (l: Line): JSX.Element => {
-    // As it is now, in the chosen branch.
-    const stock = products.find((p) => p.id === l.productId)?.stock ?? l.stock
-    const over = l.kind === 'product' && stock !== undefined && Number(l.qty) > stock
+    const productStock = l.kind === 'product' ? products.find((p) => p.id === l.productId) ?? l.productStock : undefined
+    const stock = productStock ? usableInBranch(productStock, branchId) : 0
+    const kept = productStock ? keptInBranch(productStock, branchId) : false
+    const over = l.kind === 'product' && (!productStock || !kept || Number(l.qty) > stock)
+    const stockText = !branches.many
+      ? t('invoice.inStock', { qty: fmtQty(stock), unit: l.unit ?? '' })
+      : kept
+        ? t('invoice.stockAtBranch', { branch: branches.name(branchId), qty: fmtQty(stock), unit: l.unit ?? '' })
+        : t('invoice.inStock', { qty: fmtQty(stock), unit: l.unit ?? '' })
     // A typed price holds for this sale only; the default one is shown next to it, one tap away.
     const changed = !foreign && l.basePrice != null && l.unitPrice !== l.basePrice
     return (
@@ -349,7 +393,21 @@ export default function NewInvoice(): JSX.Element {
           readOnly={l.kind === 'product'}
           error={over ? ' ' : undefined}
         />
-        <NumberInput w={100} className="sale-num" label={t('common.qty')} aria-label={t('common.qty')} placeholder={t('common.qty')} value={l.qty} onChange={(v) => update(l.key, { qty: Number(v) || 0 })} min={0} decimalScale={2} rightSection={<Text size="xs" c="dimmed">{l.unit}</Text>} rightSectionWidth={l.unit ? 42 : undefined} error={over} />
+        <NumberInput
+          w={100}
+          className="sale-num"
+          label={t('common.qty')}
+          aria-label={t('common.qty')}
+          placeholder={t('common.qty')}
+          value={l.qty}
+          onChange={(v) => update(l.key, { qty: v === '' ? '' : Number(v) || 0 })}
+          min={0}
+          decimalScale={2}
+          leftSection={l.unit ? <Text size="xs" c="dimmed" className="sale-qty-unit">{l.unit}</Text> : undefined}
+          leftSectionWidth={l.unit ? 34 : undefined}
+          leftSectionPointerEvents="none"
+          error={over}
+        />
         <NumberInput w={130} className="sale-num" label={<L k="invoice.unitPrice" />} aria-label={t('invoice.unitPrice')} placeholder={t('invoice.unitPrice')} value={l.unitPrice} onChange={(v) => update(l.key, { unitPrice: v === '' ? '' : Number(v) || 0 })} error={l.unitPrice === '' || undefined} min={0} decimalScale={2} thousandSeparator="," />
         <Text w={120} pt={8} ta="end" className="num sale-sum" fw={500}>
           {m((Number(l.qty) || 0) * (Number(l.unitPrice) || 0))}
@@ -361,30 +419,32 @@ export default function NewInvoice(): JSX.Element {
       {/* Stock on a small line under the row, so the boxes stay aligned and the name is not cut off. */}
       {(l.kind === 'product' || changed || (foreign && l.basePrice != null)) && (
         <Group gap="xs" px={4} justify="space-between">
-        <Text size="xs" c={over ? 'orange.8' : 'dimmed'}>
-          {[
-            l.kind === 'product' && t('invoice.inStock', { qty: fmtQty(stock ?? 0), unit: l.unit ?? '' }),
-            foreign && l.basePrice != null && t('invoice.catalogPrice', { price: money(l.basePrice) })
-          ].filter(Boolean).join(' · ')}
-        </Text>
-        {changed && (
-          <Button type="button" size="compact-xs" variant="default" className="sale-default" leftSection={<IconReset size={12} />} onClick={() => update(l.key, { unitPrice: l.basePrice })}>
-            {t('invoice.backToDefault', { price: money(l.basePrice!) })}
-          </Button>
-        )}
+          <Text size="xs" c={over ? 'orange.8' : 'dimmed'}>
+            {[
+              l.kind === 'product' && stockText,
+              foreign && l.basePrice != null && t('invoice.catalogPrice', { price: money(l.basePrice) })
+            ].filter(Boolean).join(' · ')}
+          </Text>
+          {changed && (
+            <Button type="button" size="compact-xs" variant="default" className="sale-default" leftSection={<IconReset size={12} />} onClick={() => update(l.key, { unitPrice: l.basePrice })}>
+              {t('invoice.backToDefault', { price: money(l.basePrice!) })}
+            </Button>
+          )}
         </Group>
       )}
       </Stack>
     )
   }
 
-  const canSubmit = !!patientId && lines.length > 0 && lines.every((l) => l.description && Number(l.qty) > 0 && l.unitPrice !== '')
+  const canSubmit = !!patientId && lines.length > 0 && !stockIssue && lines.every((l) => l.description && Number(l.qty) > 0 && l.unitPrice !== '')
 
   // Why Save can't be pressed yet, as its tooltip.
   const waitFor = !patientId
     ? t('invoice.choosePatient')
     : lines.length === 0
       ? t('invoice.noItems')
+      : stockIssue
+        ? t('invoice.branchShortage', { branch: branches.name(branchId) })
       : lines.some((l) => l.unitPrice === '')
         ? t('invoice.typePrices', { currency: currencyLabel(currency) })
         : null
@@ -424,7 +484,7 @@ export default function NewInvoice(): JSX.Element {
             {branches.many && (
               <Group gap={8} wrap="nowrap" className="sale-branch">
                 <Text size="sm" c="dimmed">{t('branches.takeFrom')}</Text>
-                <BranchSelect b={branches} value={branch} onChange={(v) => setBranch(v ?? 1)} w={180} />
+                <BranchSelect b={branches} value={branch} onChange={(v) => pickBranch(v ?? 1)} w={180} />
               </Group>
             )}
           </Group>
@@ -459,9 +519,9 @@ export default function NewInvoice(): JSX.Element {
               options={products.map((p) => ({
                 value: String(p.id),
                 label: [p.name, p.brand].filter(Boolean).join(' · '),
-                right: `${fmtQty(p.stock)} ${p.unit}`,
-                warn: p.stock <= p.min_stock_alert,
-                disabled: p.stock <= 0
+                right: `${fmtQty(p.usable)} ${p.unit}`,
+                warn: p.usable <= p.min_stock_alert,
+                disabled: p.usable <= 0
               }))}
               onPick={(id) => {
                 const p = products.find((x) => x.id === id)
@@ -495,30 +555,41 @@ export default function NewInvoice(): JSX.Element {
           {/* The visit's details: optional, so small chips that open their field when needed. */}
           <Group gap={6} className="sale-details">
             <Text size="xs" c="dimmed" me={4}>{t('invoice.visitDetails')}</Text>
-            <DetailChip label={t('invoice.areaTreated')} value={area}>
-              <TextInput label={<L k="invoice.areaTreated" />} value={area} onChange={(e) => setArea(e.currentTarget.value)} data-autofocus />
+            <DetailChip label={t('invoice.areaTreated')} value={area} onClear={() => setArea('')}>
+              {(close) => <PickList items={areas.map((v) => ({ value: v }))} value={area} onPick={(v) => { setArea(v); close() }} other={t('invoice.otherArea')} />}
             </DetailChip>
-            <DetailChip label={t('invoice.nextFollowup')} value={followup} width="auto">
+            <DetailChip label={t('invoice.nextFollowup')} value={followup} onClear={() => setFollowup(null)} width="auto">
               {(close) => (
-                <Stack gap={6}>
+                <div className="detail-body">
+                  {/* quick picks first, the calendar under them for any other day (owner chose A) */}
+                  <Group gap={6} mb={8} wrap="nowrap">
+                    {([['w1', 7, 0], ['w2', 14, 0], ['m1', 0, 1], ['m3', 0, 3]] as const).map(([k, days, months]) => {
+                      const d = new Date()
+                      d.setMonth(d.getMonth() + months, d.getDate() + days)
+                      const v = ymd(d)
+                      return (
+                        <Button key={k} size="compact-sm" variant={followup === v ? 'filled' : 'default'} onClick={() => { setFollowup(v); close() }}>
+                          {t(`invoice.followIn.${k}`)}
+                        </Button>
+                      )
+                    })}
+                  </Group>
                   {/* The calendar itself (owner: no field that opens a second calendar); a day picked = done. */}
                   <DatePicker value={parseYmd(followup)} minDate={new Date()} onChange={(d) => { setFollowup(ymd(d as Date | null)); close() }} />
-                  {followup && <Button size="compact-sm" variant="subtle" color="gray" onClick={() => { setFollowup(null); close() }}>{t('invoice.noFollowup')}</Button>}
-                </Stack>
+                </div>
               )}
             </DetailChip>
-            <DetailChip label={t('invoice.performedBy')} value={performedBy}>
-              <Autocomplete label={<L k="invoice.performedBy" />} data={staffNames} value={performedBy} onChange={setPerformedBy} comboboxProps={{ withinPortal: false }} data-autofocus />
+            <DetailChip label={t('invoice.performedBy')} value={performedBy} onClear={() => setPerformedBy('')}>
+              {(close) => <PickList items={staffNames.map((v) => ({ value: v }))} value={performedBy} onPick={(v) => { setPerformedBy(v); close() }} other={t('invoice.someoneElse')} />}
             </DetailChip>
-            <DetailChip label={t('common.notes')} value={notes} width={340}>
-              <Textarea label={<L k="common.notes" />} autosize minRows={3} value={notes} onChange={(e) => setNotes(e.currentTarget.value)} data-autofocus />
+            <DetailChip label={t('common.notes')} value={notes} onClear={() => setNotes('')} width={340}>
+              {(close) => <NoteBox value={notes} onChange={setNotes} close={close} />}
             </DetailChip>
-            <DetailChip label={t('invoice.doctorNotes')} value={doctorNotes} width={340}>
-              <Textarea label={<L k="invoice.doctorNotes" />} autosize minRows={3} value={doctorNotes} onChange={(e) => setDoctorNotes(e.currentTarget.value)} data-autofocus />
+            <DetailChip label={t('invoice.doctorNotes')} value={doctorNotes} hint={t('invoice.doctorNotesHint')} width={340}>
+              {(close) => <NoteBox value={doctorNotes} onChange={setDoctorNotes} close={close} />}
             </DetailChip>
             <DetailChip label={t('invoice.receiptShort')} value={lang === 'ar' ? 'العربية' : 'English'} width={240}>
-              <Text size="sm" fw={500} mb={6}>{t('invoice.receiptLang')}</Text>
-              <SegmentedControl fullWidth value={lang} onChange={(v) => setLang(v as Lang)} data={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
+              {(close) => <PickList items={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} value={lang} onPick={(v) => { setLang(v as Lang); close() }} />}
             </DetailChip>
             {settings?.email.enabled && (
               <Checkbox size="xs" ms="xs" label={t('invoice.emailDoctor')} checked={emailDoctor} onChange={(e) => setEmailDoctor(e.currentTarget.checked)} />
