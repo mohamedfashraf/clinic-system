@@ -4,12 +4,14 @@
    --cm-corner-tip    tooltips, 8px: a one-line tooltip is 32px tall, so 12 made it look like a pill (owner, 2026-12-19);
                       8 on 32 is the same shape as 12 on a 48px field.
    --cm-corner-small  small things that must never turn into pills or circles: labels, row highlights, the menu tab.
+   --cm-corner-bar    chart marks, 4px: bars, share bars, the colour keys of a chart.
    --mantine-radius-sm "the corner here": 12 on the page, smaller inside a card or a pop-up (see "Nested corners" at the
                       end). Use it for anything that can sit inside a card; never type a corner size by hand. */
 :root {
   --cm-corner: 12px;
   --cm-corner-small: 6px;
   --cm-corner-tip: 8px;
+  --cm-corner-bar: 4px;
 }
 /* Field labels: 8px above their field, so the label clearly belongs to it without sitting on it. */
 .mantine-InputWrapper-label {
@@ -2567,4 +2569,601 @@ button[data-done]::after {
   0% { opacity: 0; }
   10%, 85% { opacity: 1; }
   100% { opacity: 0; }
+}
+
+/* ---------- Pages fit the screen (owner, 2026-12-20): only tables and lists scroll ----------
+   html.fit = a laptop or iPad window tall enough (Layout). A page opts in by marking its main card .fits: the page then
+   stands still and the card's TableBox scrolls, with its header row kept on top. Without .fits a page scrolls as before,
+   so nothing is ever cut off. */
+.table-box {
+  width: calc(100% + 2 * var(--card-padding));
+  margin-inline: calc(-1 * var(--card-padding));
+}
+.table-box > table {
+  width: 100%;
+}
+.mantine-Card-root > .table-box > table > * > tr > :first-child {
+  padding-inline-start: var(--card-padding);
+}
+.mantine-Card-root > .table-box > table > * > tr > :last-child {
+  padding-inline-end: var(--card-padding);
+}
+.mantine-Card-root:has(> .table-box:last-child) {
+  padding-bottom: 0;
+}
+.mantine-Card-root > .table-box:not(:first-child) > table > thead > tr {
+  border-top: 1px solid var(--row-line);
+}
+.fill > .table-box > table > tbody > tr:last-child {
+  border-bottom: 1px solid var(--table-border-color, var(--mantine-color-default-border));
+}
+html.fit .page-scroll:has(> .fits) {
+  overflow: hidden;
+}
+html.fit .page-scroll > .fits {
+  flex: 1 1 0;
+  min-height: 0;
+}
+html.fit .fits {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html.fit .fits .table-box {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+html.fit .fits .table-box > table > thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+/* The rows' own scrollbar sits inside the card's edge, not on the outline. */
+html.fit .fits .table-box {
+  scrollbar-gutter: stable;
+}
+/* The last row's line would double the card's bottom edge once the rows scroll. */
+html.fit .fits > .table-box > table > tbody > tr:last-child {
+  border-bottom: 0;
+}
+/* Inside a page that fits, every .fill (a tab's panel, the card in it) passes the height on instead of growing. */
+html.fit .fits .fill,
+html.fit .fits.fill > .mantine-Tabs-panel {
+  flex: 1 1 0;
+  min-height: 0;
+}
+/* Pages with tabs (patient file, Settings): the open tab takes the height that is left. A card with no TableBox
+   scrolls as a whole (its table's header row stays on top); Settings' card keeps its tab bar and scrolls the open tab,
+   with the save bar always in view at the bottom. */
+html.fit .fits .fill > .mantine-Tabs-panel {
+  flex: 1 1 0;
+  min-height: 0;
+}
+html.fit .fits .mantine-Card-root.fill:not(:has(.table-box)):not(:has(> .mantine-Tabs-panel)) {
+  overflow: auto;
+}
+html.fit .fits .mantine-Card-root.fill > table > thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+html.fit .fits .mantine-Card-root.fill > .mantine-Tabs-panel {
+  overflow: auto;
+  margin-inline: calc(-1 * var(--card-padding));
+  padding-inline: var(--card-padding);
+}
+html.fit .fits .mantine-Card-root.fill > .mantine-Tabs-panel > .save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--mantine-color-body);
+  padding-bottom: var(--card-padding);
+  margin-bottom: calc(-1 * var(--card-padding));
+}
+:root[data-mantine-color-scheme='dark'] .fits .mantine-Card-root.fill > .mantine-Tabs-panel > .save-bar {
+  background: var(--mantine-color-dark-6);
+}
+/* Dashboard on a laptop or iPad: the two columns take the height that is left. The chart gives up room first (never
+   under about 220px), recent sales scroll in their card, and the right column's cards scroll on their own. */
+html.fit .fits > .dash {
+  flex: 1 1 0;
+  min-height: 0;
+}
+html.fit .fits .dash > .col {
+  min-height: 0;
+}
+html.fit .fits .dash > .col > .mantine-Card-root {
+  flex-shrink: 1;
+  min-height: 0;
+}
+html.fit .fits .dash > .col > .mantine-Card-root.grow {
+  min-height: 220px;
+}
+html.fit .fits .dash > .col > .mantine-Card-root:has(.table-box) {
+  min-height: 140px;
+}
+html.fit .fits .dash > .col:last-child > .mantine-Card-root {
+  overflow: auto;
+}
+/* Settings: the changes bar (owner chose it). Nothing until something changes, then it rises at the bottom of the
+   card: Undo and Save, then "Saved" for a moment. It sits 24px inside the card, so it keeps the full corner; the buttons
+   in it are 8px from its edge, so they take the small corner (nesting rule). On a phone it stays above the home bar. */
+.mantine-Card-root.fill:has(> .changes-bar) {
+  position: relative;
+}
+.changes-bar {
+  position: fixed;
+  inset-inline: 24px;
+  bottom: calc(24px + var(--sab, 0px));
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px;
+  padding-inline-start: 16px;
+  border-radius: var(--cm-corner);
+  background: var(--mantine-color-dark-7);
+  color: var(--mantine-color-gray-0);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 200ms ease;
+}
+html.fit .changes-bar {
+  position: absolute;
+  max-width: 640px;
+  margin-inline: auto;
+}
+.changes-bar[data-shown] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.changes-bar[data-done] {
+  justify-content: center;
+  color: #4ade80;
+}
+.changes-bar .mantine-Button-root {
+  border-radius: var(--cm-corner-small);
+}
+.changes-bar .mantine-Button-root.cb-undo {
+  background: transparent;
+  color: var(--mantine-color-gray-0);
+  border-color: var(--mantine-color-dark-4);
+}
+.changes-bar .mantine-Button-root.cb-save {
+  border: 0;
+  padding-inline: 16px;
+  background: var(--mantine-color-gray-0);
+  color: var(--mantine-color-dark-9);
+}
+.changes-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fb923c;
+  flex-shrink: 0;
+}
+:root[data-mantine-color-scheme='dark'] .changes-bar {
+  background: var(--mantine-color-dark-4);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+/* Room under the last field, so the bar never covers it. */
+html.fit .fits .mantine-Card-root.fill:has(> .changes-bar[data-shown]) > .mantine-Tabs-panel {
+  padding-bottom: 80px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .changes-bar { transition: none; }
+}
+/* Insights (owner: no page scroll): the number cards, then one card with tabs that takes the height that is left.
+   The chart fills its tab; the profit table and each list scroll by themselves. On a phone everything just stacks. */
+.insights-tabs .tabs-end {
+  margin-inline-start: auto;
+  align-self: center;
+  padding-bottom: 4px;
+}
+.chart-fill {
+  width: 100%;
+  height: 240px;
+  direction: ltr;
+}
+.insight-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px 32px;
+}
+html.fit .insights-tabs .mantine-Card-root.fill > .mantine-Tabs-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+html.fit .insights-tabs .mantine-Card-root.fill > .mantine-Tabs-panel[style*='none'] {
+  display: none;
+}
+html.fit .insights-tabs .chart-fill {
+  flex: 1 1 0;
+  min-height: 160px;
+  height: auto;
+}
+html.fit .insights-tabs .insight-cols {
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+html.fit .insights-tabs .insight-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html.fit .insights-tabs .insight-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding-inline-end: 4px;
+}
+.profit-table {
+  margin-top: var(--mantine-spacing-sm);
+}
+/* Insights look (owner chose it, 2026-12-20): black for what matters, greys for the rest, green/red only for good/bad.
+   The chart colours, light and dark: 1 = the main ink, then lighter greys. */
+:root {
+  --cm-chart-1: #18181b;
+  --cm-chart-2: #a1a1aa;
+  --cm-chart-3: #d4d4d8;
+  --cm-chart-4: #e4e4e7;
+  --cm-chart-5: #f1f1f2;
+  --cm-track: #f4f4f5;
+}
+:root[data-mantine-color-scheme='dark'] {
+  --cm-chart-1: #fafafa;
+  --cm-chart-2: #8b8b93;
+  --cm-chart-3: #52525b;
+  --cm-chart-4: #3f3f46;
+  --cm-chart-5: #2f2f35;
+  --cm-track: #2a2a2f;
+}
+.insight-stats > .mantine-Card-root {
+  gap: 2px;
+}
+.change {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+  margin-top: 4px;
+}
+.change[data-tone='good'] { color: var(--mantine-color-green-7); }
+.change[data-tone='bad'] { color: var(--mantine-color-red-7); }
+:root[data-mantine-color-scheme='dark'] .change[data-tone='good'] { color: #4ade80; }
+:root[data-mantine-color-scheme='dark'] .change[data-tone='bad'] { color: #f87171; }
+.change-vs {
+  font-weight: 400;
+  color: var(--mantine-color-dimmed);
+  margin-inline-start: 3px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: var(--mantine-spacing-md);
+  flex-shrink: 0;
+}
+.fact {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: var(--cm-corner);
+  background: var(--mantine-color-gray-0);
+  border: 1px solid var(--mantine-color-gray-1);
+}
+:root[data-mantine-color-scheme='dark'] .fact {
+  background: var(--mantine-color-dark-7);
+  border-color: var(--mantine-color-dark-5);
+}
+.fact[data-tone='good'] .mantine-Text-root:first-child { color: var(--mantine-color-green-7); }
+.fact[data-tone='bad'] .mantine-Text-root:first-child { color: var(--mantine-color-red-7); }
+.insight-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+.insight-split > .chart-fill {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+.insight-split > .insight-col {
+  flex: 0 1 280px;
+  min-width: 220px;
+}
+html.fit .insights-tabs .insight-split {
+  flex: 1 1 0;
+  min-height: 0;
+  flex-wrap: nowrap;
+}
+.track {
+  height: 8px;
+  flex: 1;
+  min-width: 40px;
+  background: var(--cm-track);
+  border-radius: var(--cm-corner-bar);
+  overflow: hidden;
+}
+.track > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--cm-corner-bar);
+  background: var(--cm-chart-2);
+}
+.track > i[data-first] {
+  background: var(--cm-chart-1);
+}
+.ranked {
+  display: flex;
+  flex-direction: column;
+}
+.rank-row {
+  display: grid;
+  grid-template-columns: 18px minmax(70px, 1.2fr) auto minmax(40px, 2fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.rank-row:last-child { border-bottom: 0; }
+.rank-no, .rank-note {
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+}
+.rank-value { text-align: end; }
+.weekdays {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wk-row .wk-name { width: 44px; flex-shrink: 0; }
+.wk-row .track { height: 12px; }
+.chart-legend {
+  display: flex;
+  gap: 16px;
+  margin-top: var(--mantine-spacing-lg);
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+}
+.chart-legend span { display: flex; align-items: center; gap: 6px; }
+.key-line {
+  display: block;
+  width: 16px;
+  border-top: 2px solid var(--cm-chart-1);
+}
+.key-line.dashed { border-top: 2px dashed var(--cm-chart-2); }
+.chart-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  font-size: 12px;
+  background: var(--mantine-color-body);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--cm-corner-tip);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+.chart-tip .dim { color: var(--mantine-color-dimmed); }
+.share-bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  border-radius: var(--cm-corner-bar);
+  overflow: hidden;
+}
+.share-bar > i { display: block; min-width: 4px; }
+.share-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+}
+.share-keys span, .ring-keys > div { display: flex; align-items: center; gap: 6px; }
+.share-keys i, .ring-keys i {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--cm-corner-bar);
+  flex-shrink: 0;
+}
+.share-keys b { color: var(--mantine-color-text); font-weight: 600; }
+.ring {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.ring-chart {
+  position: relative;
+  width: 150px;
+  height: 150px;
+  flex-shrink: 0;
+  direction: ltr;
+}
+.ring-mid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.ring-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-width: 120px;
+  max-width: 220px;
+}
+.ring-keys b { margin-inline-start: auto; font-weight: 600; }
+.margin-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+}
+.margin-top { display: flex; justify-content: space-between; gap: 8px; }
+.empty-tile {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--cm-corner);
+  background: var(--mantine-color-gray-1);
+  color: var(--mantine-color-dimmed);
+  margin-bottom: 4px;
+}
+.empty-tile[data-good] {
+  background: #f0fdf4;
+  color: #15803d;
+}
+:root[data-mantine-color-scheme='dark'] .empty-tile { background: var(--mantine-color-dark-5); }
+:root[data-mantine-color-scheme='dark'] .empty-tile[data-good] { background: #0f2a1a; color: #4ade80; }
+/* Insights: the columns run the full height that is left, split by thin lines (owner turned down a card for each,
+   2026-12-20), so nothing floats at the top of a half-empty card. The ring and empty messages are centred. */
+.insights-tabs .insight-cols > .insight-col,
+.insights-tabs .insight-split > .insight-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html.fit .insights-tabs .insight-cols > .insight-col + .insight-col,
+html.fit .insights-tabs .insight-split > .insight-col {
+  border-inline-start: 1px solid var(--mantine-color-default-border);
+  padding-inline-start: 24px;
+}
+.insights-tabs .rank-row {
+  padding: 10px 0;
+}
+.insights-tabs .insight-rows {
+  display: flex;
+  flex-direction: column;
+}
+.insights-tabs .insight-col > .empty,
+.insights-tabs .insight-rows > .empty {
+  flex: 1;
+}
+.insights-tabs .ring {
+  flex: 1;
+  justify-content: center;
+  align-content: center;
+  gap: 28px;
+}
+.insights-tabs .ring-chart {
+  width: 180px;
+  height: 180px;
+}
+.insights-tabs .weekdays {
+  flex: 1;
+  justify-content: space-around;
+}
+.insights-tabs .chart-legend {
+  margin-top: 12px;
+}
+/* Insights on a laptop or iPad: the columns use the very grid of the three facts above (owner: the lines must match),
+   so every dividing line sits under the edge of a fact box and every title starts where the fact's text starts.
+   Two columns: the first takes two thirds (under two facts), the second one third. */
+html.fit .insights-tabs .insight-cols,
+html.fit .insights-tabs .insight-split {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+}
+html.fit .insights-tabs .insight-cols:not(.three) > :first-child,
+html.fit .insights-tabs .insight-split > :first-child {
+  grid-column: span 2;
+}
+html.fit .insights-tabs .insight-cols > .insight-col,
+html.fit .insights-tabs .insight-split > .insight-col {
+  padding-inline: 14px;
+}
+html.fit .insights-tabs .insight-cols > .insight-col + .insight-col,
+html.fit .insights-tabs .insight-split > .insight-col {
+  padding-inline-start: 14px;
+}
+html.fit .insights-tabs .insight-split > .chart-fill {
+  min-width: 0;
+  height: auto;
+}
+.insights-tabs .ring {
+  flex-direction: column;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 20px;
+}
+.insights-tabs .ring-keys {
+  width: 100%;
+  max-width: 240px;
+  flex: none;
+}
+/* "More below" (scroll-hint.ts): a small arrow in a soft tile, bouncing at the bottom middle of whatever scrolls,
+   while part of it is still below. It stays in place (sticky) and takes no room; clicks go through it. */
+[data-more]::after {
+  content: '';
+  position: sticky;
+  bottom: 10px;
+  z-index: 4;
+  display: block;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin: -28px auto 0;
+  border-radius: var(--cm-corner-tip);
+  pointer-events: none;
+  background-color: var(--mantine-color-body);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  border: 1px solid var(--mantine-color-default-border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  animation: cm-more 1.6s ease-in-out infinite;
+}
+:root[data-mantine-color-scheme='dark'] [data-more]::after {
+  background-color: var(--mantine-color-dark-5);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23d4d4d8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+/* A table's box: the arrow sits below the rows, not inside the table's grid. */
+table[data-more]::after { display: none; }
+@keyframes cm-more {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-more]::after { animation: none; }
+}
+/* The dividing line sits exactly in the middle of the 12px gap between the fact boxes above (owner). */
+html.fit .insights-tabs .insight-cols > .insight-col + .insight-col,
+html.fit .insights-tabs .insight-split > .insight-col {
+  border-inline-start: 0;
+  position: relative;
+}
+html.fit .insights-tabs .insight-cols > .insight-col + .insight-col::before,
+html.fit .insights-tabs .insight-split > .insight-col::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -6.5px;
+  width: 1px;
+  background: var(--mantine-color-default-border);
 }

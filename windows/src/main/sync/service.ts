@@ -450,6 +450,20 @@ export async function newer(): Promise<{ version: string; name: string } | null>
   return best
 }
 
+/** Since when each device has been behind. A device that stays behind while it looks online is asleep (an iPad in
+ *  the background keeps its line for a while): after BEHIND_MS it counts as away, not as "catching up". */
+const behindSince = new Map<string, number>()
+const BEHIND_MS = 20_000
+function stillBehind(id: string, done: boolean): boolean {
+  if (done) {
+    behindSince.delete(id)
+    return false
+  }
+  const at = behindSince.get(id) ?? Date.now()
+  behindSince.set(id, at)
+  return Date.now() - at > BEHIND_MS
+}
+
 export async function devices(): Promise<SyncOverview> {
   const c = need()
   const known = roster(db!)
@@ -470,8 +484,8 @@ export async function devices(): Promise<SyncOverview> {
       const other = note?.check ?? null
       const check: SyncCheck | null = mine || d.blocked || d.pending || !s ? null
         : !other ? 'unknown'
-        : done(ours) && done(other) ? (other.fp.h === ours.fp.h ? 'same' : 'differ')
-        : connected ? 'catching' : 'away'
+        : done(ours) && done(other) ? (stillBehind(d.id, true), other.fp.h === ours.fp.h ? 'same' : 'differ')
+        : connected && !stillBehind(d.id, false) ? 'catching' : 'away'
       if (check) checks.push(check)
       return { pending: d.pending ? new Date(d.exp!).toISOString() : null, id: d.id, letter: d.letter, name: d.name, blocked: d.blocked, me: mine, connected: !!s && !d.blocked && (mine || !!x?.connected), user: note?.user ?? null, userName: name(note?.user ?? null), version: note?.version ?? null, users: d.users ?? null, seen: x?.seen ? new Date(x.seen).toISOString() : null, behind: x && s ? Math.max(0, s.top - x.ack) : 0, check, diff: check === 'differ' ? differs(ours.fp, other!.fp) : [] }
     }),
@@ -480,8 +494,9 @@ export async function devices(): Promise<SyncOverview> {
     today: s?.today ?? { requests: 0, rows: 0 },
     perDay: s?.perDay ?? { requests: 0, rows: 0 },
     online: !!s,
-    // The worst of all: not the same, else still catching up, else the same (laptops that never said are left out).
-    check: checks.includes('differ') ? 'differ' : checks.includes('catching') || (checks.includes('away') && !checks.includes('same')) ? 'catching' : checks.includes('same') ? 'same' : null,
+    // The worst of all: not the same, else still catching up, else one that is off (it gets everything when it opens),
+    // else the same (laptops that never said are left out). "Catching up" only while a device is really receiving.
+    check: checks.includes('differ') ? 'differ' : checks.includes('catching') ? 'catching' : checks.includes('away') ? 'away' : checks.includes('same') ? 'same' : null,
     checkedAt: new Date().toISOString()
   }
 }

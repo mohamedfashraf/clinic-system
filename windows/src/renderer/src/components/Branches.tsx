@@ -4,6 +4,7 @@ import { ArrowLeftRight, MapPin, PackagePlus, Pencil, Plus, Search, Trash2 } fro
 import { useTranslation } from 'react-i18next'
 import type { Batch, Branch, Product, ProductWithStock } from '@shared/types'
 import { call, showError, showOk } from '../api'
+import { TableBox } from './TableBox'
 import { useKept } from '../kept'
 import { useLiveTick } from '../live'
 import { pulse } from '../pulse'
@@ -235,50 +236,52 @@ export function BranchesTab({ b, onOpen, onAdded }: { b: Branches; onOpen: (id: 
     call('branches:delete', x.id).catch(showError)
   }
   return (
-    <Card withBorder className="fill">
+    <Card withBorder className="fill fits">
       <Group justify="space-between" mb="sm" wrap="nowrap">
         <Text size="sm" c="dimmed">{t('branches.hint')}</Text>
         {isAdmin && <Button size="xs" style={{ flexShrink: 0 }} leftSection={<Plus size={14} />} onClick={() => setEditing({ name: '' })}>{t('branches.add')}</Button>}
       </Group>
-      <Table highlightOnHover>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>{t('branches.branch')}</Table.Th>
-            <Table.Th w={160}>{t('inventory.boxes')}</Table.Th>
-            {isAdmin && <Table.Th w={100} />}
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {b.list.map((x) => (
-            <Table.Tr key={x.id} data-pulse={`branch-${x.id}`} className="clickable-row" onClick={() => onOpen(x.id)}>
-              <Table.Td fw={500}>
-                <Group gap={8} wrap="nowrap">
-                  <MapPin size={16} style={{ flexShrink: 0 }} />
-                  {b.name(x.id)}
-                  {x.id === 1 && !!x.name && <Badge size="xs" variant="light" color="gray">{t('branches.mainShort')}</Badge>}
-                </Group>
-              </Table.Td>
-              <Table.Td className="num">{x.boxes}</Table.Td>
-              {isAdmin && (
-                <Table.Td onClick={(e) => e.stopPropagation()}>
-                  <Group gap={4} justify="flex-end" wrap="nowrap">
-                    <Tooltip label={t('branches.rename')}>
-                      <ActionIcon variant="subtle" aria-label={t('branches.rename')} onClick={() => setEditing({ id: x.id, name: x.name })}><Pencil size={16} /></ActionIcon>
-                    </Tooltip>
-                    {x.id !== 1 && (
-                      <Tooltip label={t('common.delete')}>
-                        <ActionIcon variant="subtle" color="red" aria-label={t('common.delete')} onClick={() => void remove(x)}><Trash2 size={16} /></ActionIcon>
-                      </Tooltip>
-                    )}
+      <TableBox>
+        <Table highlightOnHover>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t('branches.branch')}</Table.Th>
+              <Table.Th w={160}>{t('inventory.boxes')}</Table.Th>
+              {isAdmin && <Table.Th w={100} />}
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {b.list.map((x) => (
+              <Table.Tr key={x.id} data-pulse={`branch-${x.id}`} className="clickable-row" onClick={() => onOpen(x.id)}>
+                <Table.Td fw={500}>
+                  <Group gap={8} wrap="nowrap">
+                    <MapPin size={16} style={{ flexShrink: 0 }} />
+                    {b.name(x.id)}
+                    {x.id === 1 && !!x.name && <Badge size="xs" variant="light" color="gray">{t('branches.mainShort')}</Badge>}
                   </Group>
                 </Table.Td>
-              )}
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-      {b.list.length === 0 && <ListSkeleton rows={2} />}
-      <BranchModal branch={editing} onClose={() => setEditing(null)} onAdded={onAdded} />
+                <Table.Td className="num">{x.boxes}</Table.Td>
+                {isAdmin && (
+                  <Table.Td onClick={(e) => e.stopPropagation()}>
+                    <Group gap={4} justify="flex-end" wrap="nowrap">
+                      <Tooltip label={t('branches.rename')}>
+                        <ActionIcon variant="subtle" aria-label={t('branches.rename')} onClick={() => setEditing({ id: x.id, name: x.name })}><Pencil size={16} /></ActionIcon>
+                      </Tooltip>
+                      {x.id !== 1 && (
+                        <Tooltip label={t('common.delete')}>
+                          <ActionIcon variant="subtle" color="red" aria-label={t('common.delete')} onClick={() => void remove(x)}><Trash2 size={16} /></ActionIcon>
+                        </Tooltip>
+                      )}
+                    </Group>
+                  </Table.Td>
+                )}
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+        {b.list.length === 0 && <ListSkeleton rows={2} />}
+        <BranchModal branch={editing} onClose={() => setEditing(null)} onAdded={onAdded} />
+      </TableBox>
     </Card>
   )
 }

@@ -10,6 +10,7 @@ import { IS_IOS } from '../components/AppFooter'
 import { Person } from '../components/Person'
 import type { Amounts, PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
+import { TableBox } from '../components/TableBox'
 import { amountsText, fileNo } from '../format'
 import { Amount } from '../components/Amount'
 import { PageHeader } from '../components/common'
@@ -74,7 +75,7 @@ export default function Patients(): JSX.Element {
           </Text>
         )}
       </Group>}
-      <Card withBorder className="fill">
+      <Card withBorder className="fill fits">
         <TextInput
           mb="md"
           leftSection={<IconSearch size={16} />}
@@ -86,64 +87,66 @@ export default function Patients(): JSX.Element {
           }}
           autoFocus={!IS_IOS}
         />
-        <Table highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>{t('patients.fullName')}</Table.Th>
-              <Table.Th>{t('patients.phone')}</Table.Th>
-              <Table.Th>{t('patients.lastVisit')}</Table.Th>
-              {money && <Table.Th>{t('patients.balance')}</Table.Th>}
-              {owing && <Table.Th w={60} />}
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {data.rows.map((p) => (
-              <Table.Tr key={p.id} className="clickable-row" onClick={() => nav(`/patients/${p.id}`)}>
-                <Table.Td><Person name={p.full_name} sub={<span className="ltr num">{fileNo(p.file_no)}</span>} /></Table.Td>
-                <Table.Td className="ltr num">{p.phone}</Table.Td>
-                <Table.Td className="num">{p.last_visit ?? '—'}</Table.Td>
-                {money && <Table.Td>
-                  {p.balance.length > 0 ? (
-                    <Badge color="red" variant="light" className="num">
-                      <Amount a={p.balance} />
-                    </Badge>
-                  ) : (
-                    <Text size="sm" c="dimmed">—</Text>
-                  )}
-                </Table.Td>}
-                {owing && (
-                  <Table.Td onClick={(e) => e.stopPropagation()}>
-                    {p.phone && (
-                      <Tooltip label={t('patients.sendReminder')}>
-                        <ActionIcon
-                          variant="default"
-                          onClick={() =>
-                            call('app:whatsapp', {
-                              phone: p.phone,
-                              text: t('patients.balanceReminder', {
-                                name: p.full_name,
-                                amount: amountsText(p.balance),
-                                clinic: (i18n.language === 'ar' && settings?.clinicNameAr) || settings?.clinicName || ''
-                              })
-                            }).catch(showError)
-                          }
-                        >
-                          <IconWhatsapp size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                    )}
-                  </Table.Td>
-                )}
+        <TableBox>
+          <Table highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('patients.fullName')}</Table.Th>
+                <Table.Th>{t('patients.phone')}</Table.Th>
+                <Table.Th>{t('patients.lastVisit')}</Table.Th>
+                {money && <Table.Th>{t('patients.balance')}</Table.Th>}
+                {owing && <Table.Th w={60} />}
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-        {!loaded && <ListSkeleton />}
-        {loaded && data.rows.length === 0 && (
-          <Empty icon={<IconPeople size={34} strokeWidth={1.4} />} text={t('common.none')}>
-            {!q && !owing && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setFormOpen(true)}>{t('patients.add')}</Button>}
-          </Empty>
-        )}
+            </Table.Thead>
+            <Table.Tbody>
+              {data.rows.map((p) => (
+                <Table.Tr key={p.id} className="clickable-row" onClick={() => nav(`/patients/${p.id}`)}>
+                  <Table.Td><Person name={p.full_name} sub={<span className="ltr num">{fileNo(p.file_no)}</span>} /></Table.Td>
+                  <Table.Td className="ltr num">{p.phone}</Table.Td>
+                  <Table.Td className="num">{p.last_visit ?? '—'}</Table.Td>
+                  {money && <Table.Td>
+                    {p.balance.length > 0 ? (
+                      <Badge color="red" variant="light" className="num">
+                        <Amount a={p.balance} />
+                      </Badge>
+                    ) : (
+                      <Text size="sm" c="dimmed">—</Text>
+                    )}
+                  </Table.Td>}
+                  {owing && (
+                    <Table.Td onClick={(e) => e.stopPropagation()}>
+                      {p.phone && (
+                        <Tooltip label={t('patients.sendReminder')}>
+                          <ActionIcon
+                            variant="default"
+                            onClick={() =>
+                              call('app:whatsapp', {
+                                phone: p.phone,
+                                text: t('patients.balanceReminder', {
+                                  name: p.full_name,
+                                  amount: amountsText(p.balance),
+                                  clinic: (i18n.language === 'ar' && settings?.clinicNameAr) || settings?.clinicName || ''
+                                })
+                              }).catch(showError)
+                            }
+                          >
+                            <IconWhatsapp size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                    </Table.Td>
+                  )}
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          {!loaded && <ListSkeleton />}
+          {loaded && data.rows.length === 0 && (
+            <Empty icon={<IconPeople size={34} strokeWidth={1.4} />} text={t('common.none')}>
+              {!q && !owing && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setFormOpen(true)}>{t('patients.add')}</Button>}
+            </Empty>
+          )}
+        </TableBox>
         {data.total > PAGE && (
           <Group justify="center" py="md" className="pages">
             <Pagination total={Math.ceil(data.total / PAGE)} value={page} onChange={setPage} />

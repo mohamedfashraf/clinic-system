@@ -12,6 +12,7 @@ import { Person } from '../components/Person'
 import { DocNo } from '../components/DocNo'
 import type { Invoice } from '@shared/types'
 import { call, showError } from '../api'
+import { TableBox } from '../components/TableBox'
 import { money, parseYmd, ymd } from '../format'
 import { PageHeader } from '../components/common'
 import { Empty } from '../components/Empty'
@@ -65,7 +66,7 @@ export default function Invoices(): JSX.Element {
           {t('nav.newSale')}
         </Button>}
       </PageHeader>
-      <Card withBorder className="fill">
+      <Card withBorder className="fill fits">
         <Group mb="md" align="flex-end">
           <TextInput
             style={{ flex: '1 1 220px' }}
@@ -92,46 +93,48 @@ export default function Invoices(): JSX.Element {
           />
           <Checkbox label={<L k="invoice.unpaidOnly" />} checked={unpaid} onChange={(e) => { setUnpaid(e.currentTarget.checked); setPage(1) }} mb={8} />
         </Group>
-        <Table highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>{t('invoice.patient')}</Table.Th>
-              <Table.Th>{t('invoice.number')}</Table.Th>
-              <Table.Th>{t('common.date')}</Table.Th>
-              <Table.Th>{t('invoice.total')}</Table.Th>
-              <Table.Th>{t('invoice.paid')}</Table.Th>
-              <Table.Th>{t('invoice.remaining')}</Table.Th>
-              <Table.Th>{t('invoice.createdBy')}</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {data.rows.map((i) => (
-              <Table.Tr key={i.id} className="clickable-row" onClick={() => setOpen(i.id)} style={{ opacity: i.status === 'void' ? 0.5 : 1 }}>
-                <Table.Td><Person name={i.patient_name} /></Table.Td>
-                <Table.Td style={{ whiteSpace: 'nowrap' }}>
-                  <DocNo n={i.number} /> {i.status === 'void' && <Badge size="xs" color="gray">{t('invoice.voided')}</Badge>}
-                </Table.Td>
-                <Table.Td className="num">{i.date}</Table.Td>
-                <Table.Td className="num">{money(i.total, i.currency)}</Table.Td>
-                <Table.Td className="num">{money(i.paid, i.currency)}</Table.Td>
-                <Table.Td>
-                  {i.remaining > 0 ? (
-                    <Badge color="red" variant="light" className="num">{money(i.remaining, i.currency)}</Badge>
-                  ) : (
-                    i.status === 'void' ? <Text size="sm" c="dimmed">—</Text> : <Badge color="teal" variant="light">{t('invoice.payFull')}</Badge>
-                  )}
-                </Table.Td>
-                <Table.Td c="dimmed">{i.created_by_name}</Table.Td>
+        <TableBox>
+          <Table highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('invoice.patient')}</Table.Th>
+                <Table.Th>{t('invoice.number')}</Table.Th>
+                <Table.Th>{t('common.date')}</Table.Th>
+                <Table.Th>{t('invoice.total')}</Table.Th>
+                <Table.Th>{t('invoice.paid')}</Table.Th>
+                <Table.Th>{t('invoice.remaining')}</Table.Th>
+                <Table.Th>{t('invoice.createdBy')}</Table.Th>
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-        {!loaded && <ListSkeleton />}
-        {loaded && data.rows.length === 0 && (
-          <Empty icon={<IconFile size={34} strokeWidth={1.4} />} text={t('common.none')}>
-            {!q && !unpaid && can('sale') && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => nav('/new')}>{t('nav.newSale')}</Button>}
-          </Empty>
-        )}
+            </Table.Thead>
+            <Table.Tbody>
+              {data.rows.map((i) => (
+                <Table.Tr key={i.id} className="clickable-row" onClick={() => setOpen(i.id)} style={{ opacity: i.status === 'void' ? 0.5 : 1 }}>
+                  <Table.Td><Person name={i.patient_name} /></Table.Td>
+                  <Table.Td style={{ whiteSpace: 'nowrap' }}>
+                    <DocNo n={i.number} /> {i.status === 'void' && <Badge size="xs" color="gray">{t('invoice.voided')}</Badge>}
+                  </Table.Td>
+                  <Table.Td className="num">{i.date}</Table.Td>
+                  <Table.Td className="num">{money(i.total, i.currency)}</Table.Td>
+                  <Table.Td className="num">{money(i.paid, i.currency)}</Table.Td>
+                  <Table.Td>
+                    {i.remaining > 0 ? (
+                      <Badge color="red" variant="light" className="num">{money(i.remaining, i.currency)}</Badge>
+                    ) : (
+                      i.status === 'void' ? <Text size="sm" c="dimmed">—</Text> : <Badge color="teal" variant="light">{t('invoice.payFull')}</Badge>
+                    )}
+                  </Table.Td>
+                  <Table.Td c="dimmed">{i.created_by_name}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          {!loaded && <ListSkeleton />}
+          {loaded && data.rows.length === 0 && (
+            <Empty icon={<IconFile size={34} strokeWidth={1.4} />} text={t('common.none')}>
+              {!q && !unpaid && can('sale') && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => nav('/new')}>{t('nav.newSale')}</Button>}
+            </Empty>
+          )}
+        </TableBox>
         {data.total > PAGE && (
           <Group justify="center" py="md" className="pages">
             <Pagination total={Math.ceil(data.total / PAGE)} value={page} onChange={setPage} />

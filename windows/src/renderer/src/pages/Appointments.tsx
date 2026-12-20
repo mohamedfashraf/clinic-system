@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { Person } from '../components/Person'
 import type { Appointment } from '@shared/types'
 import { call, showError } from '../api'
+import { TableBox } from '../components/TableBox'
 import { addDays, clock, parseYmd, timeOf, today, ymd } from '../format'
 import { TimePick } from '../components/TimePick'
 import { useSession } from '../session'
@@ -112,7 +113,7 @@ export default function Appointments(): JSX.Element {
           {t('appointments.add')}
         </Button>
       </PageHeader>
-      <Card withBorder className="fill">
+      <Card withBorder className="fill fits">
         <Group justify="space-between" mb="md">
           <Group gap="xs">
             <ActionIcon variant="default" onClick={() => setDay(addDays(day, view === 'day' ? -1 : -7))}>
@@ -129,81 +130,83 @@ export default function Appointments(): JSX.Element {
           </Group>
           <SegmentedControl value={view} onChange={(v) => setView(v as 'day' | 'week')} data={[{ value: 'day', label: t('appointments.day') }, { value: 'week', label: t('appointments.week') }]} />
         </Group>
-        <Table highlightOnHover>
-          <Table.Tbody>
-            {rows.map((a) => (
-              <Table.Tr key={a.id} data-pulse={`appt-${a.id}`} style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}>
-                <Table.Td w={view === 'week' ? 170 : 96} className="num" fw={600}>
-                  {view === 'week' ? clock(a.start_at) : timeOf(a.start_at)}
-                </Table.Td>
-                <Table.Td className={can('patients') ? 'clickable-row' : undefined} onClick={() => can('patients') && nav(`/patients/${a.patient_id}`)}>
-                  <Person name={a.patient_name} sub={a.patient_phone && <span className="ltr">{a.patient_phone}</span>} />
-                </Table.Td>
-                <Table.Td>{a.type}</Table.Td>
-                <Table.Td c="dimmed" className="num" style={{ whiteSpace: 'nowrap' }}>{t('appointments.mins', { n: a.duration_min })}</Table.Td>
-                <Table.Td c="dimmed">{a.notes}</Table.Td>
-                <Table.Td>
-                  <Menu>
-                    <Menu.Target>
-                      <Badge color={STATUS_COLOR[a.status]} variant="light" style={{ cursor: 'pointer' }}>
-                        {t(`appointments.status.${a.status}`)}
-                      </Badge>
-                    </Menu.Target>
-                    <Menu.Dropdown>
-                      {(['scheduled', 'done', 'no_show', 'cancelled'] as const).map((s) => (
-                        <Menu.Item key={s} onClick={() => setStatus(a, s)}>{t(`appointments.status.${s}`)}</Menu.Item>
-                      ))}
-                    </Menu.Dropdown>
-                  </Menu>
-                </Table.Td>
-                <Table.Td w={120}>
-                  <Group gap={4} wrap="nowrap">
-                    {a.patient_phone && (
-                      <Tooltip label={t('appointments.reminder')}>
-                        <ActionIcon variant="default" aria-label={t('appointments.reminder')} onClick={() => remind(a)}>
-                          <IconBrandWhatsapp size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                    )}
-                    {can('sale') && <Tooltip label={t('nav.newSale')}><ActionIcon variant="default" aria-label={t('nav.newSale')} onClick={() => nav(`/new?patient=${a.patient_id}`)}>
-                      <IconPlus size={16} />
-                    </ActionIcon></Tooltip>}
+        <TableBox>
+          <Table highlightOnHover>
+            <Table.Tbody>
+              {rows.map((a) => (
+                <Table.Tr key={a.id} data-pulse={`appt-${a.id}`} style={{ opacity: a.status === 'cancelled' ? 0.5 : 1 }}>
+                  <Table.Td w={view === 'week' ? 170 : 96} className="num" fw={600}>
+                    {view === 'week' ? clock(a.start_at) : timeOf(a.start_at)}
+                  </Table.Td>
+                  <Table.Td className={can('patients') ? 'clickable-row' : undefined} onClick={() => can('patients') && nav(`/patients/${a.patient_id}`)}>
+                    <Person name={a.patient_name} sub={a.patient_phone && <span className="ltr">{a.patient_phone}</span>} />
+                  </Table.Td>
+                  <Table.Td>{a.type}</Table.Td>
+                  <Table.Td c="dimmed" className="num" style={{ whiteSpace: 'nowrap' }}>{t('appointments.mins', { n: a.duration_min })}</Table.Td>
+                  <Table.Td c="dimmed">{a.notes}</Table.Td>
+                  <Table.Td>
                     <Menu>
                       <Menu.Target>
-                        <ActionIcon variant="subtle" aria-label={t('nav.more')}><IconDots size={16} /></ActionIcon>
+                        <Badge color={STATUS_COLOR[a.status]} variant="light" style={{ cursor: 'pointer' }}>
+                          {t(`appointments.status.${a.status}`)}
+                        </Badge>
                       </Menu.Target>
                       <Menu.Dropdown>
-                        <Menu.Item
-                          leftSection={<IconEdit size={14} />}
-                          onClick={() => setForm({ id: a.id, patient_id: a.patient_id, date: a.start_at.slice(0, 10), time: a.start_at.slice(11, 16), duration_min: a.duration_min, type: a.type ?? '', notes: a.notes ?? '', status: a.status })}
-                        >
-                          {t('common.edit')}
-                        </Menu.Item>
-                        <Menu.Item
-                          color="red"
-                          leftSection={<IconTrash size={14} />}
-                          onClick={async () => {
-                            if (await confirmAction({ title: t('common.delete'), message: `${a.patient_name} — ${clock(a.start_at)}`, danger: true })) {
-                              call('appointments:delete', a.id).then(load).catch(showError)
-                            }
-                          }}
-                        >
-                          {t('common.delete')}
-                        </Menu.Item>
+                        {(['scheduled', 'done', 'no_show', 'cancelled'] as const).map((s) => (
+                          <Menu.Item key={s} onClick={() => setStatus(a, s)}>{t(`appointments.status.${s}`)}</Menu.Item>
+                        ))}
                       </Menu.Dropdown>
                     </Menu>
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-        {!loaded && <ListSkeleton rows={4} />}
-        {loaded && rows.length === 0 && (
-          <Empty icon={<IconCal size={34} strokeWidth={1.4} />} text={t(view === 'day' ? 'appointments.noneDay' : 'appointments.noneWeek')}>
-            <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setForm(blank())}>{t('appointments.add')}</Button>
-          </Empty>
-        )}
+                  </Table.Td>
+                  <Table.Td w={120}>
+                    <Group gap={4} wrap="nowrap">
+                      {a.patient_phone && (
+                        <Tooltip label={t('appointments.reminder')}>
+                          <ActionIcon variant="default" aria-label={t('appointments.reminder')} onClick={() => remind(a)}>
+                            <IconBrandWhatsapp size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                      {can('sale') && <Tooltip label={t('nav.newSale')}><ActionIcon variant="default" aria-label={t('nav.newSale')} onClick={() => nav(`/new?patient=${a.patient_id}`)}>
+                        <IconPlus size={16} />
+                      </ActionIcon></Tooltip>}
+                      <Menu>
+                        <Menu.Target>
+                          <ActionIcon variant="subtle" aria-label={t('nav.more')}><IconDots size={16} /></ActionIcon>
+                        </Menu.Target>
+                        <Menu.Dropdown>
+                          <Menu.Item
+                            leftSection={<IconEdit size={14} />}
+                            onClick={() => setForm({ id: a.id, patient_id: a.patient_id, date: a.start_at.slice(0, 10), time: a.start_at.slice(11, 16), duration_min: a.duration_min, type: a.type ?? '', notes: a.notes ?? '', status: a.status })}
+                          >
+                            {t('common.edit')}
+                          </Menu.Item>
+                          <Menu.Item
+                            color="red"
+                            leftSection={<IconTrash size={14} />}
+                            onClick={async () => {
+                              if (await confirmAction({ title: t('common.delete'), message: `${a.patient_name} — ${clock(a.start_at)}`, danger: true })) {
+                                call('appointments:delete', a.id).then(load).catch(showError)
+                              }
+                            }}
+                          >
+                            {t('common.delete')}
+                          </Menu.Item>
+                        </Menu.Dropdown>
+                      </Menu>
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          {!loaded && <ListSkeleton rows={4} />}
+          {loaded && rows.length === 0 && (
+            <Empty icon={<IconCal size={34} strokeWidth={1.4} />} text={t(view === 'day' ? 'appointments.noneDay' : 'appointments.noneWeek')}>
+              <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setForm(blank())}>{t('appointments.add')}</Button>
+            </Empty>
+          )}
+        </TableBox>
       </Card>
 
       <Modal opened={!!openForm} onClose={() => setForm(null)} title={form?.id ? t('appointments.edit') : t('appointments.add')}>

@@ -48,6 +48,7 @@ import { DashboardSkeleton } from '../components/Loading'
 import PatientForm from '../components/PatientForm'
 import InvoiceDrawer from '../components/InvoiceDrawer'
 import { SectionCard } from '../components/SectionCard'
+import { TableBox } from '../components/TableBox'
 import { StatCard } from '../components/StatCard'
 
 /** One stat card. The number is the card; `extra` holds the comparison badge or a hint. */
@@ -251,7 +252,7 @@ export default function Dashboard(): JSX.Element {
   )
 
   return (
-    <Stack gap="sm" className="fill dash-page">
+    <Stack gap="sm" className="fill fits dash-page">
       {/* Today + quick actions */}
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
         <div>
@@ -379,33 +380,35 @@ export default function Dashboard(): JSX.Element {
                   </Button>
                 </Empty>
               ) : (
-                <Table highlightOnHover verticalSpacing={6} className="recent-sales">
-                  <Table.Tbody>
-                    {d.recentSales.map((s) => {
-                      const remaining = Math.round((s.total - s.paid) * 100) / 100
-                      return (
-                        <Table.Tr key={s.invoice_id} className="clickable-row" onClick={() => setInvoiceId(s.invoice_id)}>
-                          <Table.Td><Person name={s.patient_name} sub={<span className="num">{s.date}</span>} /></Table.Td>
-                          <Table.Td w={90}><DocNo n={s.number} /></Table.Td>
-                          <Table.Td className="num" ta="end" fw={600}>
-                            {money(s.total, s.currency)}
-                          </Table.Td>
-                          <Table.Td ta="end" style={{ whiteSpace: "nowrap" }}>
-                            {remaining > 0 ? (
-                              <Badge size="sm" variant="light" color="red">
-                                <span className="word">{t('invoice.remaining')} </span>{money(remaining, s.currency)}
-                              </Badge>
-                            ) : (
-                              <Badge size="sm" variant="light" color="teal">
-                                {t('invoice.payFull')}
-                              </Badge>
-                            )}
-                          </Table.Td>
-                        </Table.Tr>
-                      )
-                    })}
-                  </Table.Tbody>
-                </Table>
+                <TableBox>
+                  <Table highlightOnHover verticalSpacing={6} className="recent-sales">
+                    <Table.Tbody>
+                      {d.recentSales.map((s) => {
+                        const remaining = Math.round((s.total - s.paid) * 100) / 100
+                        return (
+                          <Table.Tr key={s.invoice_id} className="clickable-row" onClick={() => setInvoiceId(s.invoice_id)}>
+                            <Table.Td><Person name={s.patient_name} sub={<span className="num">{s.date}</span>} /></Table.Td>
+                            <Table.Td w={90}><DocNo n={s.number} /></Table.Td>
+                            <Table.Td className="num" ta="end" fw={600}>
+                              {money(s.total, s.currency)}
+                            </Table.Td>
+                            <Table.Td ta="end" style={{ whiteSpace: "nowrap" }}>
+                              {remaining > 0 ? (
+                                <Badge size="sm" variant="light" color="red">
+                                  <span className="word">{t('invoice.remaining')} </span>{money(remaining, s.currency)}
+                                </Badge>
+                              ) : (
+                                <Badge size="sm" variant="light" color="teal">
+                                  {t('invoice.payFull')}
+                                </Badge>
+                              )}
+                            </Table.Td>
+                          </Table.Tr>
+                        )
+                      })}
+                    </Table.Tbody>
+                  </Table>
+                </TableBox>
               )}
             </Section>}
         </div>

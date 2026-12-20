@@ -74,7 +74,8 @@ export function SameData({ check, rows, big }: { check: SyncOverview['check']; r
   if (!check) return null
   const sep = i18n.language === 'ar' ? '، ' : ', '
   const bad = rows.filter((d) => d.check === 'differ')
-  const Icon = check === 'same' ? CircleCheck : check === 'differ' ? TriangleAlert : RefreshCw
+  const away = rows.filter((d) => d.check === 'away').map((d) => d.name).join(sep)
+  const Icon = check === 'same' || check === 'away' ? CircleCheck : check === 'differ' ? TriangleAlert : RefreshCw
   const color = check === 'same' ? 'teal' : check === 'differ' ? 'red' : 'dimmed'
   return (
     <div className="same-data" data-check={check}>
@@ -84,6 +85,7 @@ export function SameData({ check, rows, big }: { check: SyncOverview['check']; r
           <Text size={big ? 'sm' : 'xs'} fw={600}>{t(`sync.overall.${check}`)}</Text>
           {check === 'differ' && <Text size="xs" c="dimmed">{bad.map((d) => `${d.name}: ${kindNames(t, d.diff).replaceAll('، ', sep)}`).join(' · ')}. {t('sync.differHint')}</Text>}
           {check === 'catching' && <Text size="xs" c="dimmed">{t('sync.catchingHint')}</Text>}
+          {check === 'away' && <Text size="xs" c="dimmed">{t('sync.awayHint', { names: away })}</Text>}
         </div>
       </Group>
     </div>
@@ -102,7 +104,13 @@ export function SyncBadge({ tiny, s }: { tiny?: boolean; s: SyncStatus | null })
     if (!open || !isAdmin) return
     const load = (): void => void call<SyncOverview>('sync:devices').then((r) => { setList(r.rows); setCheck(r.check) }).catch(() => {})
     load()
-    return window.api.on('data:changed', load)
+    // While a device is catching up, look again now and then: it turns to "the same" (or to "when it opens").
+    const h = setInterval(load, 5_000)
+    const off = window.api.on('data:changed', load)
+    return () => {
+      clearInterval(h)
+      off()
+    }
   }, [open, isAdmin, s?.last])
   if (!s || !s.on) return null
   // Who is logged in where: this device, then the connected ones, then the last seen.

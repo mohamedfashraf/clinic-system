@@ -10,6 +10,7 @@ import { Box as IconBox, Pencil as IconEdit, PackagePlus as IconPackageImport, P
 import { useTranslation } from 'react-i18next'
 import type { Product, ProductWithStock, Service } from '@shared/types'
 import { call, showError, showOk } from '../api'
+import { TableBox } from '../components/TableBox'
 import { daysUntil, money, qty } from '../format'
 import { patientsFor, ProductDrawer, ProductForm, ReceiveForm } from '../components/Product'
 import { useSession } from '../session'
@@ -81,7 +82,7 @@ function ServicesTab(): JSX.Element {
   }
 
   return (
-    <Card withBorder className="fill">
+    <Card withBorder className="fill fits">
       <Group justify="space-between" mb="sm" wrap="nowrap">
         <Text size="sm" c="dimmed">{t('inventory.servicesHint')}</Text>
         {isAdmin && (
@@ -101,50 +102,52 @@ function ServicesTab(): JSX.Element {
           )}
         </Empty>
       ) : (
-        <Table highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>{t('inventory.serviceName')}</Table.Th>
-              <Table.Th w={160}>{t('inventory.servicePrice')}</Table.Th>
-              <Table.Th w={110}>{t('common.status')}</Table.Th>
-              {isAdmin && <Table.Th w={130} />}
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {rows.map((s) => (
-              <Table.Tr key={s.id} style={{ opacity: s.active ? 1 : 0.55 }}>
-                <Table.Td fw={500}>{s.name}</Table.Td>
-                <Table.Td className="num">{money(s.price)}</Table.Td>
-                <Table.Td>
-                  <Badge size="sm" variant="light" color={s.active ? 'teal' : 'gray'}>
-                    {s.active ? t('inventory.serviceShown') : t('inventory.serviceHidden')}
-                  </Badge>
-                </Table.Td>
-                {isAdmin && (
-                  <Table.Td>
-                    <Group gap={4} justify="flex-end" wrap="nowrap">
-                      <Tooltip label={t('common.edit')}>
-                        <ActionIcon variant="subtle" onClick={() => setEditing(s)}>
-                          <IconEdit size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                      <Tooltip label={s.active ? t('inventory.hideService') : t('inventory.showService')}>
-                        <ActionIcon variant="subtle" onClick={() => toggle(s)}>
-                          {s.active ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-                        </ActionIcon>
-                      </Tooltip>
-                      <Tooltip label={t('common.delete')}>
-                        <ActionIcon variant="subtle" color="red" onClick={() => void remove(s)}>
-                          <IconTrash size={16} />
-                        </ActionIcon>
-                      </Tooltip>
-                    </Group>
-                  </Table.Td>
-                )}
+        <TableBox>
+          <Table highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('inventory.serviceName')}</Table.Th>
+                <Table.Th w={160}>{t('inventory.servicePrice')}</Table.Th>
+                <Table.Th w={110}>{t('common.status')}</Table.Th>
+                {isAdmin && <Table.Th w={130} />}
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((s) => (
+                <Table.Tr key={s.id} style={{ opacity: s.active ? 1 : 0.55 }}>
+                  <Table.Td fw={500}>{s.name}</Table.Td>
+                  <Table.Td className="num">{money(s.price)}</Table.Td>
+                  <Table.Td>
+                    <Badge size="sm" variant="light" color={s.active ? 'teal' : 'gray'}>
+                      {s.active ? t('inventory.serviceShown') : t('inventory.serviceHidden')}
+                    </Badge>
+                  </Table.Td>
+                  {isAdmin && (
+                    <Table.Td>
+                      <Group gap={4} justify="flex-end" wrap="nowrap">
+                        <Tooltip label={t('common.edit')}>
+                          <ActionIcon variant="subtle" onClick={() => setEditing(s)}>
+                            <IconEdit size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label={s.active ? t('inventory.hideService') : t('inventory.showService')}>
+                          <ActionIcon variant="subtle" onClick={() => toggle(s)}>
+                            {s.active ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label={t('common.delete')}>
+                          <ActionIcon variant="subtle" color="red" onClick={() => void remove(s)}>
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                      </Group>
+                    </Table.Td>
+                  )}
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </TableBox>
       )}
       <ServiceModal service={editing} onClose={() => setEditing(null)} />
     </Card>
@@ -199,14 +202,14 @@ export default function Inventory(): JSX.Element {
           <Text size="sm">{t('inventory.viewOnly')}</Text>
         </Group>
       )}
-      <Tabs className="fill" value={tab} onChange={(v) => setTab(v ?? 'products')}>
+      <Tabs className="fill fits" value={tab} onChange={(v) => setTab(v ?? 'products')}>
         <Tabs.List mb="md">
           <Tabs.Tab value="products">{t('inventory.products')}</Tabs.Tab>
           <Tabs.Tab value="services">{t('inventory.services')}</Tabs.Tab>
           {(isAdmin || branches.many) && <Tabs.Tab value="branches">{t('branches.title')}</Tabs.Tab>}
         </Tabs.List>
         <Tabs.Panel value="products">
-          <Card withBorder className="fill">
+          <Card withBorder className="fill fits">
             <Group mb="md" gap="xs">
             <TextInput
               style={{ flex: '1 1 220px' }}
@@ -228,65 +231,67 @@ export default function Inventory(): JSX.Element {
             {branches.many && <BranchSelect b={branches} all value={branch} onChange={setBranch} w={200} />}
               {isAdmin && branch !== null && <Button variant="default" leftSection={<IconPackageImport size={16} />} onClick={() => setAdding(true)}>{t('branches.addProducts')}</Button>}
             </Group>
-            <Table highlightOnHover className="inventory">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t('inventory.name')}</Table.Th>
-                  <Table.Th>{t('inventory.category')}</Table.Th>
-                  <Table.Th>{t('inventory.stock')}</Table.Th>
-                  <Table.Th>{t('inventory.boxes')}</Table.Th>
-                  <Table.Th>{t('inventory.nextExpiry')}</Table.Th>
-                  <Table.Th>{t('inventory.unitPrice')}</Table.Th>
-                  {canStock('add') && <Table.Th />}
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {filtered.map((p) => {
-                  // The alert level is for all branches together.
-                  const low = branch === null && p.min_stock_alert > 0 && p.stock <= p.min_stock_alert
-                  const exp = p.next_expiry ? daysUntil(p.next_expiry) : null
-                  return (
-                    <Table.Tr key={p.id} data-pulse={`product-${p.id}`} className="clickable-row" onClick={() => setParams({ product: String(p.id) })} style={{ opacity: p.active ? 1 : 0.5 }}>
-                      <Table.Td fw={500}>
-                        {p.name} {p.brand && <Text span size="xs" c="dimmed">· {p.brand}</Text>}
-                      </Table.Td>
-                      <Table.Td>{p.category ? t(`inventory.categories.${p.category}`, p.category) : ''}</Table.Td>
-                      <Table.Td>
-                        <Badge color={p.stock <= 0 ? 'red' : low ? 'orange' : 'teal'} variant="light" className="num">
-                          {qty(p.stock)} {t(`inventory.units.${p.unit}`, p.unit)}
-                        </Badge>
-                        {p.usual_qty ? <Text size="xs" c="dimmed" mt={2}>{t('inventory.enoughFor', { n: patientsFor(p.usable, p.usual_qty) })}</Text> : null}
-                        {branches.many && branch === null && p.branches.length > 0 && (
-                          <Text size="xs" c="dimmed" mt={2}>{p.branches.map((x) => `${branches.name(x.branch_id)}: ${qty(x.stock)}`).join(' · ')}</Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        <Group gap={4}>
-                          {p.opened_boxes > 0 && <Badge size="sm" variant="light" color="teal">{p.opened_boxes} {t('inventory.opened')}</Badge>}
-                          {p.sealed_boxes > 0 && <Badge size="sm" variant="light">{p.sealed_boxes} {t('inventory.sealed')}</Badge>}
-                        </Group>
-                      </Table.Td>
-                      <Table.Td>
-                        {p.next_expiry ? <Text size="sm" c={exp! < 0 ? 'red' : exp! < 60 ? 'orange' : undefined}>{p.next_expiry}</Text> : '—'}
-                      </Table.Td>
-                      <Table.Td className="num">{money(p.sell_price)}</Table.Td>
-                      {canStock('add') && <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
-                        <Button size="xs" variant="light" leftSection={<IconPackageImport size={14} />} onClick={() => setReceiving(p)}>
-                          {t('inventory.receive')}
-                        </Button>
-                      </Table.Td>}
-                    </Table.Tr>
-                  )
-                })}
-              </Table.Tbody>
-            </Table>
-            {!loaded && <ListSkeleton />}
-            {loaded && rows.length === 0 && (
-              <Empty icon={<IconBox size={34} strokeWidth={1.4} />} text={t(branch === null ? 'common.none' : 'branches.emptyHint')}>
-                {isAdmin && branch !== null && <Button size="xs" leftSection={<IconPackageImport size={14} />} onClick={() => setAdding(true)}>{t('branches.addProducts')}</Button>}
-                {isAdmin && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setEditing(null); setFormOpen(true) }}>{t('inventory.addProduct')}</Button>}
-              </Empty>
-            )}
+            <TableBox>
+              <Table highlightOnHover className="inventory">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>{t('inventory.name')}</Table.Th>
+                    <Table.Th>{t('inventory.category')}</Table.Th>
+                    <Table.Th>{t('inventory.stock')}</Table.Th>
+                    <Table.Th>{t('inventory.boxes')}</Table.Th>
+                    <Table.Th>{t('inventory.nextExpiry')}</Table.Th>
+                    <Table.Th>{t('inventory.unitPrice')}</Table.Th>
+                    {canStock('add') && <Table.Th />}
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {filtered.map((p) => {
+                    // The alert level is for all branches together.
+                    const low = branch === null && p.min_stock_alert > 0 && p.stock <= p.min_stock_alert
+                    const exp = p.next_expiry ? daysUntil(p.next_expiry) : null
+                    return (
+                      <Table.Tr key={p.id} data-pulse={`product-${p.id}`} className="clickable-row" onClick={() => setParams({ product: String(p.id) })} style={{ opacity: p.active ? 1 : 0.5 }}>
+                        <Table.Td fw={500}>
+                          {p.name} {p.brand && <Text span size="xs" c="dimmed">· {p.brand}</Text>}
+                        </Table.Td>
+                        <Table.Td>{p.category ? t(`inventory.categories.${p.category}`, p.category) : ''}</Table.Td>
+                        <Table.Td>
+                          <Badge color={p.stock <= 0 ? 'red' : low ? 'orange' : 'teal'} variant="light" className="num">
+                            {qty(p.stock)} {t(`inventory.units.${p.unit}`, p.unit)}
+                          </Badge>
+                          {p.usual_qty ? <Text size="xs" c="dimmed" mt={2}>{t('inventory.enoughFor', { n: patientsFor(p.usable, p.usual_qty) })}</Text> : null}
+                          {branches.many && branch === null && p.branches.length > 0 && (
+                            <Text size="xs" c="dimmed" mt={2}>{p.branches.map((x) => `${branches.name(x.branch_id)}: ${qty(x.stock)}`).join(' · ')}</Text>
+                          )}
+                        </Table.Td>
+                        <Table.Td>
+                          <Group gap={4}>
+                            {p.opened_boxes > 0 && <Badge size="sm" variant="light" color="teal">{p.opened_boxes} {t('inventory.opened')}</Badge>}
+                            {p.sealed_boxes > 0 && <Badge size="sm" variant="light">{p.sealed_boxes} {t('inventory.sealed')}</Badge>}
+                          </Group>
+                        </Table.Td>
+                        <Table.Td>
+                          {p.next_expiry ? <Text size="sm" c={exp! < 0 ? 'red' : exp! < 60 ? 'orange' : undefined}>{p.next_expiry}</Text> : '—'}
+                        </Table.Td>
+                        <Table.Td className="num">{money(p.sell_price)}</Table.Td>
+                        {canStock('add') && <Table.Td ta="end" onClick={(e) => e.stopPropagation()}>
+                          <Button size="xs" variant="light" leftSection={<IconPackageImport size={14} />} onClick={() => setReceiving(p)}>
+                            {t('inventory.receive')}
+                          </Button>
+                        </Table.Td>}
+                      </Table.Tr>
+                    )
+                  })}
+                </Table.Tbody>
+              </Table>
+              {!loaded && <ListSkeleton />}
+              {loaded && rows.length === 0 && (
+                <Empty icon={<IconBox size={34} strokeWidth={1.4} />} text={t(branch === null ? 'common.none' : 'branches.emptyHint')}>
+                  {isAdmin && branch !== null && <Button size="xs" leftSection={<IconPackageImport size={14} />} onClick={() => setAdding(true)}>{t('branches.addProducts')}</Button>}
+                  {isAdmin && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setEditing(null); setFormOpen(true) }}>{t('inventory.addProduct')}</Button>}
+                </Empty>
+              )}
+            </TableBox>
           </Card>
         </Tabs.Panel>
         <Tabs.Panel value="services">

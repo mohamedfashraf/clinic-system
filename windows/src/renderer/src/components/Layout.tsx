@@ -25,6 +25,7 @@ import { Box as IconBox, Calendar as IconCalendar, BarChart3 as IconChartBar, La
 import { useTranslation } from 'react-i18next'
 import type { PatientListRow } from '@shared/types'
 import { call, showError } from '../api'
+import { watchScrollHints } from '../scroll-hint'
 import { CrashGuard } from '../exceptions'
 import { patientLine } from '../format'
 import { setLang } from '../i18n'
@@ -208,6 +209,8 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
     mo.observe(box, { childList: true, characterData: true, subtree: true })
     return () => mo.disconnect()
   }, [phone])
+  // A small bouncing arrow wherever there is more to scroll to (scroll-hint.ts).
+  useEffect(() => watchScrollHints(), [])
 
   // iPhone/iPad: a row of tabs that does not fit scrolls sideways; the chosen tab is always brought into view.
   useEffect(() => {
@@ -273,6 +276,17 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
     return () => clearTimeout(h)
   }, [hello, user, helloOn, t])
   useAutoLock(settings?.autoLockMinutes ?? 15, lock)
+  // Pages fit the screen on a laptop or iPad (only their tables scroll); an iPhone or a very short window scrolls
+  // the whole page, so nothing is ever cut off.
+  useEffect(() => {
+    const fit = (): void => void document.documentElement.classList.toggle('fit', !phone && window.innerHeight >= 560)
+    fit()
+    window.addEventListener('resize', fit)
+    return () => {
+      window.removeEventListener('resize', fit)
+      document.documentElement.classList.remove('fit')
+    }
+  }, [phone])
 
   const pages = [
     { page: 'dashboard', to: '/', label: t('nav.dashboard'), icon: IconDashboard },

@@ -167,7 +167,7 @@ export default function PatientProfile(): JSX.Element {
   ]
 
   return (
-    <Stack className="fill dash-page">
+    <Stack className="fill fits dash-page">
       <Card withBorder>
         <Group justify="space-between" align="flex-start">
           <div>

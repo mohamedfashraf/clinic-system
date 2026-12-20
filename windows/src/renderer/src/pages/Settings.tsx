@@ -40,7 +40,7 @@ import {
   Title,
   Anchor
 } from '@mantine/core'
-import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Laptop as IconLaptop, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus } from 'lucide-react'
+import { Hospital as IconBuildingHospital, CloudDownload as IconCloudDownload, DatabaseBackup as IconDatabaseExport, ArchiveRestore as IconDatabaseImport, Ellipsis as IconDots, FileSpreadsheet as IconFileSpreadsheet, Folder as IconFolder, History as IconHistory, KeyRound as IconKey, Laptop as IconLaptop, Pencil as IconPencil, Info as IconInfoCircle, Mail as IconMail, Receipt as IconReceipt, RefreshCw as IconRefresh, ShieldCheck as IconShieldLock, UserPlus as IconUserPlus, Users as IconUsers, FilterX as IconFilterX, Github as IconGithub, Search as IconSearch, ImagePlus as IconImagePlus, Check as IconCheck } from 'lucide-react'
 import { Logo } from '../components/Logo'
 import { HelloSwitch } from '../components/HelloLogin'
 import { useTranslation } from 'react-i18next'
@@ -52,12 +52,38 @@ import { SectionCard } from '../components/SectionCard'
 
 type Patch = (p: Partial<Settings>) => void
 
-function SaveBar({ dirty, onSave }: { dirty: boolean; onSave: () => void }): JSX.Element {
+/** Shows only once something changed (owner chose it): a bar at the bottom of the card with Undo and Save, then
+ *  "Saved" for a moment. Any tab: a change on one tab is never forgotten when another is opened. */
+function ChangesBar({ dirty, onSave, onUndo }: { dirty: boolean; onSave: () => Promise<void>; onUndo: () => void }): JSX.Element {
   const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (!done) return
+    const h = setTimeout(() => setDone(false), 1_600)
+    return () => clearTimeout(h)
+  }, [done])
+  useEffect(() => {
+    if (dirty) setDone(false)
+  }, [dirty])
+  const save = (): void => {
+    setBusy(true)
+    onSave().then(() => setDone(true), showError).finally(() => setBusy(false))
+  }
+  const shown = dirty || done
   return (
-    <Group justify="flex-end" pt="md" className="save-bar">
-      <Button onClick={onSave} disabled={!dirty}>{t('common.save')}</Button>
-    </Group>
+    <div className="changes-bar" data-shown={shown || undefined} data-done={done && !dirty ? '' : undefined} role="status" aria-hidden={!shown}>
+      {done && !dirty ? (
+        <Group gap={8} wrap="nowrap"><IconCheck size={16} /><Text size="sm" fw={600}>{t('common.saved')}</Text></Group>
+      ) : (
+        <>
+          <span className="changes-dot" />
+          <Text size="sm" fw={600} style={{ flex: 1 }}>{t('settings.unsaved')}</Text>
+          <Button size="compact-md" variant="default" className="cb-undo" onClick={onUndo} disabled={busy} tabIndex={shown ? 0 : -1}>{t('settings.undo')}</Button>
+          <Button size="compact-md" className="cb-save" onClick={save} loading={busy} tabIndex={shown ? 0 : -1}>{t('common.save')}</Button>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -909,6 +935,9 @@ export default function SettingsPage(): JSX.Element {
   }, [settings, dirty])
 
   if (!s) return <Card withBorder className="fill"><ListSkeleton /></Card>
+  // Really changed: typing and then deleting it again is no change (empty and "not set" count the same).
+  const plain = (v: unknown): string => JSON.stringify(v === null || v === undefined ? '' : v)
+  const changed = dirty && !!settings && (Object.keys(s) as (keyof PublicSettings)[]).some((k) => plain(s[k]) !== plain(settings[k]))
   const patch: Patch = (p) => {
     setS((prev) => (prev ? { ...prev, ...p } : prev))
     setDirty(true)
@@ -919,9 +948,6 @@ export default function SettingsPage(): JSX.Element {
     setS(saved)
     setDirty(false)
   }
-  const saveClick = (): void => {
-    save().then(() => showOk(t('common.saved'))).catch(showError)
-  }
   const saveFirst = async (): Promise<void> => {
     if (dirty) await save()
   }
@@ -929,7 +955,7 @@ export default function SettingsPage(): JSX.Element {
   return (
     <>
       <Title order={2} mb="md" className="page-title">{t('settings.title')}</Title>
-      <Tabs className="fill" value={tab} onChange={(v) => {
+      <Tabs className="fill fits" value={tab} onChange={(v) => {
         if (!v) return
         setTab(v)
         setSeen((p) => (p.includes(v) ? p : [...p, v]))
@@ -946,14 +972,15 @@ export default function SettingsPage(): JSX.Element {
             <Tabs.Tab value="updates" leftSection={<IconCloudDownload size={16} />}>{t('settings.aboutUpdates')}</Tabs.Tab>
             <Tabs.Tab value="audit" leftSection={<IconHistory size={16} />}>{t('settings.audit')}</Tabs.Tab>
           </Tabs.List>
-          <Tabs.Panel value="clinic">{seen.includes('clinic') && <><ClinicTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></>}</Tabs.Panel>
-          <Tabs.Panel value="receipts">{seen.includes('receipts') && <><ReceiptsTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></>}</Tabs.Panel>
+          <Tabs.Panel value="clinic">{seen.includes('clinic') && <><ClinicTab s={s} patch={patch} /></>}</Tabs.Panel>
+          <Tabs.Panel value="receipts">{seen.includes('receipts') && <><ReceiptsTab s={s} patch={patch} saveFirst={saveFirst} /></>}</Tabs.Panel>
           <Tabs.Panel value="users">{seen.includes('users') && <><UsersTab /></>}</Tabs.Panel>
-          <Tabs.Panel value="backup">{seen.includes('backup') && <><BackupTab s={s} patch={patch} saveFirst={saveFirst} /><SaveBar dirty={dirty} onSave={saveClick} /></>}</Tabs.Panel>
+          <Tabs.Panel value="backup">{seen.includes('backup') && <><BackupTab s={s} patch={patch} saveFirst={saveFirst} /></>}</Tabs.Panel>
           <Tabs.Panel value="laptops">{seen.includes('laptops') && <><LaptopsTab /></>}</Tabs.Panel>
-          <Tabs.Panel value="security">{seen.includes('security') && <><SecurityTab s={s} patch={patch} /><SaveBar dirty={dirty} onSave={saveClick} /></>}</Tabs.Panel>
+          <Tabs.Panel value="security">{seen.includes('security') && <><SecurityTab s={s} patch={patch} /></>}</Tabs.Panel>
           <Tabs.Panel value="updates">{seen.includes('updates') && <><UpdatesTab /></>}</Tabs.Panel>
           <Tabs.Panel value="audit">{seen.includes('audit') && <><AuditTab /></>}</Tabs.Panel>
+          <ChangesBar dirty={changed} onSave={save} onUndo={() => setDirty(false)} />
         </Card>
       </Tabs>
     </>

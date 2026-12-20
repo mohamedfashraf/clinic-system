@@ -9,6 +9,7 @@ import { Person } from '../components/Person'
 import { DocNo } from '../components/DocNo'
 import type { ReceiptListRow } from '@shared/types'
 import { call, showError } from '../api'
+import { TableBox } from '../components/TableBox'
 import { reasonText } from '../exceptions'
 import { money, parseYmd, short, ymd } from '../format'
 import { useLiveTick } from '../live'
@@ -60,7 +61,7 @@ export default function Receipts(): JSX.Element {
           {t('receipts.openFolder')}
         </Button>}
       </PageHeader>
-      <Card withBorder className="fill">
+      <Card withBorder className="fill fits">
         <Group mb="md" align="flex-end">
           <TextInput
             style={{ flex: '1 1 220px' }}
@@ -86,80 +87,82 @@ export default function Receipts(): JSX.Element {
             }}
           />
         </Group>
-        <Table highlightOnHover verticalSpacing={8} className="receipts">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>{t('invoice.patient')}</Table.Th>
-              <Table.Th w={130}>{t('receipts.number')}</Table.Th>
-              <Table.Th w={140}>{t('common.date')}</Table.Th>
-              <Table.Th w={140}>{t('receipts.paid')}</Table.Th>
-              <Table.Th w={90}>{t('common.language')}</Table.Th>
-              <Table.Th w={60} />
-              <Table.Th w={260} />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {data.rows.map((r) => (
-              <Table.Tr key={r.id} style={{ opacity: r.invoice_status === 'void' ? 0.5 : 1 }}>
-                <Table.Td>
-                  <UnstyledButton disabled={!can('patients')} onClick={() => nav(`/patients/${r.patient_id}`)}>
-                    <Person name={r.patient_name} sub={r.patient_phone && <span className="ltr">{r.patient_phone}</span>} />
-                  </UnstyledButton>
-                </Table.Td>
-                <Table.Td className="num">
-                  <DocNo n={r.receipt_no} />{' '}
-                  {r.invoice_status === 'void' && (
-                    <Badge size="xs" color="gray">
-                      {t('invoice.voided')}
-                    </Badge>
-                  )}
-                </Table.Td>
-                <Table.Td className="num"><span>{short(r.created_at).split(/ (.+)/).filter(Boolean).map((x, i) => <Fragment key={x}>{i > 0 && ' '}<span style={{ whiteSpace: 'nowrap' }}>{x}</span></Fragment>)}</span></Table.Td>
-                <Table.Td className="num">
-                  {r.amount != null ? (
-                    <>
-                      <Text size="sm" fw={500} c="teal.7">
-                        {money(r.amount, r.currency)}
-                      </Text>
-                      {r.method && (
-                        <Text size="xs" c="dimmed">
-                          {t(`invoice.methods.${r.method}`)}
-                        </Text>
-                      )}
-                    </>
-                  ) : (
-                    <Text size="sm" c="dimmed">—</Text>
-                  )}
-                </Table.Td>
-                <Table.Td>
-                  <Badge size="sm" variant="light" color="gray">
-                    {r.lang === 'ar' ? 'العربية' : 'English'}
-                  </Badge>
-                </Table.Td>
-                <Table.Td>
-                  {r.emailed_at ? (
-                    <Tooltip label={`${t('invoice.emailed')} ${short(r.emailed_at)}`}>
-                      <Mail size={16} color="var(--mantine-color-dimmed)" />
-                    </Tooltip>
-                  ) : r.email_error ? (
-                    <Tooltip label={reasonText(r.email_error)} multiline w={300}>
-                      <Badge size="xs" variant="light" color="red">
-                        {t('receipts.emailFailed')}
-                      </Badge>
-                    </Tooltip>
-                  ) : null}
-                </Table.Td>
-                <Table.Td>
-                  <ReceiptActions receipt={r} />
-                </Table.Td>
+        <TableBox>
+          <Table highlightOnHover verticalSpacing={8} className="receipts">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('invoice.patient')}</Table.Th>
+                <Table.Th w={130}>{t('receipts.number')}</Table.Th>
+                <Table.Th w={140}>{t('common.date')}</Table.Th>
+                <Table.Th w={140}>{t('receipts.paid')}</Table.Th>
+                <Table.Th w={90}>{t('common.language')}</Table.Th>
+                <Table.Th w={60} />
+                <Table.Th w={260} />
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-        {!loaded && <ListSkeleton />}
-        {loaded && data.rows.length === 0 && (
-          <Empty icon={<IconPaper size={34} strokeWidth={1.4} />} text={t('common.none')} />
-        )}
+            </Table.Thead>
+            <Table.Tbody>
+              {data.rows.map((r) => (
+                <Table.Tr key={r.id} style={{ opacity: r.invoice_status === 'void' ? 0.5 : 1 }}>
+                  <Table.Td>
+                    <UnstyledButton disabled={!can('patients')} onClick={() => nav(`/patients/${r.patient_id}`)}>
+                      <Person name={r.patient_name} sub={r.patient_phone && <span className="ltr">{r.patient_phone}</span>} />
+                    </UnstyledButton>
+                  </Table.Td>
+                  <Table.Td className="num">
+                    <DocNo n={r.receipt_no} />{' '}
+                    {r.invoice_status === 'void' && (
+                      <Badge size="xs" color="gray">
+                        {t('invoice.voided')}
+                      </Badge>
+                    )}
+                  </Table.Td>
+                  <Table.Td className="num"><span>{short(r.created_at).split(/ (.+)/).filter(Boolean).map((x, i) => <Fragment key={x}>{i > 0 && ' '}<span style={{ whiteSpace: 'nowrap' }}>{x}</span></Fragment>)}</span></Table.Td>
+                  <Table.Td className="num">
+                    {r.amount != null ? (
+                      <>
+                        <Text size="sm" fw={500} c="teal.7">
+                          {money(r.amount, r.currency)}
+                        </Text>
+                        {r.method && (
+                          <Text size="xs" c="dimmed">
+                            {t(`invoice.methods.${r.method}`)}
+                          </Text>
+                        )}
+                      </>
+                    ) : (
+                      <Text size="sm" c="dimmed">—</Text>
+                    )}
+                  </Table.Td>
+                  <Table.Td>
+                    <Badge size="sm" variant="light" color="gray">
+                      {r.lang === 'ar' ? 'العربية' : 'English'}
+                    </Badge>
+                  </Table.Td>
+                  <Table.Td>
+                    {r.emailed_at ? (
+                      <Tooltip label={`${t('invoice.emailed')} ${short(r.emailed_at)}`}>
+                        <Mail size={16} color="var(--mantine-color-dimmed)" />
+                      </Tooltip>
+                    ) : r.email_error ? (
+                      <Tooltip label={reasonText(r.email_error)} multiline w={300}>
+                        <Badge size="xs" variant="light" color="red">
+                          {t('receipts.emailFailed')}
+                        </Badge>
+                      </Tooltip>
+                    ) : null}
+                  </Table.Td>
+                  <Table.Td>
+                    <ReceiptActions receipt={r} />
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          {!loaded && <ListSkeleton />}
+          {loaded && data.rows.length === 0 && (
+            <Empty icon={<IconPaper size={34} strokeWidth={1.4} />} text={t('common.none')} />
+          )}
+        </TableBox>
         {data.total > PAGE && (
           <Group justify="center" py="md" className="pages">
             <Pagination total={Math.ceil(data.total / PAGE)} value={page} onChange={setPage} />
