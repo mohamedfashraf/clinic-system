@@ -47,6 +47,18 @@ describe('one corner rule', () => {
 })
 
 describe('shared pieces', () => {
+  it('a pop-up saves with the shared save bar (FormSave in components/SaveBar.tsx), never its own Save button', () => {
+    const bad: string[] = []
+    for (const [f, src] of screens) {
+      if (f === 'components/SaveBar.tsx') continue
+      const lines = src.split('\n')
+      lines.forEach((line, i) => {
+        if (/<Button\b[^>]*type="submit"/.test(line) && /common\.save'/.test(line + (lines[i + 1] ?? ''))) bad.push(`${f}:${i + 1}`)
+      })
+    }
+    expect(bad, 'use <FormSave onCancel=... /> at the end of the form').toEqual([])
+  })
+
   it('a card with a title uses SectionCard, so every title looks the same', () => {
     const bad: string[] = []
     for (const [f, src] of screens) {

@@ -144,7 +144,7 @@ export default function Dashboard(): JSX.Element {
       text: `${b.product_name} (${t('inventory.opened')})${at(b)}`,
       badge: (
         <Badge size="sm" variant="light" color={daysUntil(b.open_expiry) < 0 ? 'red' : 'orange'}>
-          {t('dashboard.useBefore')} {b.open_expiry}
+          <span className="word">{t('dashboard.useBefore')} </span>{b.open_expiry}
         </Badge>
       ),
       onClick: () => nav(`/inventory?product=${b.product_id}`)
@@ -155,7 +155,7 @@ export default function Dashboard(): JSX.Element {
       text: `${b.product_name}${b.lot_number ? ` · ${b.lot_number}` : ''}${at(b)}`,
       badge: (
         <Badge size="sm" variant="light" color={daysUntil(b.expiry_date!) < 0 ? 'red' : 'orange'}>
-          {daysUntil(b.expiry_date!) < 0 ? t('inventory.expired') : `${t('inventory.expiry')} ${b.expiry_date}`}
+          {daysUntil(b.expiry_date!) < 0 ? t('inventory.expired') : <><span className="word">{t('inventory.expiry')} </span>{b.expiry_date}</>}
         </Badge>
       ),
       onClick: () => nav(`/inventory?product=${b.product_id}`)
@@ -167,7 +167,7 @@ export default function Dashboard(): JSX.Element {
       badge: (
         <Group gap={6} wrap="nowrap">
           <Badge size="sm" variant="light" color="gray">
-            {t('invoice.nextFollowup')} {f.next_followup}
+            <span className="word">{t('invoice.nextFollowup')} </span>{f.next_followup}
           </Badge>
           {f.phone && (
             <MTooltip label={t('appointments.reminder')}>
@@ -204,7 +204,7 @@ export default function Dashboard(): JSX.Element {
 
   const appointments = can('appointments') && (
             <Section
-              className="grow"
+              className="grow whole"
               title={t('dashboard.todayAppointments')}
               action={
                 <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/appointments')}>
@@ -346,7 +346,7 @@ export default function Dashboard(): JSX.Element {
                   </Group>
                 }
               >
-                <div style={{ flex: 1, minHeight: 180, position: 'relative', direction: 'ltr' }}>
+                <div className="dash-chart" style={{ flex: 1, minHeight: 120, position: 'relative', direction: 'ltr' }}>
                   <div style={{ position: 'absolute', inset: 0 }}>
                   <ResponsiveContainer>
                     <BarChart data={chartData} margin={{ left: -10, right: 4, top: 4 }}>
@@ -365,7 +365,7 @@ export default function Dashboard(): JSX.Element {
               </Section>
             )}
             {can('invoices') && <Section
-              className={isAdmin ? undefined : 'grow'}
+              className={isAdmin ? 'whole' : 'grow whole'}
               title={t('dashboard.recentSales')}
               action={
                 <Button size="compact-sm" variant="subtle" rightSection={<Chevron size={14} />} onClick={() => nav('/invoices')}>
@@ -414,6 +414,7 @@ export default function Dashboard(): JSX.Element {
         </div>
         <div className="col">
             {(can('inventory') || can('patients')) && <Section
+              className="whole"
               title={t('dashboard.needsAttention')}
               action={
                 attention.length > 0 && (
@@ -426,7 +427,7 @@ export default function Dashboard(): JSX.Element {
               {attention.length === 0 ? (
                 <div className="all-good"><OkText>{t('dashboard.allGood')}</OkText></div>
               ) : (
-                <div className="rows">
+                <div className="rows attention">
                   {attention.slice(0, 8).map((a) => (
                     <UnstyledButton key={a.key} onClick={a.onClick}>
                       <Group wrap="nowrap" gap="sm" justify="space-between">

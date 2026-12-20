@@ -193,7 +193,11 @@ try {
   await shot('07c-own-price')
   await page.locator('.sale-default').click()
   if ((await linePrice.inputValue()) !== '6,000') throw new Error('not back to the default price: ' + (await linePrice.inputValue()))
-  await page.getByLabel('المنطقة المعالجة').fill('الخدود')
+  // The visit's details are small buttons that open their field (new sale, 2.4.0).
+  await page.locator('.detail-chip', { hasText: 'المنطقة المعالجة' }).click()
+  await page.locator('.mantine-Popover-dropdown input').fill('الخدود')
+  await page.keyboard.press('Escape')
+  if (!(await page.locator('.detail-chip[data-filled]', { hasText: 'الخدود' }).count())) throw new Error('the area chip does not show what was typed')
   // 10% discount via the % switch, then back to amount
   await page.getByText('%', { exact: true }).click()
   await page.getByLabel('الخصم').fill('10')
@@ -202,15 +206,16 @@ try {
   await page.locator('.unit-switch label').first().click()
   const paid = page.getByLabel('المدفوع الآن')
   await paid.fill('5000')
-  const doneBy = page.getByRole('textbox', { name: 'تمت بواسطة' })
+  await page.locator('.detail-chip', { hasText: 'تمت بواسطة' }).click()
+  const doneBy = page.locator('.mantine-Popover-dropdown input')
   await doneBy.fill('المساعدة نور')
   await page.keyboard.press('Escape')
-  // hover the ⓘ next to "Units per box"-style help: use the paid-now field help
-  await page.locator('label:has-text("المدفوع الآن") svg').hover()
+  // hover an ⓘ help icon on the sale (the unit price's)
+  await page.locator('.sale svg.lucide-info >> visible=true').first().hover()
   await page.waitForTimeout(600)
   await shot('07a-tooltip')
   await shot('07-new-sale')
-  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).click({ position: { x: 120, y: 140 } }) // the paper sticks out of its slot only at the bottom
+  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).click()
   await page.waitForSelector('text=تم إنشاء إيصال PDF', { timeout: 30000 })
   await page.waitForSelector('iframe[title=receipt]')
   await page.waitForTimeout(800)
@@ -246,7 +251,7 @@ try {
   await page.getByText('سعر القائمة').waitFor()
   await usdPrice.fill('100')
   await shot('15-usd-sale')
-  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).click({ position: { x: 120, y: 140 } }) // the paper sticks out of its slot only at the bottom
+  await page.getByRole('button', { name: 'حفظ وإنشاء الإيصال' }).click()
   await page.waitForSelector('text=تم إنشاء إيصال PDF', { timeout: 30000 })
   await page.getByRole('link', { name: 'الرئيسية' }).click()
   await page.waitForTimeout(800)
@@ -286,6 +291,7 @@ try {
 
   step('insights')
   await page.getByRole('link', { name: 'التحليلات' }).click()
+  await page.getByRole('tab', { name: 'الخدمات والمنتجات' }).click() // Insights is in tabs (2.4.0)
   await page.waitForSelector('text=استهلاك المنتجات')
   await page.waitForTimeout(500)
   await shot('10d-insights')

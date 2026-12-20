@@ -1,3 +1,4 @@
+import { FormSave } from './SaveBar'
 import { StatCard } from './StatCard'
 import { useKept } from '../kept'
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -15,6 +16,7 @@ import {
   Menu,
   Modal,
   NumberInput,
+  Popover,
   Progress,
   SimpleGrid,
   Stack,
@@ -176,17 +178,16 @@ function BoxLevel({ product, remaining, total }: { product: Product; remaining: 
 function Flow({ items }: { items: { value: ReactNode; label: string; icon?: ReactNode }[] }): JSX.Element {
   const { i18n } = useTranslation()
   return (
-    <Group gap={6} wrap="nowrap" p="xs" bg="var(--mantine-color-gray-light)" style={{ borderRadius: 'var(--mantine-radius-sm)' }}>
+    <Group gap={6} wrap="nowrap" px="xs" py={8} bg="var(--mantine-color-gray-light)" style={{ borderRadius: 'var(--mantine-radius-sm)' }}>
       {items.map((x, i) => (
         <Fragment key={i}>
           {i > 0 && <ChevronRight size={16} style={{ flexShrink: 0, opacity: 0.4, transform: i18n.dir() === 'rtl' ? 'scaleX(-1)' : undefined }} />}
-          <Stack gap={0} align="center" style={{ flex: 1, minWidth: 0 }}>
-            <Group gap={6} wrap="nowrap">
-              {x.icon}
-              <Text fw={600} className="num">{x.value}</Text>
-            </Group>
-            <Text size="xs" c="dimmed" ta="center">{x.label}</Text>
-          </Stack>
+          {/* One line (owner: pop-ups without scrolling): icon, number, then what it is. */}
+          <Group gap={6} wrap="nowrap" justify="center" style={{ flex: 1, minWidth: 0 }}>
+            {x.icon}
+            <Text fw={600} className="num" style={{ whiteSpace: 'nowrap' }}>{x.value}</Text>
+            <Text size="xs" c="dimmed" truncate>{x.label}</Text>
+          </Group>
         </Fragment>
       ))}
     </Group>
@@ -266,7 +267,6 @@ export function ProductForm({ opened, branches, branch, onClose, product, onSave
     <Modal opened={opened} onClose={onClose} title={product ? t('inventory.editProduct') : t('inventory.addProduct')} size={760}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <Stack gap="sm">
-          <Text fw={600} size="sm">{t('inventory.secProduct')}</Text>
           <SimpleGrid cols={3} spacing="sm">
             <TextInput label={<L k="inventory.name" />} value={f.name} onChange={(e) => set('name', e.currentTarget.value)} required data-autofocus />
             <TextInput label={<L k="inventory.brand" />} value={f.brand ?? ''} onChange={(e) => set('brand', e.currentTarget.value)} />
@@ -322,7 +322,18 @@ export function ProductForm({ opened, branches, branch, onClose, product, onSave
             <NumberInput label={<L k="inventory.costPrice" />} value={f.cost_price} onChange={(v) => set('cost_price', Number(v) || 0)} min={0} decimalScale={2} thousandSeparator="," hideControls />
             <NumberInput label={<L k="inventory.minStock" v={{ unit }} />} value={f.min_stock_alert} onChange={(v) => set('min_stock_alert', Number(v) || 0)} min={0} hideControls />
           </SimpleGrid>
-          <Collapse in={more}>
+          {/* More options float up from their button over the form (owner: opening them must not make the pop-up scroll). */}
+          <FormSave
+            onCancel={onClose}
+            disabled={!f.name.trim() || !f.unit.trim() || total <= 0 || (branches.many && inside.length === 0)}
+            start={
+              <Popover opened={more} onChange={setMore} position="top-start" width={480} withinPortal={false} trapFocus shadow="md" offset={10}>
+                <Popover.Target>
+                  <Button size="compact-md" variant="subtle" className="cb-ghost" leftSection={more ? <ChevronDown size={14} /> : <ChevronUp size={14} />} onClick={() => setMore(!more)}>
+                    {t(more ? 'inventory.less' : 'inventory.more')}
+                  </Button>
+                </Popover.Target>
+                <Popover.Dropdown>
             <SimpleGrid cols={2} spacing="sm">
               <NumberInput
                 label={<L k="inventory.expiresAfterOpening" />}
@@ -334,16 +345,10 @@ export function ProductForm({ opened, branches, branch, onClose, product, onSave
               <TextInput label={<L k="inventory.barcode" />} value={f.barcode ?? ''} onChange={(e) => set('barcode', e.currentTarget.value)} classNames={{ input: 'ltr' }} />
               {product && <Switch label={<L k="inventory.active" />} checked={f.active !== 0} onChange={(e) => set('active', e.currentTarget.checked ? 1 : 0)} />}
             </SimpleGrid>
-          </Collapse>
-          <Group justify="space-between">
-            <Button variant="subtle" color="gray" size="xs" leftSection={more ? <ChevronUp size={14} /> : <ChevronDown size={14} />} onClick={() => setMore(!more)}>
-              {t(more ? 'inventory.less' : 'inventory.more')}
-            </Button>
-            <Group gap="xs">
-              <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-              <Button type="submit" disabled={!f.name.trim() || !f.unit.trim() || total <= 0 || (branches.many && inside.length === 0)}>{t('common.save')}</Button>
-            </Group>
-          </Group>
+                </Popover.Dropdown>
+              </Popover>
+            }
+          />
         </Stack>
       </form>
     </Modal>
@@ -430,7 +435,7 @@ export function ReceiveForm({ product: open, branches, branch, onClose, onSaved 
               ...(product?.usual_qty ? [{ value: patientsFor(total, product.usual_qty), label: t('inventory.patientsApprox') }] : [])
             ]}
           />
-          <Button type="submit" leftSection={<IconPackageImport size={18} />}>{t('inventory.receive')}</Button>
+          <FormSave onCancel={onClose} label={t('inventory.receive')} />
         </Stack>
       </form>
     </Modal>

@@ -20,6 +20,8 @@
   .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 100%; box-sizing: border-box; white-space: nowrap; padding: 4px; border-radius: 12px;
     background: rgba(24, 24, 27, .97); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); display: none; -webkit-app-region: no-drag; }
   .menu.open { display: block; }
+  /* While the list is open nothing drags: the iPad edge under its first row took the click ("can't click Windows laptop"). */
+  body.menu-open .bar, body.menu-open .body { -webkit-app-region: no-drag; }
   .menu div { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 32px; padding: 0 10px; border-radius: 8px; color: #e4e4e7; cursor: pointer; font-weight: 500; }
   .menu div:hover { background: rgba(255, 255, 255, .08); color: #fff; }
   .menu div.on { color: #fff; font-weight: 600; }
@@ -58,11 +60,12 @@
   for (const m of s.models) {
     const row = Object.assign(document.createElement('div'), { innerHTML: '<span>' + m.label + '</span>' + (m.name === s.name ? tick : '') })
     if (m.name === s.name) row.className = 'on'
-    row.onclick = () => { menu.classList.remove('open'); pick.classList.remove('open'); if (m.name !== s.name) __labSwitch(m.name) }
+    row.onclick = () => { shut(); if (m.name !== s.name) __labSwitch(m.name) }
     menu.append(row)
   }
-  pick.onclick = (e) => { e.stopPropagation(); menu.classList.toggle('open'); pick.classList.toggle('open', menu.classList.contains('open')) }
-  addEventListener('click', () => { menu.classList.remove('open'); pick.classList.remove('open') })
+  function shut() { menu.classList.remove('open'); pick.classList.remove('open'); document.body.classList.remove('menu-open') }
+  pick.onclick = (e) => { e.stopPropagation(); const o = menu.classList.toggle('open'); pick.classList.toggle('open', o); document.body.classList.toggle('menu-open', o) }
+  addEventListener('click', shut)
   document.title = s.label
   const scale = document.getElementById('scale')
   // zoom, not a scale transform: a transform draws the app full size and then shrinks it like a picture (blurry).

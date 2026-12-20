@@ -145,6 +145,11 @@ for (const { name, page } of pages) {
   })
   if (boxes.some((b) => !b.in || b.w < 24) || boxes[0].w < 120) throw new Error(`${name}: the sale row does not fit: ${JSON.stringify(boxes)}`)
   await shot(page, `${name}-04b-sale-line`)
+  // The payment bar: every field and Save inside the screen (on a phone it ran off the side as one row).
+  await page.locator('.checkout').scrollIntoViewIfNeeded()
+  const out = await page.evaluate(() => [...document.querySelectorAll('.checkout .co-total, .checkout .co-field, .checkout .co-save')].map((e) => e.getBoundingClientRect()).filter((r) => r.left < -1 || r.right > innerWidth + 1).length)
+  if (out) throw new Error(`${name}: ${out} parts of the payment bar are off the screen`)
+  await shot(page, `${name}-04c-sale-pay`)
   // A pop-up (new patient) and a help ⓘ: sheet style and tap help on phones.
   await page.evaluate(() => (location.hash = '#/patients'))
   await page.waitForTimeout(500)

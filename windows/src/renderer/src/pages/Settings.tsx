@@ -5,6 +5,7 @@ import { useKept } from '../kept'
 import { ListSkeleton } from '../components/Loading'
 import { AUTHOR, IS_IOS, UpdateCheck } from '../components/AppFooter'
 import { OkText } from '../components/OkText'
+import { ChangesBar, FormSave } from '../components/SaveBar'
 import { L } from '../components/FieldLabel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -51,41 +52,6 @@ import { askPassword, confirmAction, RecoveryCodeBox } from '../components/commo
 import { SectionCard } from '../components/SectionCard'
 
 type Patch = (p: Partial<Settings>) => void
-
-/** Shows only once something changed (owner chose it): a bar at the bottom of the card with Undo and Save, then
- *  "Saved" for a moment. Any tab: a change on one tab is never forgotten when another is opened. */
-function ChangesBar({ dirty, onSave, onUndo }: { dirty: boolean; onSave: () => Promise<void>; onUndo: () => void }): JSX.Element {
-  const { t } = useTranslation()
-  const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(false)
-  useEffect(() => {
-    if (!done) return
-    const h = setTimeout(() => setDone(false), 1_600)
-    return () => clearTimeout(h)
-  }, [done])
-  useEffect(() => {
-    if (dirty) setDone(false)
-  }, [dirty])
-  const save = (): void => {
-    setBusy(true)
-    onSave().then(() => setDone(true), showError).finally(() => setBusy(false))
-  }
-  const shown = dirty || done
-  return (
-    <div className="changes-bar" data-shown={shown || undefined} data-done={done && !dirty ? '' : undefined} role="status" aria-hidden={!shown}>
-      {done && !dirty ? (
-        <Group gap={8} wrap="nowrap"><IconCheck size={16} /><Text size="sm" fw={600}>{t('common.saved')}</Text></Group>
-      ) : (
-        <>
-          <span className="changes-dot" />
-          <Text size="sm" fw={600} style={{ flex: 1 }}>{t('settings.unsaved')}</Text>
-          <Button size="compact-md" variant="default" className="cb-undo" onClick={onUndo} disabled={busy} tabIndex={shown ? 0 : -1}>{t('settings.undo')}</Button>
-          <Button size="compact-md" className="cb-save" onClick={save} loading={busy} tabIndex={shown ? 0 : -1}>{t('common.save')}</Button>
-        </>
-      )}
-    </div>
-  )
-}
 
 function ClinicTab({ s, patch }: { s: PublicSettings; patch: Patch }): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -394,7 +360,7 @@ function UsersTab(): JSX.Element {
               ) : (
               <PasswordInput label={<L k="auth.password" />} description={t('auth.weakPassword')} value={form.password} onChange={(e) => setForm({ ...form, password: e.currentTarget.value })} required />
               )}
-              <Button type="submit" disabled={(form.role !== 'admin' && form.pages?.length === 0) || (form.id ? !form.username.trim() || !form.displayName.trim() : form.password.length < 8)}>{t('common.save')}</Button>
+              <FormSave onCancel={() => setForm(null)} disabled={(form.role !== 'admin' && form.pages?.length === 0) || (form.id ? !form.username.trim() || !form.displayName.trim() : form.password.length < 8)} />
             </Stack>
           </form>
         )}

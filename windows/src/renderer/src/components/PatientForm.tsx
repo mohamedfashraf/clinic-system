@@ -1,3 +1,4 @@
+import { FormSave } from './SaveBar'
 import { L } from './FieldLabel'
 import { useEffect, useState } from 'react'
 import { Button, Group, Modal, Select, SimpleGrid, Stack, Textarea, TextInput, Text } from '@mantine/core'
@@ -125,14 +126,7 @@ export default function PatientForm({
             <Textarea label={<L k="patients.allergies" />} autosize minRows={2} {...tx('allergies')} />
             <Textarea label={<L k="patients.medicalNotes" />} autosize minRows={2} {...tx('medical_notes')} />
           </SimpleGrid>
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" loading={busy}>
-              {t('common.save')}
-            </Button>
-          </Group>
+          <FormSave onCancel={onClose} loading={busy} />
         </Stack>
       </form>
     </Modal>

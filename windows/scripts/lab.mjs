@@ -139,6 +139,93 @@ async function seed(api, lang) {
   for (const [p, h] of [[sara, '11:00'], [mona, '14:30']]) {
     await api('appointments:save', { patient_id: p.id ?? p, start_at: today(h), duration_min: 30, type: null, status: 'scheduled', notes: null })
   }
+  await seedMore(ok, api, lang)
+}
+
+// Five of everything (owner: "add 5 from every thing to all options and see"): branches, services, products of every
+// kind, patients from every source, sales in every payment method (one in USD, one with a discount, one half paid),
+// appointments over the coming days and staff users. Every list, picker, chart and alert then has something in it.
+const dayAt = (days, h) => {
+  const d = new Date(Date.now() + days * 86_400_000)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${h}`
+}
+async function seedMore(ok, api, lang) {
+  const ar = lang === 'ar'
+  const id = (x) => x?.id ?? x
+  // Branches: the main one, four more, and two test branches (owner asked).
+  const branchIds = []
+  for (const name of ar ? ['فرع المعادي', 'فرع الزمالك', 'فرع الشيخ زايد', 'فرع التجمع', 'فرع تجريبي 1', 'فرع تجريبي 2'] : ['Maadi', 'Zamalek', 'Sheikh Zayed', 'New Cairo', 'Test branch 1', 'Test branch 2']) {
+    branchIds.push(id(await ok('branches:save', { name })))
+  }
+  // Services.
+  const services = ar
+    ? [['استشارة', 500], ['جلسة بوتوكس', 3000], ['بلازما PRP', 2500], ['ليزر إزالة الشعر', 1500], ['تقشير كيميائي', 1200]]
+    : [['Consultation', 500], ['Botox session', 3000], ['PRP', 2500], ['Laser hair removal', 1500], ['Chemical peel', 1200]]
+  for (const [name, price] of services) await ok('services:save', { name, price })
+  // Products: every container and unit; one runs low, one expires soon.
+  const products = [
+    { name: 'Sculptra', brand: 'Galderma', unit: 'ml', container: 'vial', bottles_per_box: 2, units_per_box: 10, sell_price: 900, cost_price: 6000, min_stock_alert: 5, category: 'filler' },
+    { name: 'Profhilo', brand: 'IBSA', unit: 'ml', container: 'syringe', bottles_per_box: 1, units_per_box: 2, sell_price: 4500, cost_price: 5000, min_stock_alert: 4, category: 'skin booster' },
+    { name: 'Restylane Lyft', brand: 'Galderma', unit: 'ml', container: 'syringe', bottles_per_box: 1, units_per_box: 1, sell_price: 6000, cost_price: 3500, min_stock_alert: 2, category: 'filler' },
+    { name: 'Vitamin C serum', brand: 'SkinCeuticals', unit: 'ml', container: 'bottle', bottles_per_box: 1, units_per_box: 30, sell_price: 60, cost_price: 1200, min_stock_alert: 10, category: 'skin care' },
+    { name: ar ? 'كريم مخدر' : 'Numbing cream', brand: 'EMLA', unit: 'unit', container: '', bottles_per_box: 1, units_per_box: 1, sell_price: 250, cost_price: 120, min_stock_alert: 3, category: 'other' }
+  ]
+  const made = []
+  for (const [i, p] of products.entries()) {
+    const pid = id(await ok('products:create', { ...p, currency: 'EGP' }))
+    made.push({ ...p, id: pid })
+    // Boxes in the main branch, and some in two others.
+    await ok('products:receive', { productId: pid, boxes: i === 2 ? 1 : 3, lotNumber: `LOT-${100 + i}`, expiryDate: i === 3 ? dayAt(20, '').trim() : '2029-12-31', supplier: ar ? 'المورد الطبي' : 'Medical Supply Co', costPerBox: p.cost_price, branchId: 1 })
+    await ok('branches:addProducts', { branchId: branchIds[i % branchIds.length], productIds: [pid] })
+    await ok('products:receive', { productId: pid, boxes: 2, lotNumber: `LOT-${200 + i}`, expiryDate: '2030-06-30', costPerBox: p.cost_price, branchId: branchIds[i % branchIds.length] })
+  }
+  // Patients: both genders, every age, from every source; one with allergies.
+  const people = [
+    ['هدى إبراهيم', '01055566677', 'female', '1990-04-12', 'instagram', null],
+    ['Karim Adel', '01266677788', 'male', '1985-09-30', 'google', null],
+    ['ليلى سمير', '01177788899', 'female', '1998-01-05', 'tiktok', ar ? 'حساسية من الليدوكايين' : 'Allergic to lidocaine'],
+    ['Yasmin Fathy', '01088899900', 'female', '1979-07-21', 'friend', null],
+    ['عمر خالد', '01599900011', 'male', '1993-11-02', 'doctor', null]
+  ]
+  const pats = []
+  for (const [full_name, phone, gender, birth_date, how_heard, allergies] of people) {
+    pats.push(id(await ok('patients:create', { full_name, phone, gender, birth_date, how_heard, allergies })))
+  }
+  // Sales over the last days: every payment method, one in USD, one with a discount, one half paid then paid later.
+  const svc = await ok('services:list')
+  const s = (n) => svc[n % svc.length]
+  const sales = [
+    { days: -6, method: 'card', items: [[s(1), 1]], discount: 0, paid: 'all' },
+    { days: -4, method: 'transfer', items: [[s(2), 1], [made[0], 2]], discount: 300, paid: 'all' },
+    { days: -2, method: 'wallet', items: [[s(3), 2]], discount: 0, paid: 'half' },
+    { days: -1, method: 'cash', items: [[made[1], 2], [s(0), 1]], discount: 0, paid: 'all' },
+    { days: 0, method: 'other', items: [[s(4), 1]], discount: 0, paid: 'all', currency: 'USD', price: 60 }
+  ]
+  for (const [n, x] of sales.entries()) {
+    const items = x.items.map(([it, qty]) => it.unit
+      ? { kind: 'product', productId: it.id, description: it.name, qty, unitPrice: x.price ?? it.sell_price }
+      : { kind: 'service', serviceId: it.id, description: it.name, qty, unitPrice: x.price ?? it.price })
+    const total = items.reduce((a, i) => a + i.qty * i.unitPrice, 0) - x.discount
+    const r = await ok('invoices:create', {
+      patientId: pats[n], date: dayAt(x.days, '12:00'), items, discount: x.discount, currency: x.currency,
+      payment: { amount: x.paid === 'half' ? Math.round(total / 2) : total, method: x.method },
+      areaTreated: ar ? 'الجبهة' : 'Forehead', nextFollowup: dayAt(14 + n, '').trim(), notes: n === 1 ? (ar ? 'متابعة بعد أسبوعين' : 'Check again in two weeks') : undefined,
+      receiptLang: n % 2 ? 'en' : 'ar', emailDoctor: false
+    })
+    if (x.paid === 'half') await ok('invoices:addPayment', { invoiceId: r.invoiceId, amount: Math.round(total / 4), method: 'cash', lang, emailDoctor: false })
+  }
+  // Appointments over the coming days.
+  for (const [n, p] of pats.entries()) {
+    await api('appointments:save', { patient_id: p, start_at: dayAt(n === 0 ? 0 : n, ['10:00', '12:30', '16:00', '13:00', '18:30'][n]), duration_min: [30, 45, 60, 30, 15][n], type: services[n][0], status: 'scheduled', notes: null })
+  }
+  // Staff users: front desk, nurses, an accountant, one with stock rights.
+  const staff = ar
+    ? [['reception', 'الاستقبال'], ['nurse1', 'الممرضة منى'], ['nurse2', 'الممرضة سلمى'], ['accounts', 'المحاسب'], ['store', 'أمين المخزن']]
+    : [['reception', 'Front desk'], ['nurse1', 'Nurse Mona'], ['nurse2', 'Nurse Salma'], ['accounts', 'Accountant'], ['store', 'Storekeeper']]
+  for (const [n, [username, displayName]] of staff.entries()) {
+    await api('users:create', { username, displayName, role: 'staff', password: USER.password, stock: n === 4 ? 3 : undefined, access: n === 3 ? ['invoices', 'receipts', 'reports'] : undefined })
+  }
 }
 
 // ---------- Windows: the real desktop app ----------

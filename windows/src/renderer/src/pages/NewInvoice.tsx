@@ -16,6 +16,7 @@ import {
   Group,
   NumberInput,
   SegmentedControl,
+  Tooltip,
   Select,
   Stack,
   Text,
@@ -25,7 +26,7 @@ import {
   ThemeIcon,
   Title
 } from '@mantine/core'
-import { DateInput } from '@mantine/dates'
+import { DatePicker } from '@mantine/dates'
 import { Check as IconCheck, CircleCheck as IconCircleCheck, Info as IconInfoCircle, Package as IconPackage, Plus as IconPlus, Stethoscope as IconStethoscope, Trash2 as IconTrash, UserPlus as IconUserPlus, RotateCcw as IconReset, ShoppingCart as IconCart } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { CURRENCIES } from '@shared/types'
@@ -44,7 +45,7 @@ import { codeText } from '../exceptions'
 import { currencyLabel, docNo, money, parseYmd, qty as fmtQty, ymd } from '../format'
 import { useSession } from '../session'
 import { PatientPicker } from '../components/common'
-import { ReceiptPrinter } from '../components/ReceiptPrinter'
+import { DetailChip } from '../components/DetailChip'
 import { Amount } from '../components/Amount'
 import { Empty } from '../components/Empty'
 import { BranchSelect, useBranches, useMyBranch } from '../components/Branches'
@@ -379,9 +380,21 @@ export default function NewInvoice(): JSX.Element {
 
   const canSubmit = !!patientId && lines.length > 0 && lines.every((l) => l.description && Number(l.qty) > 0 && l.unitPrice !== '')
 
+  // Why Save can't be pressed yet, as its tooltip.
+  const waitFor = !patientId
+    ? t('invoice.choosePatient')
+    : lines.length === 0
+      ? t('invoice.noItems')
+      : lines.some((l) => l.unitPrice === '')
+        ? t('invoice.typePrices', { currency: currencyLabel(currency) })
+        : null
+
+  // Layout A (owner chose it, 2026-12-20): the patient on one line, the list takes the whole width and the free height,
+  // the visit details are small chips under it, and the payment is one dark bar along the bottom (the same bar as
+  // Settings and the pop-ups). Nothing on the page scrolls but the list.
   return (
     <form
-      className="fill"
+      className="fill fits sale-a"
       onSubmit={(e) => {
         e.preventDefault()
         if (canSubmit) void submit()
@@ -390,242 +403,229 @@ export default function NewInvoice(): JSX.Element {
       <Title order={2} mb={12} className="page-title">
         {t('invoice.newTitle')}
       </Title>
-      <Grid gutter="sm" className="sale fill">
-        <Grid.Col span={{ base: 12, md: 8 }}>
-          <Stack gap="sm" h="100%">
-            {/* 1. Patient */}
-            <Card withBorder>
-              <Group align="flex-end" wrap="nowrap">
-                <div style={{ flex: 1 }}>
-                  <PatientPicker
-                    label={t('invoice.patient')}
-                    value={patientId}
-                    onChange={(id, p) => {
-                      setPatientId(id)
-                      setPatient(p)
-                    }}
-                  />
-                </div>
-                <Button variant="light" leftSection={<IconUserPlus size={16} />} onClick={() => setNewPatient(true)}>
-                  {t('patients.add')}
-                </Button>
+      <Stack gap="sm" className="sale fill">
+        {/* The patient, and the branch when there is more than one */}
+        <Card withBorder py="sm">
+          <Group wrap="nowrap" gap="sm" className="sale-who">
+            <Text fw={600} className="sale-who-k">{t('invoice.patient')}</Text>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <PatientPicker
+                aria-label={t('invoice.patient')}
+                value={patientId}
+                onChange={(id, p) => {
+                  setPatientId(id)
+                  setPatient(p)
+                }}
+              />
+            </div>
+            <Button variant="default" leftSection={<IconUserPlus size={16} />} onClick={() => setNewPatient(true)}>
+              {t('patients.add')}
+            </Button>
+            {branches.many && (
+              <Group gap={8} wrap="nowrap" className="sale-branch">
+                <Text size="sm" c="dimmed">{t('branches.takeFrom')}</Text>
+                <BranchSelect b={branches} value={branch} onChange={(v) => setBranch(v ?? 1)} w={180} />
               </Group>
-              {patient && patient.balance.length > 0 && (
-                <Alert mt="sm" color="orange" variant="light" icon={<IconInfoCircle size={18} />}>
-                  {t('patients.balance')}: <Amount a={patient.balance} />
-                </Alert>
-              )}
-              {patient?.allergies && (
-                <Alert mt="sm" color="red" variant="light" icon={<IconInfoCircle size={18} />}>
-                  {t('patients.allergies')}: {patient.allergies}
-                </Alert>
-              )}
-            </Card>
+            )}
+          </Group>
+          {patient && patient.balance.length > 0 && (
+            <Alert mt="sm" py={6} color="orange" variant="light" icon={<IconInfoCircle size={18} />}>
+              {t('patients.balance')}: <Amount a={patient.balance} />
+            </Alert>
+          )}
+          {patient?.allergies && (
+            <Alert mt="sm" py={6} color="red" variant="light" icon={<IconInfoCircle size={18} />}>
+              {t('patients.allergies')}: {patient.allergies}
+            </Alert>
+          )}
+        </Card>
 
-            {/* What was done and used: one list; it takes the free space of the window. */}
-            <Card withBorder className="fill">
-              <Group justify="space-between" mb="xs" gap="xs">
-                <Text fw={600}>{t('invoice.items')}</Text>
-                {branches.many && (
-                  <Group gap={8} wrap="nowrap">
-                    <Text size="xs" c="dimmed">{t('branches.takeFrom')}</Text>
-                    <BranchSelect b={branches} value={branch} onChange={(v) => setBranch(v ?? 1)} w={190} />
-                  </Group>
-                )}
-              </Group>
-              <Group gap="xs">
-                <AddPicker
-                  icon={<IconStethoscope size={16} />}
-                  placeholder={t('invoice.pickService')}
-                  options={services.map((sv) => ({ value: String(sv.id), label: sv.name, right: money(sv.price) }))}
-                  onPick={(id) => {
-                    const sv = services.find((x) => x.id === id)
-                    if (sv) addService(sv)
-                  }}
-                />
-                <AddPicker
-                  icon={<IconPackage size={16} />}
-                  placeholder={t('invoice.pickProduct')}
-                  options={products.map((p) => ({
-                    value: String(p.id),
-                    label: [p.name, p.brand].filter(Boolean).join(' · '),
-                    right: `${fmtQty(p.stock)} ${p.unit}`,
-                    warn: p.stock <= p.min_stock_alert,
-                    disabled: p.stock <= 0
-                  }))}
-                  onPick={(id) => {
-                    const p = products.find((x) => x.id === id)
-                    if (p) addProduct(p)
-                  }}
-                />
-                <Button variant="default" leftSection={<IconPlus size={14} />} onClick={addCustom}>
-                  {t('invoice.addCustom')}
-                </Button>
-              </Group>
-              {isAdmin && servicesFound?.length === 0 && (
-                <Text size="sm" c="dimmed" mt="xs">
-                  {t('invoice.noServicesHint')}{' '}
-                  <Anchor size="sm" onClick={() => nav('/inventory?tab=services')}>
-                    {t('invoice.goToServices')}
-                  </Anchor>
-                </Text>
-              )}
-              {lines.length === 0 ? (
-                <Empty icon={<IconCart size={30} strokeWidth={1.4} />} text={t('invoice.noItems')} />
-              ) : (
-                <Stack gap="xs" mt="sm" className="sale-lines">
-                  {linesHeader}
-                  {lines.map(lineRow)}
+        {/* What was done and used: one list; it takes the free space of the window. */}
+        <Card withBorder className="fill sale-items">
+          <Group gap="xs" mb="xs" wrap="wrap" className="sale-add">
+            <Text fw={600} style={{ flex: '1 0 auto' }}>{t('invoice.items')}</Text>
+            <AddPicker
+              icon={<IconStethoscope size={16} />}
+              placeholder={t('invoice.pickService')}
+              options={services.map((sv) => ({ value: String(sv.id), label: sv.name, right: money(sv.price) }))}
+              onPick={(id) => {
+                const sv = services.find((x) => x.id === id)
+                if (sv) addService(sv)
+              }}
+            />
+            <AddPicker
+              icon={<IconPackage size={16} />}
+              placeholder={t('invoice.pickProduct')}
+              options={products.map((p) => ({
+                value: String(p.id),
+                label: [p.name, p.brand].filter(Boolean).join(' · '),
+                right: `${fmtQty(p.stock)} ${p.unit}`,
+                warn: p.stock <= p.min_stock_alert,
+                disabled: p.stock <= 0
+              }))}
+              onPick={(id) => {
+                const p = products.find((x) => x.id === id)
+                if (p) addProduct(p)
+              }}
+            />
+            <Button variant="default" leftSection={<IconPlus size={14} />} onClick={addCustom}>
+              {t('invoice.addCustom')}
+            </Button>
+          </Group>
+          {isAdmin && servicesFound?.length === 0 && (
+            <Text size="sm" c="dimmed" mb="xs">
+              {t('invoice.noServicesHint')}{' '}
+              <Anchor size="sm" onClick={() => nav('/inventory?tab=services')}>
+                {t('invoice.goToServices')}
+              </Anchor>
+            </Text>
+          )}
+          {lines.length === 0 ? (
+            <Empty icon={<IconCart size={30} strokeWidth={1.4} />} text={t('invoice.noItems')} />
+          ) : (
+            <Stack gap="xs" className="sale-lines">
+              {linesHeader}
+              {lines.map(lineRow)}
+              <Text size="xs" c="dimmed" pt={4}>
+                {t('invoice.priceHint')}
+                {lines.some((l) => l.kind === 'product') && ' ' + t('invoice.autoBox')}
+              </Text>
+            </Stack>
+          )}
+          {/* The visit's details: optional, so small chips that open their field when needed. */}
+          <Group gap={6} className="sale-details">
+            <Text size="xs" c="dimmed" me={4}>{t('invoice.visitDetails')}</Text>
+            <DetailChip label={t('invoice.areaTreated')} value={area}>
+              <TextInput label={<L k="invoice.areaTreated" />} value={area} onChange={(e) => setArea(e.currentTarget.value)} data-autofocus />
+            </DetailChip>
+            <DetailChip label={t('invoice.nextFollowup')} value={followup} width="auto">
+              {(close) => (
+                <Stack gap={6}>
+                  {/* The calendar itself (owner: no field that opens a second calendar); a day picked = done. */}
+                  <DatePicker value={parseYmd(followup)} minDate={new Date()} onChange={(d) => { setFollowup(ymd(d as Date | null)); close() }} />
+                  {followup && <Button size="compact-sm" variant="subtle" color="gray" onClick={() => { setFollowup(null); close() }}>{t('invoice.noFollowup')}</Button>}
                 </Stack>
               )}
-              {lines.length > 0 && (
-                <Text size="xs" c="dimmed" mt="auto" pt="sm">
-                  {t('invoice.priceHint')}
-                  {lines.some((l) => l.kind === 'product') && ' ' + t('invoice.autoBox')}
-                </Text>
-              )}
-            </Card>
+            </DetailChip>
+            <DetailChip label={t('invoice.performedBy')} value={performedBy}>
+              <Autocomplete label={<L k="invoice.performedBy" />} data={staffNames} value={performedBy} onChange={setPerformedBy} comboboxProps={{ withinPortal: false }} data-autofocus />
+            </DetailChip>
+            <DetailChip label={t('common.notes')} value={notes} width={340}>
+              <Textarea label={<L k="common.notes" />} autosize minRows={3} value={notes} onChange={(e) => setNotes(e.currentTarget.value)} data-autofocus />
+            </DetailChip>
+            <DetailChip label={t('invoice.doctorNotes')} value={doctorNotes} width={340}>
+              <Textarea label={<L k="invoice.doctorNotes" />} autosize minRows={3} value={doctorNotes} onChange={(e) => setDoctorNotes(e.currentTarget.value)} data-autofocus />
+            </DetailChip>
+            <DetailChip label={t('invoice.receiptShort')} value={lang === 'ar' ? 'العربية' : 'English'} width={240}>
+              <Text size="sm" fw={500} mb={6}>{t('invoice.receiptLang')}</Text>
+              <SegmentedControl fullWidth value={lang} onChange={(v) => setLang(v as Lang)} data={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
+            </DetailChip>
+            {settings?.email.enabled && (
+              <Checkbox size="xs" ms="xs" label={t('invoice.emailDoctor')} checked={emailDoctor} onChange={(e) => setEmailDoctor(e.currentTarget.checked)} />
+            )}
+          </Group>
+        </Card>
 
-            {/* Clinical notes (optional) */}
-            <Card withBorder>
-              <Grid>
-                <Grid.Col span={6}>
-                  <TextInput label={<L k="invoice.areaTreated" />} value={area} onChange={(e) => setArea(e.currentTarget.value)} />
-                </Grid.Col>
-                <Grid.Col span={6}>
-                  <DateInput
-                    label={<L k="invoice.nextFollowup" />}
-                    value={parseYmd(followup)}
-                    onChange={(d) => setFollowup(ymd(d as Date | null))}
-                    valueFormat="YYYY-MM-DD"
-                    clearable
-                    minDate={new Date()}
-                  />
-                </Grid.Col>
-                <Grid.Col span={{ base: 12, sm: 6 }}>
-                  <Textarea label={<L k="common.notes" />} autosize minRows={2} value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
-                </Grid.Col>
-                <Grid.Col span={{ base: 12, sm: 6 }}>
-                  <Textarea label={<L k="invoice.doctorNotes" />} autosize minRows={2} value={doctorNotes} onChange={(e) => setDoctorNotes(e.currentTarget.value)} />
-                </Grid.Col>
-              </Grid>
-            </Card>
-          </Stack>
-        </Grid.Col>
-
-        {/* Summary + payment, always visible */}
-        <Grid.Col span={{ base: 12, md: 4 }}>
-          <Card withBorder className="total">
-            <Stack gap="sm" className="fill">
-              <Group justify="space-between" wrap="nowrap">
-                <Text fw={600} size="lg">
-                  {t('invoice.payment')}
-                </Text>
-                <Select
-                  w={100}
-                  size="xs"
-                  aria-label={t('invoice.currency')}
-                  data={[...CURRENCIES]}
-                  value={currency}
-                  allowDeselect={false}
-                  onChange={(v) => changeCurrency(v ?? base)}
-                  comboboxProps={{ transitionProps: { duration: 0 } }}
-                />
-              </Group>
-              <Group justify="space-between">
-                <Text>{t('invoice.subtotal')}</Text>
-                <Text className="num">{m(subtotal)}</Text>
-              </Group>
-              <NumberInput
-                label={<L k="invoice.discount" />}
-                value={discount}
-                onChange={setDiscount}
-                min={0}
-                max={discountPct ? 100 : subtotal}
-                decimalScale={2}
-                thousandSeparator=","
-                hideControls
-                description={discountPct && disc > 0 ? `= ${m(disc)}` : undefined}
-                rightSectionWidth={96}
-                rightSectionProps={{ className: 'in-field' }}
-                rightSection={
-                  <SegmentedControl
-                    className="unit-switch"
-                    value={discountPct ? 'pct' : 'amt'}
-                    onChange={(v) => {
-                      setDiscountPct(v === 'pct')
-                      setDiscount(0)
-                    }}
-                    data={[
-                      { value: 'amt', label: currencyLabel(currency) },
-                      { value: 'pct', label: '%' }
-                    ]}
-                  />
-                }
-              />
-              <Divider />
-              <Group justify="space-between">
-                <Text fw={600} size="lg">{t('invoice.total')}</Text>
-                <Text fw={600} size="lg" className="num">{m(total)}</Text>
-              </Group>
-              <NumberInput
-                label={<L k="invoice.paidNow" />}
-                value={paid}
-                onChange={(v) => {
-                  setPaid(v)
-                  setPaidTouched(true)
-                }}
-                min={0}
-                max={total}
-                decimalScale={2}
-                thousandSeparator=","
-                rightSectionWidth={110}
-                rightSectionProps={{ className: 'in-field' }}
-                rightSection={
-                  <Button h={28} px={10} fz="xs" variant="default" onClick={() => { setPaid(total); setPaidTouched(false) }}>
-                    {t('invoice.payFull')}
-                  </Button>
-                }
-              />
+        {/* The payment: one dark bar, always in view. */}
+        <div className="changes-bar checkout" data-shown="" data-form="">
+          <div className="co-total">
+            <Group gap={6} wrap="nowrap" className="co-k">
+              {t('invoice.total')}
               <Select
-                label={<L k="invoice.method" />}
-                data={METHODS.map((m) => ({ value: m, label: t(`invoice.methods.${m}`) }))}
-                value={method}
-                onChange={(v) => setMethod((v as PaymentMethod) ?? 'cash')}
+                w={74}
+                size="xs"
+                className="co-cur"
+                aria-label={t('invoice.currency')}
+                data={[...CURRENCIES]}
+                value={currency}
                 allowDeselect={false}
+                onChange={(v) => changeCurrency(v ?? base)}
+                comboboxProps={{ transitionProps: { duration: 0 } }}
               />
-              <Group justify="space-between">
-                <Text c={lines.length === 0 ? 'dimmed' : remaining > 0 ? 'red' : 'teal'}>{t('invoice.remaining')}</Text>
-                <Badge size="lg" variant="light" color={lines.length === 0 ? 'gray' : remaining > 0 ? 'red' : 'teal'} className="num">
-                  {m(remaining)}
-                </Badge>
-              </Group>
-              <Divider />
-              <Autocomplete
-                label={<L k="invoice.performedBy" />}
-                data={staffNames}
-                value={performedBy}
-                onChange={setPerformedBy}
-                comboboxProps={{ withinPortal: true }}
-              />
-              <div>
-                <Text size="sm" fw={500} mb={4}>
-                  {t('invoice.receiptLang')}
-                </Text>
-                <SegmentedControl fullWidth value={lang} onChange={(v) => setLang(v as Lang)} data={[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]} />
-              </div>
-              {settings?.email.enabled && (
-                <Checkbox label={<L k="invoice.emailDoctor" />} checked={emailDoctor} onChange={(e) => setEmailDoctor(e.currentTarget.checked)} />
-              )}
-              <Box mt="auto" />
-              {patientId && lines.some((l) => l.unitPrice === '') && <Text size="xs" c="dimmed" ta="center">{t('invoice.typePrices', { currency: currencyLabel(currency) })}</Text>}
-              {!patientId && <Text size="xs" c="dimmed" ta="center">{t('invoice.choosePatient')}</Text>}
-              {patientId && lines.length === 0 && <Text size="xs" c="dimmed" ta="center">{t('invoice.noItems')}</Text>}
-              <ReceiptPrinter label={t('invoice.submit')} busyLabel={t('invoice.printing')} amount={m(total)} totalLabel={t('common.total')} moreLabel={(n) => t('invoice.moreItems', { n })} items={lines.map((l) => ({ name: l.description || '—', amount: l.unitPrice === '' ? '—' : m((Number(l.qty) || 0) * Number(l.unitPrice)) }))} busy={busy} disabled={!canSubmit} />
-            </Stack>
-          </Card>
-        </Grid.Col>
-      </Grid>
+            </Group>
+            <div className="co-big num">{m(total)}</div>
+            <div className="co-under num">
+              {disc > 0 && <span>{t('invoice.subtotal')} {m(subtotal)} · </span>}
+              <span className="co-rest" data-due={lines.length > 0 && remaining > 0 ? '' : undefined}>{t('invoice.remaining')} {m(remaining)}</span>
+            </div>
+          </div>
+          <div className="co-sep" />
+          <div className="co-field">
+            <div className="co-k">{t('invoice.discount')}</div>
+            <NumberInput
+              w={128}
+              aria-label={t('invoice.discount')}
+              value={discount}
+              onChange={setDiscount}
+              min={0}
+              max={discountPct ? 100 : subtotal}
+              decimalScale={2}
+              thousandSeparator=","
+              hideControls
+              rightSectionWidth={76}
+              rightSectionProps={{ className: 'in-field' }}
+              rightSection={
+                <SegmentedControl
+                  size="xs"
+                  className="unit-switch"
+                  value={discountPct ? 'pct' : 'amt'}
+                  onChange={(v) => {
+                    setDiscountPct(v === 'pct')
+                    setDiscount(0)
+                  }}
+                  data={[
+                    { value: 'amt', label: currencyLabel(currency) },
+                    { value: 'pct', label: '%' }
+                  ]}
+                />
+              }
+            />
+          </div>
+          <div className="co-field">
+            <div className="co-k">{t('invoice.paidNow')}</div>
+            <NumberInput
+              w={136}
+              aria-label={t('invoice.paidNow')}
+              value={paid}
+              onChange={(v) => {
+                setPaid(v)
+                setPaidTouched(true)
+              }}
+              min={0}
+              max={total}
+              decimalScale={2}
+              thousandSeparator=","
+              hideControls
+              rightSectionWidth={52}
+              rightSectionProps={{ className: 'in-field' }}
+              rightSection={
+                <Button size="compact-xs" variant="default" className="co-full" onClick={() => { setPaid(total); setPaidTouched(false) }}>
+                  {t('invoice.full')}
+                </Button>
+              }
+            />
+          </div>
+          <div className="co-field">
+            <div className="co-k">{t('invoice.method')}</div>
+            <Select
+              w={112}
+              aria-label={t('invoice.method')}
+              data={METHODS.map((x) => ({ value: x, label: t(`invoice.methods.${x}`) }))}
+              value={method}
+              onChange={(v) => setMethod((v as PaymentMethod) ?? 'cash')}
+              allowDeselect={false}
+            />
+          </div>
+          <Tooltip label={waitFor} disabled={!waitFor}>
+            <span className="co-save">
+              <Button type="submit" className="cb-save" size="md" leftSection={<IconCheck size={16} />} loading={busy} disabled={!canSubmit}>
+                <span className="co-long">{t('invoice.submit')}</span>
+                <span className="co-short">{t('common.save')}</span>
+              </Button>
+            </span>
+          </Tooltip>
+        </div>
+      </Stack>
       <PatientForm
         opened={newPatient}
         onClose={() => setNewPatient(false)}

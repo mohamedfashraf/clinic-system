@@ -1,3 +1,4 @@
+import { FormSave } from './SaveBar'
 import { useEffect, useState } from 'react'
 import { ActionIcon, Badge, Button, Card, Checkbox, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { ArrowLeftRight, MapPin, PackagePlus, Pencil, Plus, Search, Trash2 } from 'lucide-react'
@@ -216,10 +217,7 @@ function BranchModal({ branch: open, onClose, onAdded }: { branch: { id?: number
         <Stack>
           <TextInput label={<L k="branches.name" />} placeholder={branch?.id === 1 ? t('branches.main') : t('branches.example')} value={name} onChange={(e) => setName(e.currentTarget.value)} maxLength={40} required data-autofocus />
           {!branch?.id && <Text size="xs" c="dimmed">{t('branches.addHint')}</Text>}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit" disabled={!name.trim()}>{t('common.save')}</Button>
-          </Group>
+          <FormSave onCancel={onClose} disabled={!name.trim()} />
         </Stack>
       </form>
     </Modal>

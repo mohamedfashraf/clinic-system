@@ -1,3 +1,4 @@
+import { FormSave } from '../components/SaveBar'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ActionIcon, Alert, Badge, Box, Button, Card, Group, Menu, Modal, PasswordInput, Progress, Select, Skeleton, Stack, Switch, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { Ban, Check, CircleCheck, Cloud, Copy, Ellipsis, Info, Laptop, Lock, Pencil, Plus, TriangleAlert, Unplug, UserCheck, X } from 'lucide-react'
@@ -264,7 +265,7 @@ function Connected(): JSX.Element {
           <Stack>
             <WhoPicker users={people} value={who} onChange={setWho} />
             <PasswordInput label={<L k="settings.yourPassword" />} value={pw} onChange={(e) => setPw(e.currentTarget.value)} required />
-            <Button type="submit" loading={saving} disabled={!pw || (who !== null && who.length === 0)}>{t('common.save')}</Button>
+            <FormSave onCancel={() => setPicking(null)} loading={saving} disabled={!pw || (who !== null && who.length === 0)} />
           </Stack>
         </form>
       </Modal>
@@ -272,7 +273,7 @@ function Connected(): JSX.Element {
         <form onSubmit={(e) => { e.preventDefault(); if (naming) save(call('sync:rename', { id: naming.id, name }), () => { setNaming(null); load() }) }}>
           <Stack>
             <TextInput label={<L k="sync.laptopName" />} value={name} onChange={(e) => setName(e.currentTarget.value)} maxLength={40} data-autofocus required />
-            <Button type="submit" loading={saving} disabled={!name.trim()}>{t('common.save')}</Button>
+            <FormSave onCancel={() => setNaming(null)} loading={saving} disabled={!name.trim()} />
           </Stack>
         </form>
       </Modal>

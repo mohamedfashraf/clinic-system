@@ -1,3 +1,4 @@
+import { FormSave } from './SaveBar'
 import { L } from './FieldLabel'
 import { Swap } from './Swap'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -231,9 +232,7 @@ export function ChangePasswordModal({ opened, onClose }: { opened: boolean; onCl
             error={mismatch ? t('auth.passwordsDontMatch') : undefined}
             required
           />
-          <Button type="submit" loading={busy} disabled={pw.length < 8 || pw !== pw2}>
-            {t('common.save')}
-          </Button>
+          <FormSave onCancel={onClose} loading={busy} disabled={pw.length < 8 || pw !== pw2} />
         </Stack>
       </form>
     </Modal>

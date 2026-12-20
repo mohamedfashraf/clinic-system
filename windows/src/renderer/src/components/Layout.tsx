@@ -112,6 +112,27 @@ function flyFromField(): void {
   requestAnimationFrame(() => go(10))
 }
 
+/** Closing: the reverse (owner: it should go back with the same move). The window shrinks and moves into the top-bar box,
+ *  its results fade first, and the box shows again once it has landed. */
+const BACK_MS = 220
+function flyToField(): void {
+  const root = document.documentElement
+  const f = document.querySelector<HTMLElement>('.topbar-search .mantine-Input-input')
+  const c = document.querySelector<HTMLElement>('.mantine-Spotlight-content')
+  if (!f || !c || matchMedia('(prefers-reduced-motion: reduce)').matches) return void root.classList.remove('sp-fly', 'sp-back')
+  root.classList.add('sp-back')
+  const a = f.getBoundingClientRect()
+  const b = c.getBoundingClientRect()
+  c.animate(
+    [
+      { transform: 'translate(0, 0)', width: b.width + 'px', flexBasis: b.width + 'px', height: b.height + 'px' },
+      { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top - b.top}px)`, width: a.width + 'px', flexBasis: a.width + 'px', height: a.height + 'px' }
+    ],
+    { duration: BACK_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }
+  )
+  setTimeout(() => root.classList.remove('sp-fly', 'sp-back'), BACK_MS)
+}
+
 function GlobalSearch(): JSX.Element {
   const { t } = useTranslation()
   const nav = useNavigate()
@@ -134,14 +155,14 @@ function GlobalSearch(): JSX.Element {
       nothingFound={q.trim() ? t('common.none') : t('nav.searchHint')}
       // A light dim instead of the default full-screen blur (the blur made the app stutter).
       overlayProps={{ blur: 0, backgroundOpacity: 0.3 }}
-      // Shows at once (it flies in from the top-bar box, flyFromField), fades when closing.
-      transitionProps={{ transition: 'fade', duration: 0, exitDuration: 100 }}
+      // Shows at once and stays solid while closing: it flies in from the top-bar box and back into it (flyFromField, flyToField).
+      transitionProps={{ transition: { in: { opacity: 1 }, out: { opacity: 1 }, transitionProperty: 'opacity' }, duration: 0, exitDuration: BACK_MS }}
       // Near the top, never in the middle: on iPhone/iPad the keyboard covers the lower half (the list of patients stops
       // above it, .mantine-Spotlight-actionsList in styles.css).
       centered={false}
       yOffset={80}
       onSpotlightOpen={flyFromField}
-      onSpotlightClose={() => setTimeout(() => document.documentElement.classList.remove('sp-fly'), 100)}
+      onSpotlightClose={flyToField}
       searchProps={{ leftSection: <IconSearch size={18} />, placeholder: searchText(t('nav.searchPlaceholder')) }}
       filter={(_query, actions) => actions}
       actions={rows.map((p) => ({
@@ -173,6 +194,9 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   // and a slim top bar with the language and dark mode inside the user menu.
   const phoneQuery = useMediaQuery("(max-width: 760px)") ?? false
   const phone = IS_IOS && phoneQuery
+  // iPad held upright (owner): the pages go in a bar at the bottom too, like on the iPhone, so the page keeps the width.
+  const upright = useMediaQuery('(orientation: portrait)') ?? false
+  const bottomBar = IS_IOS && (phoneQuery || upright)
   // Side menu: a strip of icons, or open with names and groups. It takes its own room (the page moves over), never
   // covers the page. ☰ switches and the choice is remembered on this device. Folded or open, it floats as a rounded card.
   const [navPref, setNavPref] = useState<string | null>(() => localStorage.getItem('cm.nav-open'))
@@ -332,8 +356,10 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
   // Phone tab bar: the first four pages, the rest under "More" (or all of them when they fit).
   const TAB_FIRST = ['/', '/new', '/patients', '/appointments']
   const ordered = [...links].sort((a, b) => (TAB_FIRST.indexOf(a.to) + 1 || 99) - (TAB_FIRST.indexOf(b.to) + 1 || 99))
-  const tabs = ordered.length <= 5 ? ordered : ordered.slice(0, 4)
-  const more = ordered.length <= 5 ? [] : ordered.slice(4)
+  // An iPhone has room for 5 tabs, an upright iPad for 8; the rest go under More.
+  const cap = phone ? 5 : 8
+  const tabs = ordered.length <= cap ? ordered : ordered.slice(0, cap - 1)
+  const more = ordered.length <= cap ? [] : ordered.slice(cap - 1)
 
   const clinicName = settings ? (document.documentElement.lang === 'ar' && settings.clinicNameAr) || settings.clinicName : ''
 
@@ -341,8 +367,8 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
     <AppShell
       // iPhone/iPad: both bars also cover the area behind the clock and the home bar (styles.css, --sat and --sab).
       header={{ height: IS_IOS ? `calc(${phone ? 48 : 52}px + var(--sat))` : 52 }}
-      navbar={phone ? undefined : { width: navOpen ? 240 : 76, breakpoint: 0 }}
-      footer={phone ? { height: 'calc(56px + var(--sab))' } : undefined}
+      navbar={bottomBar ? undefined : { width: navOpen ? 240 : 76, breakpoint: 0 }}
+      footer={bottomBar ? { height: 'calc(56px + var(--sab))' } : undefined}
       padding={0}
     >
       <AppShell.Header className="topbar">
@@ -386,7 +412,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
               <Menu.Target>
                 <Button variant="subtle" className="topbar-user" justify="flex-start" px={tiny ? 4 : undefined} rightSection={tiny || phone ? undefined : <IconChevronDown size={14} />} leftSection={
                   // iPhone: there is no side menu, so a dot says that this menu has the update button.
-                  <Indicator disabled={!phone || !hasUpdate(updater)} color="red" size={9} offset={3}>
+                  <Indicator disabled={!bottomBar || !hasUpdate(updater)} color="red" size={9} offset={3}>
                     <Avatar size="sm" color="dark">{user?.displayName.slice(0, 1)}</Avatar>
                   </Indicator>
                 }>
@@ -397,7 +423,6 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                 {phone && (
                   <>
                     <Menu.Label>{user?.displayName}</Menu.Label>
-                    {hasUpdate(updater) && <Box px="sm" pb={8}><UpdateCheck onlyNews /></Box>}
                     <Box px="sm" pb={6}>
                       <LangSwitch />
                     </Box>
@@ -407,6 +432,8 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
                     <Menu.Divider />
                   </>
                 )}
+                {/* No side menu (iPhone, upright iPad): the update button is here. */}
+                {bottomBar && hasUpdate(updater) && <Box px="sm" pt={phone ? 0 : 8} pb={8}><UpdateCheck onlyNews /></Box>}
                 <Menu.Label>
                   {user?.username} · {user?.role === 'admin' ? t('settings.admin') : user?.dev ? t('settings.dev') : user?.access ? t('settings.custom') : t('settings.staff')}
                 </Menu.Label>
@@ -428,7 +455,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
         </Group>
       </AppShell.Header>
 
-      {phone && (
+      {bottomBar && (
         <AppShell.Footer className="tabbar">
           <Group h="100%" gap={0} wrap="nowrap" justify="space-around">
             {tabs.map((l) => (
@@ -458,7 +485,7 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
         </AppShell.Footer>
       )}
 
-      {!phone && <AppShell.Navbar className="sidenav" data-open={navOpen || undefined}>
+      {!bottomBar && <AppShell.Navbar className="sidenav" data-open={navOpen || undefined}>
         {/* A small tab on the menu's outer edge, level with the first separator: folds the menu to icons or opens it. Its arrow
             points the way the menu will move (mirrored in Arabic). */}
         <Tooltip label={t(navOpen ? 'nav.hideNames' : 'nav.showNames')} position={tipSide} withArrow openDelay={400} events={{ hover: true, focus: false, touch: false }}>

@@ -1,3 +1,4 @@
+import { FormSave } from '../components/SaveBar'
 import { useKept } from '../kept'
 import { pulse } from '../pulse'
 import { ListSkeleton } from '../components/Loading'
@@ -46,10 +47,7 @@ function ServiceModal({ service: open, onClose }: { service: Partial<Service> | 
         <Stack>
           <TextInput label={<L k="inventory.serviceName" />} value={name} onChange={(e) => setName(e.currentTarget.value)} required data-autofocus />
           <NumberInput label={<L k="inventory.servicePrice" />} value={price} onChange={setPrice} min={0} thousandSeparator="," hideControls />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit" disabled={!name.trim()}>{t('common.save')}</Button>
-          </Group>
+          <FormSave onCancel={onClose} disabled={!name.trim()} />
         </Stack>
       </form>
     </Modal>

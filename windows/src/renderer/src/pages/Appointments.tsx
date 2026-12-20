@@ -1,3 +1,4 @@
+import { FormSave } from '../components/SaveBar'
 import { useKept } from '../kept'
 import { pulse } from '../pulse'
 import { ListSkeleton } from '../components/Loading'
@@ -221,7 +222,7 @@ export default function Appointments(): JSX.Element {
               <TimePick label={<L k="appointments.time" />} value={form.time} onChange={(time) => setForm({ ...form, time })} />
               <TextInput label={<L k="appointments.type" />} value={form.type} onChange={(e) => setForm({ ...form, type: e.currentTarget.value })} />
               <Textarea label={<L k="common.notes" />} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.currentTarget.value })} autosize minRows={2} />
-              <Button type="submit" disabled={!form.patient_id}>{t('common.save')}</Button>
+              <FormSave onCancel={() => setForm(null)} disabled={!form.patient_id} />
             </Stack>
           </form>
         )}

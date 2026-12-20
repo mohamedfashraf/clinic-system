@@ -1630,7 +1630,7 @@ html.iphone .page-scroll .mantine-Table-tbody .mantine-Table-td.as-text {
   display: block;
 }
 /* Narrow windows and iPad upright: a receipt's row fits with all its buttons (the eye alone opens it; the date may take two lines). */
-@media (max-width: 1000px) {
+@media (max-width: 1200px) {
   html:not(.iphone) .receipts .receipt-actions .mantine-Button-label {
     display: none;
   }
@@ -3167,8 +3167,11 @@ html.fit .insights-tabs .insight-split > .insight-col::before {
   width: 1px;
   background: var(--mantine-color-default-border);
 }
-/* "More below", easier to notice (owner: the grey one was hard to see): the main button's colours, bigger, a clearer bounce. */
+/* "More below", easier to notice (owner: the grey one was hard to see): the main button's colours, bigger, a clearer bounce.
+   flex-shrink 0: in a column (Settings' tab) it was squeezed to nothing. */
 [data-more]::after {
+  flex-shrink: 0;
+  min-height: 36px;
   width: 36px;
   height: 36px;
   margin-top: -36px;
@@ -3187,4 +3190,495 @@ html.fit .insights-tabs .insight-split > .insight-col::before {
 @keyframes cm-more {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(7px); }
+}
+/* Pop-ups never scroll as a whole (owner, 2026-12-20): at most the screen's height, the title stays on top, only the
+   middle scrolls (with the "more below" arrow), and the button row at the bottom stays in view (scroll-hint.ts finds
+   it). On a narrow window they take the width there is. */
+.mantine-Modal-content:not([data-full-screen]),
+.mantine-Drawer-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.mantine-Modal-content:not([data-full-screen]) {
+  max-height: calc(100dvh - 2 * var(--modal-y-offset, 5dvh) - var(--sat, 0px) - var(--sab, 0px));
+  max-width: calc(100vw - 32px);
+}
+.mantine-Modal-header,
+.mantine-Drawer-header {
+  flex-shrink: 0;
+}
+/* Only the middle scrolls now, so the whole box no longer keeps room for a scroll bar: even padding on both sides
+   (the button row's line then reaches both edges, and nothing sticks out sideways). */
+.mantine-Modal-content:not([data-full-screen]),
+.mantine-Drawer-content {
+  scrollbar-gutter: auto;
+}
+.mantine-Modal-content:not([data-full-screen]) > .mantine-Modal-header,
+.mantine-Modal-content:not([data-full-screen]) .mantine-Modal-body,
+.mantine-Drawer-header,
+.mantine-Drawer-body {
+  padding-inline-end: var(--mb-padding, var(--mantine-spacing-md));
+}
+.mantine-Modal-body,
+.mantine-Drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.modal-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--mb-padding, var(--mantine-spacing-md)));
+  z-index: 5;
+  margin-top: var(--mantine-spacing-sm);
+  margin-inline: calc(-1 * var(--mb-padding, var(--mantine-spacing-md)));
+  padding: 12px var(--mb-padding, var(--mantine-spacing-md));
+  background: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+/* The arrow sits above the button row, not on it. */
+:is(.mantine-Modal-body, .mantine-Drawer-body)[data-more]:has(.modal-foot)::after {
+  bottom: 76px;
+}
+/* Pop-ups on a short window (owner: no scrolling pop-ups): less room above and below, a lower title bar and slightly
+   closer rows, so the usual forms fit whole on a small laptop. Fields and buttons keep their size. */
+@media (max-height: 820px) {
+  html:not(.iphone) .mantine-Modal-inner {
+    padding-block: 12px;
+  }
+  html:not(.iphone) .mantine-Modal-content:not([data-full-screen]) {
+    max-height: calc(100dvh - 24px - var(--sat, 0px) - var(--sab, 0px));
+  }
+  html:not(.iphone) .mantine-Modal-header {
+    min-height: 52px;
+    padding-block: 10px;
+  }
+  html:not(.iphone) .mantine-Modal-body {
+    padding-top: 4px;
+  }
+  html:not(.iphone) .mantine-Modal-body .mantine-Stack-root {
+    --stack-gap: 10px;
+  }
+  html:not(.iphone) .modal-foot {
+    margin-top: 0;
+    padding-block: 10px;
+  }
+}
+/* The save bar at the bottom of a pop-up (components/SaveBar.tsx, the same bar as Settings'): it runs edge to edge
+   along the pop-up's bottom (the pop-up's own corner rounds it), stays in view while the middle scrolls, and its buttons
+   sit 10px in, so they take half the pop-up's corner (nesting rule). */
+.form-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--mb-padding, var(--mantine-spacing-md)));
+  z-index: 5;
+  margin-top: 4px;
+  margin-inline: calc(-1 * var(--mb-padding, var(--mantine-spacing-md)));
+  margin-bottom: calc(-1 * var(--mb-padding, var(--mantine-spacing-md)));
+}
+html .form-foot > .changes-bar.changes-bar {
+  position: static;
+  inset: auto;
+  max-width: none;
+  margin: 0;
+  min-height: 56px;
+  padding: 10px;
+  padding-inline-start: 10px;
+  border-radius: 0;
+  box-shadow: none;
+  transition: none;
+}
+.changes-bar .cb-start {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.changes-bar .mantine-Button-root.cb-save:disabled,
+.changes-bar .mantine-Button-root.cb-save[data-disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.changes-bar .mantine-Button-root.cb-ghost {
+  background: transparent;
+  color: var(--mantine-color-gray-4);
+}
+.changes-bar .mantine-Button-root.cb-ghost:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--mantine-color-gray-0);
+}
+.changes-bar .mantine-Button-root.cb-undo:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+/* A pop-up's middle ends above the bar, so the arrow sits above it. */
+:is(.mantine-Modal-body, .mantine-Drawer-body)[data-more]:has(.form-foot)::after {
+  bottom: 70px;
+}
+/* A panel that opens from the bar (More options) keeps the page's own text colour, not the bar's. */
+.changes-bar .mantine-Popover-dropdown {
+  color: var(--mantine-color-text);
+}
+:root[data-mantine-color-scheme='dark'] .changes-bar .mantine-Button-root.cb-undo {
+  border-color: var(--mantine-color-dark-2);
+}
+/* Several pop-up messages at once (owner: they touched): 10px between them. */
+.mantine-Notifications-root .mantine-Notification-root.cm-toast + .mantine-Notification-root.cm-toast {
+  margin-top: 10px !important;
+}
+/* Closing the search (Layout.tsx, flyToField): the results and the dim go first, the box flies back into the top bar. */
+html.sp-back .mantine-Spotlight-actionsList,
+html.sp-back .mantine-Spotlight-empty,
+html.sp-back .mantine-Spotlight-footer {
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+html.sp-back .mantine-Spotlight-content {
+  overflow: hidden;
+}
+html.sp-back .mantine-Spotlight-overlay {
+  opacity: 0 !important;
+  transition: opacity 200ms ease;
+}
+/* Dashboard on a short window (small laptop, 700px): the chart and the recent sales give up more room, so the page
+   still fits whole (owner: no page scroll). */
+@media (max-height: 760px) {
+  html.fit .fits .dash > .col > .mantine-Card-root.grow {
+    min-height: 150px;
+  }
+  html.fit .fits .dash > .col > .mantine-Card-root:has(.table-box) {
+    min-height: 110px;
+  }
+}
+/* New sale on a laptop or iPad (owner: no page scroll): both columns take the height that is left. The list of things
+   sold scrolls inside its card; the payment card keeps everything in view (its own scroll only as a last resort). */
+html.fit .fits > .sale.fill > .mantine-Grid-inner {
+  flex: 1 1 0;
+  min-height: 0;
+}
+html.fit .fits > .sale.fill > .mantine-Grid-inner > .mantine-Grid-col {
+  min-height: 0;
+  height: 100%;
+}
+html.fit .fits .sale .mantine-Card-root.fill {
+  min-height: 0;
+  overflow: hidden;
+}
+html.fit .fits .sale .sale-lines {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+html.fit .fits .sale .total {
+  position: static;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+.receipt-lang {
+  flex-shrink: 0;
+}
+@media (max-height: 760px) {
+  html.fit .fits .sale .total > .mantine-Stack-root {
+    --stack-gap: 8px;
+  }
+}
+/* The receipt printer at the bottom of the payment card (laptop/iPad): no empty room kept for the paper; while it prints,
+   the paper slides out over the card's edge instead. */
+html.fit .fits .sale .total .rp {
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+html.fit .fits .sale .total:has(.rp[data-busy]) {
+  overflow: visible;
+}
+html.fit .fits .sale .total .rp:not([data-busy]) {
+  overflow: clip;
+  overflow-clip-margin: 8px;
+}
+/* ---------- New sale, layout A (owner chose it, 2026-12-20) ----------
+   The patient on one line, the list takes the free height (only it scrolls), the visit details are chips under it, and
+   the payment is one dark bar along the bottom: the same bar as Settings and the pop-ups (SaveBar.tsx). */
+.sale-who-k {
+  flex-shrink: 0;
+}
+.sale-branch {
+  flex-shrink: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--mantine-color-default-border);
+}
+.sale-add > .mantine-InputWrapper-root,
+.sale-add > div:has(> .mantine-Input-wrapper) {
+  flex: 0 1 240px;
+  min-width: 160px;
+}
+.sale-items > .mantine-Stack-root:has(> .empty),
+.sale-items > .empty {
+  flex: 1;
+}
+.sale-details {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+.sale-items .sale-lines + .sale-details,
+.sale-items .empty + .sale-details {
+  margin-top: 10px;
+}
+.detail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  max-width: 260px;
+  padding: 0 10px;
+  border: 1px dashed var(--mantine-color-default-border);
+  border-radius: var(--cm-corner-small);
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.detail-chip:hover {
+  background: var(--mantine-color-default-hover);
+  color: var(--mantine-color-text);
+}
+.detail-chip[data-filled] {
+  border-style: solid;
+  background: var(--mantine-color-default-hover);
+  color: var(--mantine-color-text);
+}
+.detail-chip-k {
+  color: var(--mantine-color-dimmed);
+}
+.detail-chip-v {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The checkout bar: in the page, not floating. */
+html .changes-bar.checkout.checkout {
+  position: static;
+  inset: auto;
+  max-width: none;
+  margin: 0;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+  padding: 10px 12px;
+  padding-inline-start: 16px;
+  box-shadow: none;
+  transition: none;
+}
+.checkout .co-k {
+  font-size: 11px;
+  color: var(--mantine-color-gray-4);
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+.checkout .co-big {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.checkout .co-total .co-k:last-child {
+  margin: 2px 0 0;
+}
+.checkout .co-sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--mantine-color-dark-4);
+}
+.checkout .co-rest {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: #4ade80;
+  white-space: nowrap;
+}
+.checkout .co-rest[data-due] {
+  color: #fb923c;
+}
+.checkout .co-save {
+  margin-inline-start: auto;
+}
+/* Fields on the dark bar: dark, with light text. */
+.checkout .mantine-Input-input {
+  background: transparent;
+  color: var(--mantine-color-gray-0);
+  border-color: var(--mantine-color-dark-4);
+}
+.checkout .mantine-Input-input:focus {
+  border-color: var(--mantine-color-gray-4);
+}
+.checkout .mantine-Input-section {
+  color: var(--mantine-color-gray-4);
+}
+.checkout .co-k .mantine-Input-input {
+  height: 22px;
+  min-height: 22px;
+  font-size: 11px;
+  padding-inline-start: 8px;
+}
+.checkout .mantine-SegmentedControl-root {
+  background: var(--mantine-color-dark-6);
+}
+.checkout .mantine-SegmentedControl-label {
+  color: var(--mantine-color-gray-4);
+}
+.checkout .mantine-SegmentedControl-label[data-active] {
+  color: var(--mantine-color-gray-0);
+}
+.checkout .mantine-SegmentedControl-indicator {
+  background: var(--mantine-color-dark-3);
+  box-shadow: none;
+}
+.checkout .co-seg {
+  height: 36px;
+  align-items: center;
+}
+.checkout .mantine-Button-root.co-full {
+  background: transparent;
+  color: var(--mantine-color-gray-3);
+  border-color: var(--mantine-color-dark-4);
+}
+.checkout .mantine-Button-root.cb-save {
+  height: 40px;
+  padding-inline: 18px;
+}
+:root[data-mantine-color-scheme='dark'] .checkout .mantine-Input-input,
+:root[data-mantine-color-scheme='dark'] .checkout .co-sep {
+  border-color: var(--mantine-color-dark-2);
+}
+:root[data-mantine-color-scheme='dark'] .checkout .co-sep {
+  background: var(--mantine-color-dark-2);
+}
+:root[data-mantine-color-scheme='dark'] .checkout .mantine-SegmentedControl-root {
+  background: var(--mantine-color-dark-5);
+}
+/* Inside the bar (10px from its edge, corner 12): the fields take half the corner, like its buttons (nesting rule). */
+.checkout .mantine-Input-input,
+.checkout .mantine-SegmentedControl-root {
+  border-radius: var(--cm-corner-small);
+}
+.checkout .mantine-SegmentedControl-indicator,
+.checkout .mantine-SegmentedControl-control {
+  border-radius: calc(var(--cm-corner-small) - 2px);
+}
+/* The bar keeps one row (owner: it must fit): Remaining sits under the total, the receipt language is a chip, and on a
+   narrow bar Save is just "Save". */
+html .changes-bar.checkout.checkout {
+  container-type: inline-size;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+.checkout .co-total {
+  flex-shrink: 0;
+}
+.checkout .co-under {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--mantine-color-gray-4);
+  white-space: nowrap;
+}
+.checkout .co-under .co-rest {
+  height: auto;
+  display: inline;
+  font-weight: 600;
+}
+.checkout .co-field {
+  flex-shrink: 0;
+}
+.checkout .co-short {
+  display: none;
+}
+@container (max-width: 860px) {
+  .checkout .co-long { display: none; }
+  .checkout .co-short { display: inline; }
+}
+/* Dashboard (owner: "at least show 2 at full size"): recent sales keep room for two whole rows; the chart gives up the
+   room first. */
+html.fit .fits .dash > .col > .mantine-Card-root:has(.table-box) {
+  min-height: 184px;
+  flex-shrink: 4;
+}
+/* The chart keeps its days row in view (owner: "so compressed"): its card never gets shorter than the title, a
+   120px chart and the days. */
+html.fit .fits .dash > .col > .mantine-Card-root.grow:has(.recharts-wrapper),
+html.fit .fits .dash > .col > .mantine-Card-root.grow:has(.dash-chart) {
+  min-height: 230px !important;
+}
+/* The checkout bar on a phone: the total on its own line, then two fields a row, Save last (it ran off the screen as
+   one row). */
+@media (max-width: 640px) {
+  html .changes-bar.checkout.checkout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    align-items: end;
+  }
+  .checkout .co-total {
+    grid-column: 1 / -1;
+  }
+  .checkout .co-sep {
+    display: none;
+  }
+  .checkout .co-field {
+    min-width: 0;
+  }
+  .checkout .co-field > :last-child {
+    width: 100% !important;
+  }
+  .checkout .co-save,
+  .checkout .co-save .mantine-Button-root {
+    display: block;
+    width: 100%;
+  }
+}
+/* iPad held upright: the pages are in a bar at the bottom (owner), so the page area ends above it. */
+html.ipad:has(.tabbar) .page-scroll {
+  height: calc(100dvh - var(--app-shell-header-offset, 52px) - var(--app-shell-footer-offset, 56px));
+  padding-bottom: 18px !important;
+}
+/* Lists and tables that scroll inside their card show the bouncing arrow instead of a scrollbar (owner). */
+.table-box,
+.insight-rows {
+  scrollbar-width: none;
+}
+.table-box::-webkit-scrollbar,
+.insight-rows::-webkit-scrollbar {
+  display: none;
+}
+/* Dashboard cards show whole rows only (whole-rows.ts): nothing scrolls in them, so no arrow and no scrollbar. */
+html.fit .fits .dash > .col > .mantine-Card-root.whole,
+html.fit .fits .dash .whole .table-box {
+  overflow: hidden;
+}
+/* Needs attention (owner: the expiry was squashed on the iPad): the badge never shrinks, the name gives up room, and
+   in a narrow card the badge drops its words ("Expiry date") and keeps the date. */
+.attention {
+  container-type: inline-size;
+}
+.attention .mantine-Badge-root {
+  flex-shrink: 0;
+}
+@container (max-width: 420px) {
+  .attention .word {
+    display: none;
+  }
+}
+/* Dashboard on a short window (owner: no page scroll, smaller cards): the chart and recent sales give up room, so
+   everything still fits whole. */
+@media (max-height: 760px) {
+  html.fit .fits .dash > .col > .mantine-Card-root.grow:has(.dash-chart) {
+    min-height: 150px !important;
+  }
+  html.fit .fits .dash .dash-chart {
+    min-height: 60px !important;
+  }
+  html.fit .fits .dash > .col > .mantine-Card-root:has(.table-box) {
+    min-height: 130px;
+  }
 }
