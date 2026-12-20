@@ -32,6 +32,7 @@ import { useSession } from '../session'
 import { ChangePasswordModal } from './common'
 import { HelloIcon, HelloModal, LOCKED, useHello, usesHello } from './HelloLogin'
 import { notifications } from '@mantine/notifications'
+import { toast } from '../toast'
 import { NoticeBell } from './NoticeBell'
 import { UpdateNudge } from './UpdateNudge'
 import { SyncBadge, useSync } from './SyncBadge'
@@ -259,15 +260,13 @@ export default function Layout({ children }: { children: ReactNode }): JSX.Eleme
     if (localStorage.getItem(key)) return
     const h = setTimeout(() => {
       localStorage.setItem(key, '1')
-      notifications.show({
+      toast({
         id: 'hello-offer',
-        autoClose: 15000,
-        style: { width: 420, maxWidth: 'calc(100vw - 32px)' },
-        message: (
-          <Group justify="space-between" wrap="nowrap" gap="sm">
-            <span>{t('hello.offer', { how: t(`hello.kind.${hello.kind}`) })}</span>
-            <Button size="compact-sm" onClick={() => { notifications.hide('hello-offer'); setHelloOpen(true) }}>{t('hello.turnOn')}</Button>
-          </Group>
+        kind: 'info',
+        life: 15000,
+        title: t('hello.offer', { how: t(`hello.kind.${hello.kind}`) }),
+        text: (
+          <Button size="compact-sm" mt={6} onClick={() => { notifications.hide('hello-offer'); setHelloOpen(true) }}>{t('hello.turnOn')}</Button>
         )
       })
     }, 2000)

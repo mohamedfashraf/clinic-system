@@ -1,7 +1,7 @@
 import { useSession } from '../session'
 import { useEffect, useRef, useState } from 'react'
 import { ActionIcon, Indicator, Popover, ScrollArea, Stack, Text, UnstyledButton } from '@mantine/core'
-import { notifications } from '@mantine/notifications'
+import { toast } from '../toast'
 import { Bell } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -43,11 +43,10 @@ export function NoticeBell(): JSX.Element {
           const fresh = r.rows.filter((n) => n.key > last.current!).reverse()
           for (const product of new Set(fresh.map((n) => n.product_id))) {
             const mine = fresh.filter((n) => n.product_id === product)
-            notifications.show({
-              color: mine.some((n) => WARN.includes(n.type)) ? 'orange' : 'dark',
+            toast({
+              kind: mine.some((n) => WARN.includes(n.type)) ? 'warn' : 'info',
               title: mine[0].product_name,
-              message: <>{mine.map((n) => <div key={n.id}>{text(n)}</div>)}</>,
-              autoClose: 8000
+              text: <>{mine.map((n) => <div key={n.id}>{text(n)}</div>)}</>
             })
           }
         }

@@ -1,7 +1,7 @@
-import { notifications } from '@mantine/notifications'
 import i18n from './i18n'
 import { reasonOf } from '@shared/exceptions'
 import { reasonText } from './exceptions'
+import { savedInButton, splitMessage, toast } from './toast'
 import type { ApiResult } from '@shared/types'
 
 export class ApiError extends Error {
@@ -37,10 +37,14 @@ export function errorText(err: unknown): string {
   return i18n.t('errors.internal', { reason: reasonText(err) })
 }
 
+/** A problem, as the side card: 'Email failed' over 'There is no internet connection.' */
 export function showError(err: unknown): void {
-  notifications.show({ color: 'red', title: '⚠', message: errorText(err), autoClose: 7000 })
+  toast({ kind: 'error', ...splitMessage(errorText(err)) })
 }
 
+/** Something worked. A plain save ('Saved') shows in the button that was pressed when it is still there; anything else, or when the window closed, as the side card. */
 export function showOk(message: string): void {
-  notifications.show({ color: 'teal', message, autoClose: 3000 })
+  const card = (): void => void toast({ kind: 'ok', ...splitMessage(message) })
+  if (message === i18n.t('common.saved')) savedInButton(card)
+  else card()
 }

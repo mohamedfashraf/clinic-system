@@ -2440,3 +2440,131 @@ html.ios .preauth-footer {
 .unit-switch .mantine-SegmentedControl-label {
   border-radius: max(calc(var(--mantine-radius-sm) / 2 - 2px), calc(var(--mantine-radius-sm) / 4));
 }
+
+/* ---------- Pop-up messages (toast.tsx; owner chose "B + C", 2026-12-20) ----------
+   B: a white card in the top corner, under the top bar: a small icon square, a short title, one sentence, and a thin
+   line that runs out while it waits (hovering stops it, and the message waits too). */
+.mantine-Notifications-root[data-position^='top'] {
+  top: calc(60px + var(--sat, 0px));
+}
+.mantine-Notification-root.cm-toast {
+  /* Pushed to the screen edge: the start margin is on the reading side (left in English, right in Arabic). */
+  margin-inline-start: auto;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  border-radius: var(--cm-corner);
+  border: 1px solid var(--mantine-color-default-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  padding: 8px 10px;
+  padding-inline-start: 8px;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--mantine-color-body);
+}
+:root[data-mantine-color-scheme='dark'] .mantine-Notification-root.cm-toast {
+  background: var(--mantine-color-dark-6);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.mantine-Notification-root.cm-toast::before {
+  display: none;
+}
+/* The icon square: 8px inside a 12px card, so 12 - 8 (the nesting rule). Small, so the card stays low (owner). */
+.cm-toast .mantine-Notification-icon {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: calc(var(--cm-corner) - 8px);
+  flex-shrink: 0;
+}
+.cm-toast-ok .mantine-Notification-icon { background: #ecfdf3; color: #16a34a; }
+.cm-toast-error .mantine-Notification-icon { background: #fef2f2; color: #dc2626; }
+.cm-toast-warn .mantine-Notification-icon { background: #fff7ed; color: #ea580c; }
+.cm-toast-info .mantine-Notification-icon { background: var(--mantine-color-default-hover); color: var(--mantine-color-text); }
+:root[data-mantine-color-scheme='dark'] .cm-toast-ok .mantine-Notification-icon { background: rgba(34, 197, 94, 0.14); color: #4ade80; }
+:root[data-mantine-color-scheme='dark'] .cm-toast-error .mantine-Notification-icon { background: rgba(239, 68, 68, 0.14); color: #f87171; }
+:root[data-mantine-color-scheme='dark'] .cm-toast-warn .mantine-Notification-icon { background: rgba(249, 115, 22, 0.14); color: #fb923c; }
+.cm-toast .mantine-Notification-body {
+  margin-inline-end: 4px;
+}
+.cm-toast .mantine-Notification-title {
+  font-weight: 600;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.35;
+  margin: 0;
+  padding-top: 4px;
+  color: var(--mantine-color-text);
+}
+/* A title alone sits in the middle of the icon's height. */
+.cm-toast-short .mantine-Notification-title {
+  line-height: 28px;
+  padding-top: 0;
+}
+.cm-toast .mantine-Notification-description {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mantine-color-dimmed);
+}
+.cm-toast-short .mantine-Notification-description:empty {
+  display: none;
+}
+.cm-toast .mantine-Notification-closeButton {
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+}
+.mantine-Notification-root.cm-toast::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: var(--mantine-color-default-border);
+  transform-origin: var(--toast-from, left);
+  animation: cm-toast-life var(--life, 0ms) linear forwards;
+}
+[dir='rtl'] .mantine-Notification-root.cm-toast::after {
+  --toast-from: right;
+}
+.mantine-Notification-root.cm-toast:hover::after {
+  animation-play-state: paused;
+}
+.mantine-Notification-root.cm-toast[style*='--life: 0ms']::after {
+  display: none;
+}
+@keyframes cm-toast-life {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* C: a save whose button is still on screen says so in the button itself for 2 seconds. */
+button[data-done] {
+  position: relative;
+}
+button[data-done]::after {
+  /* The tick (Lucide's check) and the word, centred over the button's own words. */
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2315803d' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") ' ' attr(data-done);
+  position: absolute;
+  inset: -1px;
+  /* The button's own corner, whatever it is (inherit, through a variable for the corner rule test). */
+  border-radius: var(--done-corner, inherit);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: var(--mantine-font-size-sm);
+  white-space: pre;
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  animation: cm-done 2s ease forwards;
+  pointer-events: none;
+}
+:root[data-mantine-color-scheme='dark'] button[data-done]::after {
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234ade80' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") ' ' attr(data-done);
+  background-color: #0f2a1a;
+  border-color: #166534;
+  color: #4ade80;
+}
+@keyframes cm-done {
+  0% { opacity: 0; }
+  10%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}

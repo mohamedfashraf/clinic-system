@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Button, Stack, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
+import { toast } from '../toast'
 import { Download } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { UpdaterStatus } from '@shared/types'
@@ -38,13 +39,13 @@ export function UpdateNudge(): null {
               showError(e)
             }
           }
-          notifications.show({
+          toast({
             id: ID,
-            color: 'orange',
-            autoClose: false,
+            kind: 'warn',
+            life: false,
             title: t('sync.newerTitle', { version: n.version }),
-            message: (
-              <Stack gap={8} mt={4}>
+            text: (
+              <Stack gap={8} mt={2}>
                 <Text size="sm">{t(IS_IOS ? 'sync.newerIos' : 'sync.newerText', { name: n.name, version: n.version })}</Text>
                 <Button size="xs" leftSection={<Download size={14} />} onClick={() => void update()} style={{ alignSelf: 'flex-start' }}>
                   {t('sync.updateNow')}

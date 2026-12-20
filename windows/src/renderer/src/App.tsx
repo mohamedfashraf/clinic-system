@@ -33,7 +33,7 @@ import {
   Stepper
 } from '@mantine/core'
 import { DateInput, DatePickerInput, DatesProvider } from '@mantine/dates'
-import { IS_IOS } from './components/AppFooter'
+import { IS_IOS, IS_PHONE } from './components/AppFooter'
 import { Notifications } from '@mantine/notifications'
 import { ModalsProvider } from '@mantine/modals'
 import { useTranslation } from 'react-i18next'
@@ -187,7 +187,8 @@ function Providers(): JSX.Element {
         <DirectionSync />
         <DatesProvider settings={{ locale: i18n.language, firstDayOfWeek: 6 }}>
           <ModalsProvider modalProps={{ centered: true, radius: 'sm', zIndex: 250 }}>
-            <Notifications position="bottom-center" limit={3} />
+            {/* Messages: the top corner where the reading starts (right in English, left in Arabic); iPhone: the middle. */}
+            <Notifications position={IS_PHONE ? 'top-center' : i18n.language === 'ar' ? 'top-left' : 'top-right'} limit={3} containerWidth={420} />
             <SessionProvider>
               <HashRouter>
                 <Gate />
